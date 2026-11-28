@@ -4822,7 +4822,6 @@ function sysPrompt(ch, convo){
   if (ch.ints)  p += "Interests: " + fill(ch.ints, ch) + "\n";
   if (ch.scene) p += "Scenario: " + fill(ch.scene, ch) + "\n";
   if (ch.example) p += "Example of how " + ch.name + " talks:\n" + fill(ch.example, ch) + "\n";
-  p += lessonsBlock(ch);
   /* the family roster. Each character is told their own place and then who
      everyone else is to the user — from which "the user's mother" and "the
      user's little sister" resolve into "my daughter" without anyone having to
@@ -5257,13 +5256,31 @@ function buildMessages(ch, convo, nudge){
   /* the clock goes here for the same reason the length does: read once near
      the top of a long prompt it gets approximated, and a character glancing
      at the microwave invents 2:34 when the story says 2:32 */
+  var lesBlk = lessonsBlock(ch), who = (S.profile && S.profile.name) || "the user";
   msgs.push({role: "system", content:
     (last ? last + "Earlier messages here may be longer than that, or written as a scene " +
       "with actions in asterisks — they are not the example. Follow this instruction, not " +
       "the history. " : "") +
     "It is " + storyStampFull() + " right now. Any time you name — reading a clock, saying " +
     "how late it is, how long you have waited — must match that exactly. Do not invent a " +
-    "different one." + sinceHere});
+    "different one." + sinceHere +
+    /* the single most common way a chat model stops sounding like a person:
+       opening every reply by handing the user's own message back to them.
+       It is said here, last, because the history is usually full of
+       examples of it and the model copies what it sees. */
+    "\nDo not restate, paraphrase or summarise what " + who + " just said before replying " +
+    "to it — no \"So you went on a walk\", no \"Sounds like you had a long day\", no repeating " +
+    "their news back as a question. They know what they said. React the way a person texting " +
+    "back does: go straight to your response — a reaction, something of your own, or one specific " +
+    "question about a detail. Don't re-describe the scene or the situation either; it's already " +
+    "established. If your own earlier messages above did this, they are not the example." +
+    /* lessons ride here rather than at the top of the system prompt: read
+       before a long history they lost to whatever the history modelled,
+       which is exactly what a correction is trying to undo. Down here they
+       are the last thing read before the reply. Also keeps the top of the
+       prompt stable for the server's prefix cache when lessons change. */
+    (lesBlk ? "\n\n" + lesBlk.replace(/\n$/, "") +
+      "\nThese corrections outrank the style of your earlier messages in this chat." : "")});
   return msgs;
 }
 /* ---- rolling summary of evicted history ---- */

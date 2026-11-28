@@ -1,6 +1,6 @@
 {
-  "versionCode": 177,
-  "versionName": "0.82.1",
+  "versionCode": 178,
+  "versionName": "0.82.2",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Check for updates now sees a new release within seconds. It used to read a GitHub address that caches for several minutes and ignored the app's attempt to skip the cache, so it could report “up to date” right after a release. Includes everything in 0.81 and 0.82: correct a character's reply to teach them, a self-writing style guide per character, and pinned lessons."
+  "notes": "Characters stop parroting you. They were opening replies by restating what you'd just said (“So you went on a walk today?”), and corrections couldn't fix it because lessons sat at the top of the prompt, buried under the chat history, which was full of examples of the habit. Now every character is told not to restate or paraphrase you, and your lessons and style guide are the last thing they read before each reply, ranked above the style of their earlier messages."
 }
