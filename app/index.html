@@ -1073,16 +1073,29 @@ var REPO = "mdeleo91/Chat";
 var BRANCHES = ["main"];
 var FALLBACK_APK = "https://github.com/" + REPO + "/raw/main/releases/PocketAI.apk";
 
+/* raw.githubusercontent.com caches by path alone — the ?t= buster is
+   ignored — so for up to five minutes after a release every check is
+   told the old version is the latest. The contents API is current within
+   seconds; it's asked first, and raw is the fallback (the API allows 60
+   unauthenticated calls an hour per IP, plenty for a manual check). */
 function fetchManifest(cb, err){
+  var urls = [];
+  BRANCHES.forEach(function(b){
+    urls.push({b: b, url: "https://api.github.com/repos/" + REPO + "/contents/releases/version.json?ref=" +
+      encodeURIComponent(b) + "&t=" + Date.now(), h: {"Accept": "application/vnd.github.raw+json"}});
+    urls.push({b: b, url: "https://raw.githubusercontent.com/" + REPO + "/" + encodeURIComponent(b) +
+      "/releases/version.json?t=" + Date.now(), h: {}});
+  });
   var i = 0;
   function tryNext(){
-    if (i >= BRANCHES.length) { err && err(); return; }
-    var b = BRANCHES[i++];
-    var url = "https://raw.githubusercontent.com/" + REPO + "/" + encodeURIComponent(b) +
-              "/releases/version.json?t=" + Date.now();
-    fetch(url, {cache:"no-store"}).then(function(r){
+    if (i >= urls.length) { err && err(); return; }
+    var u = urls[i++];
+    fetch(u.url, {cache: "no-store", headers: u.h}).then(function(r){
       if (!r.ok) throw 0; return r.json();
-    }).then(function(m){ cb(m, b); }).catch(tryNext);
+    }).then(function(m){
+      if (!m || !m.versionCode) throw 0;
+      cb(m, u.b);
+    }).catch(tryNext);
   }
   tryNext();
 }

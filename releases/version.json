@@ -1,6 +1,6 @@
 {
-  "versionCode": 176,
-  "versionName": "0.82.0",
+  "versionCode": 177,
+  "versionName": "0.82.1",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Lessons now scale: the newest 6 are used word for word, and older ones are condensed into a per-character style guide that's sent with every reply, so nothing you taught is ever dropped. Pin any lesson to keep it word for word forever. Delete a lesson and it's taken back out of the guide. You can edit the guide by hand under Profile → Lessons, and later lessons build on your edits. Also fixes the Lessons icons, which showed as text."
+  "notes": "Check for updates now sees a new release within seconds. It used to read a GitHub address that caches for several minutes and ignored the app's attempt to skip the cache, so it could report “up to date” right after a release. Includes everything in 0.81 and 0.82: correct a character's reply to teach them, a self-writing style guide per character, and pinned lessons."
 }
