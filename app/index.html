@@ -668,7 +668,7 @@
         <span class="val" id="pf-galcount"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
       <button class="srow" id="pf-mem"><span class="ic msr">psychology</span><span class="lbl">Memory</span>
         <span class="val" id="pf-memcount"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
-      <button class="srow" id="pf-les"><span class="ic msr">school</span><span class="lbl">Lessons</span>
+      <button class="srow" id="pf-les"><span class="ic msr">history_edu</span><span class="lbl">Lessons</span>
         <span class="val" id="pf-lescount"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
       <button class="srow"><span class="ic msr">calendar_month</span><span class="lbl">Created</span>
         <span class="val" id="pf-created"></span></button>
@@ -1100,7 +1100,7 @@ function fetchManifest(cb, err){
 var KEY = "pocketai.v1";
 var AKEYS = ["rp","fal","glm","mode","accent","wall","theme","workspaces","activeWorkspace"];
 var PKEYS = ["chars","msgs","mems","memts","groups","gseeded","gopen2","gal","sums","scenes",
-             "modes","lens","clock","removed","adult","seeded","onboarded","profile","poses","kin1","cast2","lessons"];
+             "modes","lens","clock","removed","adult","seeded","onboarded","profile","poses","kin1","cast2","lessons","guides"];
 function wsKey(id){ return KEY + ".ws." + id; }
 /* a fresh picture id is stamped with its profile so pictures from different
    profiles can share one IndexedDB store without ever colliding or being
@@ -1154,6 +1154,7 @@ function load(){
   if (!S.sums)    S.sums = {};      // rolling per-conversation summaries
   if (!S.scenes)  S.scenes = {};    // per-conversation scene ("texting", "at dinner"…)
   if (!S.lessons) S.lessons = {};   // per-character corrections the user taught them
+  if (!S.guides)  S.guides = {};    // per-character style guide distilled from old lessons
   if (!S.groups)  S.groups = [];
   if (S.adult === undefined) S.adult = false;
   /* how a conversation is happening. Texting is the default and the app's
@@ -7770,7 +7771,11 @@ function openChatMenu(){
   openSheet();
 }
 /* ================= message action sheet ================= */
-function closeSheet(){ $("scrim").classList.remove("on"); $("asheet").classList.remove("on"); }
+function closeSheet(){
+  var sh = $("asheet");
+  $("scrim").classList.remove("on"); sh.classList.remove("on");
+  delete sh.dataset.les; sh.style.maxHeight = ""; sh.style.overflowY = "";
+}
 function openSheet(){ $("scrim").classList.add("on"); $("asheet").classList.add("on"); }
 function lastUserTextBefore(arr, idx){
   for (var i = idx - 1; i >= 0; i--) if (arr[i].who === "me") return arr[i].text;
@@ -7786,7 +7791,7 @@ function openMsgSheet(idx){
     '<button class="as-btn" data-act="copy"><span class="msr">content_copy</span>Copy text</button>' +
     (mine ? '<button class="as-btn" data-act="edit"><span class="msr">edit</span>Edit message</button>'
           : '<button class="as-btn" data-act="regen"><span class="msr">refresh</span>Regenerate reply</button>' +
-            (m.text ? '<button class="as-btn" data-act="teach"><span class="msr">school</span>Correct this reply' +
+            (m.text ? '<button class="as-btn" data-act="teach"><span class="msr">history_edu</span>Correct this reply' +
               '<span class="hint">teaches them</span></button>' : '')) +
     '<button class="as-btn" data-act="rewind"><span class="msr">fast_rewind</span>Rewind to here' +
       '<span class="hint">removes this &amp; after</span></button>' +
@@ -7879,11 +7884,20 @@ function msgAction(act, idx){
    The model can't be fine-tuned from a phone, but it can be told. Correcting
    a character's reply rewrites it in the thread (so the conversation carries
    on from what they should have said) and, unless switched off, files the
-   before/after as a lesson for that character. The newest lessons ride in
-   their system prompt on every reply after, so the correction sticks — in
-   every conversation they are in, not just this one. */
-var LESSON_MAX = 12, LESSON_CHARS = 320;
+   before/after as a lesson for that character.
+   What rides in their system prompt, every reply, in every conversation:
+   - their style guide: older lessons distilled by the model into short rules,
+     so a hundred corrections cost a paragraph rather than a hundred examples;
+   - every pinned lesson, word for word, however old;
+   - the newest LESSON_RECENT lessons word for word — exact examples teach
+     the most, and the newest are the most likely to be what you mean now;
+   - any lesson that has fallen out of that window but hasn't been folded
+     into the guide yet (offline, or the fold is still running). Nothing is
+     ever dropped on the floor while it waits. */
+var LESSON_RECENT = 6, LESSON_CHARS = 320, GUIDE_CHARS = 1800;
+var GUIDEBUSY = {};
 function lessonsOf(id){ return (S.lessons && S.lessons[id]) || []; }
+function guideOf(id){ return (S.guides && S.guides[id]) || null; }
 function addLesson(id, les){
   if (!S.lessons[id]) S.lessons[id] = [];
   les.id = "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
@@ -7891,19 +7905,104 @@ function addLesson(id, les){
   S.lessons[id].push(les);
 }
 function clip(t, n){ t = String(t || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n) + "…" : t; }
+/* the newest few unpinned lessons — the ones quoted verbatim */
+function recentLessons(id){
+  return lessonsOf(id).filter(function(l){ return !l.pin; }).slice(-LESSON_RECENT);
+}
+/* outside the verbatim window, not pinned, not yet in the guide */
+function lessonsToFold(id){
+  var recent = recentLessons(id);
+  return lessonsOf(id).filter(function(l){
+    return !l.pin && !l.folded && recent.indexOf(l) < 0;
+  });
+}
+function lessonLine(l){
+  if (l.was && l.now)
+    return "Instead of: \"" + clip(l.was, LESSON_CHARS) + "\"\n  You should have said: \"" +
+      clip(l.now, LESSON_CHARS) + "\"" + (l.why ? "\n  Because: " + clip(l.why, LESSON_CHARS) : "");
+  return "Rule: " + clip(l.why, LESSON_CHARS);
+}
 function lessonsBlock(ch){
-  var list = lessonsOf(ch.id).slice(-LESSON_MAX);
-  if (!list.length) return "";
+  var id = ch.id, g = guideOf(id), all = lessonsOf(id);
+  var recent = recentLessons(id), waiting = lessonsToFold(id);
+  var quoted = all.filter(function(l){
+    return l.pin || recent.indexOf(l) >= 0 || waiting.indexOf(l) >= 0;
+  });
+  if (waiting.length || (g && g.drop && g.drop.length)) scheduleFold(id);
+  if (!quoted.length && !(g && g.text)) return "";
   var p = "The user has corrected how you replied before. These corrections are the user telling you " +
     "exactly what they want from you — follow them from now on, in tone, length, wording and content, " +
-    "and apply the same spirit to new situations rather than only repeating these lines:\n";
-  list.forEach(function(l){
-    if (l.was && l.now)
-      p += "- Instead of: \"" + clip(l.was, LESSON_CHARS) + "\"\n  You should have said: \"" +
-        clip(l.now, LESSON_CHARS) + "\"" + (l.why ? "\n  Because: " + clip(l.why, LESSON_CHARS) : "") + "\n";
-    else if (l.why) p += "- Rule: " + clip(l.why, LESSON_CHARS) + "\n";
-  });
+    "and apply the same spirit to new situations rather than only repeating these lines. Where two " +
+    "disagree, the later one wins.\n";
+  if (g && g.text) p += "Your style guide, distilled from earlier corrections:\n" + g.text.trim() + "\n";
+  if (quoted.length) {
+    p += (g && g.text ? "Specific corrections, oldest first:\n" : "");
+    quoted.forEach(function(l){ p += "- " + lessonLine(l) + "\n"; });
+  }
   return p;
+}
+/* fold everything that has fallen out of the window into the guide, and
+   strip out whatever came only from lessons the user has since deleted.
+   Runs on the same queue as replies, so it never races one. */
+function scheduleFold(id){
+  if (!useLLM() || GUIDEBUSY[id]) return;
+  var ch = getChar(id); if (!ch) return;
+  var add = lessonsToFold(id), g = guideOf(id) || {text: ""};
+  var drop = (g.drop || []).slice();
+  if (!add.length && !drop.length) return;
+  if (!g.text && !add.length) {           // nothing in the guide to remove from
+    if (S.guides[id]) { S.guides[id].drop = []; save(); }
+    return;
+  }
+  GUIDEBUSY[id] = true;
+  enqueue(function(done){
+    ensureEngine(function(err, engine){
+      if (err) { GUIDEBUSY[id] = false; done(); return; }
+      var user = "Current style guide:\n" + (g.text || "(none yet)") + "\n";
+      if (add.length) user += "\nNew corrections to fold in, oldest first:\n" +
+        add.map(function(l, i){ return (i + 1) + ". " + lessonLine(l); }).join("\n") + "\n";
+      if (drop.length) user += "\nThe user has DELETED these corrections. Remove any rule that came " +
+        "only from them; keep rules other corrections still support:\n" +
+        drop.map(function(l, i){ return (i + 1) + ". " + lessonLine(l); }).join("\n") + "\n";
+      user += "\nUpdated style guide:";
+      completeOnce(engine, [
+        {role: "system", content: "You maintain the style guide for " + ch.name + ", a roleplay " +
+          "character, distilled from corrections the user made to " + ch.name + "'s replies. " +
+          "Write it as a bullet list, one rule per line starting with \"- \", at most 15 bullets " +
+          "and 220 words. Each rule is concrete and actionable: tone, length, wording, " +
+          "punctuation, what to say or never say, habits to drop. Keep the exact words or " +
+          "phrases the user banned or asked for — \"be more casual\" has thrown away the part " +
+          "worth keeping when the correction was \"say 'hey', not 'greetings'\". Merge " +
+          "duplicates. When rules conflict, the newer correction wins and the old rule goes. " +
+          "Never invent rules the corrections don't support. Reply with the list only."},
+        {role: "user", content: user}
+      ], 500, function(err2, text){
+        text = (text || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+        if (!err2 && text) {
+          var cur2 = S.guides[id] || {};
+          add.forEach(function(l){ l.folded = true; });
+          S.guides[id] = {text: text.slice(0, GUIDE_CHARS), ts: Date.now(), edited: false,
+            drop: (cur2.drop || []).filter(function(d){ return drop.indexOf(d) < 0; })};
+          save();
+          L("gen", ch.name + "'s style guide updated (+" + add.length + ", -" + drop.length + ")");
+          var ae = document.activeElement;
+          if ($("asheet").dataset.les === id && $("as-guide") &&
+              !(ae && (ae.id === "as-guide" || ae.id === "as-rule"))) openLessons(id);
+        }
+        GUIDEBUSY[id] = false; done();
+      });
+    });
+  });
+}
+function forgetLesson(id, lid){
+  var l = lessonsOf(id).filter(function(x){ return x.id === lid; })[0]; if (!l) return;
+  S.lessons[id] = lessonsOf(id).filter(function(x){ return x.id !== lid; });
+  if (l.folded) {                          // it's baked into the guide — take it back out
+    if (!S.guides[id]) S.guides[id] = {text: ""};
+    (S.guides[id].drop = S.guides[id].drop || []).push({was: l.was, now: l.now, why: l.why});
+  }
+  if (!S.lessons[id].length && !(S.guides[id] && S.guides[id].edited)) delete S.guides[id];
+  save(); scheduleFold(id);
 }
 function openTeach(m, c){
   var ch = c.grp ? getChar(m.by) : c;
@@ -7925,6 +8024,7 @@ function openTeach(m, c){
     if (!v) { closeSheet(); return; }
     var was = m.text;
     if (learn && (v !== was || why)) addLesson(ch.id, {was: v !== was ? was : "", now: v !== was ? v : "", why: why, from: c.id});
+    if (learn) scheduleFold(ch.id);
     m.text = v; m.fixed = true;
     save(); renderStream(); renderHome();
     L("msg", "corrected " + (ch ? ch.name : "?") + (learn ? " — lesson saved" : ""));
@@ -7935,35 +8035,72 @@ function openTeach(m, c){
 }
 function openLessons(id){
   var ch = getChar(id); if (!ch) return;
-  var list = lessonsOf(id), sh = $("asheet");
+  var all = lessonsOf(id), g = guideOf(id), sh = $("asheet");
+  var recent = recentLessons(id);
+  sh.dataset.les = id;
+  /* pinned first, then newest first */
+  var list = all.filter(function(l){ return l.pin; }).reverse()
+    .concat(all.filter(function(l){ return !l.pin; }).reverse());
+  var busy = GUIDEBUSY[id] || lessonsToFold(id).length;
   sh.innerHTML = '<div class="grip"></div>' +
-    '<div class="as-msg full">What you\u2019ve taught ' + esc(ch.name) + '. The newest ' + LESSON_MAX +
-      ' are read before every reply. Long-press a reply in any chat and pick \u201cCorrect this reply\u201d to add one.</div>' +
-    (list.length ? list.slice().reverse().map(function(l){
+    '<div class="as-msg full">What you’ve taught ' + esc(ch.name) + ', read before every reply. ' +
+      'The newest ' + LESSON_RECENT + ' and anything pinned are used word for word; older ones are ' +
+      'condensed into the style guide. Long-press a reply and pick “Correct this reply” to add one.</div>' +
+    '<div class="sechead" style="padding:8px 2px 4px">STYLE GUIDE' +
+      (busy && useLLM() ? ' <span style="font-weight:400">· updating…</span>' : '') +
+      (g && g.edited ? ' <span style="font-weight:400">· edited by you</span>' : '') + '</div>' +
+    '<textarea class="as-edit" id="as-guide" placeholder="' +
+      (all.length > LESSON_RECENT ? (useLLM() ? 'Being written…' : 'Written once a model is set up') :
+        'Builds itself once ' + esc(ch.name) + ' has more than ' + LESSON_RECENT + ' lessons. You can also write rules here yourself.') +
+      '"></textarea>' +
+    '<div class="sechead" style="padding:8px 2px 4px">LESSONS · ' + all.length + '</div>' +
+    (list.length ? list.map(function(l){
       var body = l.now
         ? '<s style="opacity:.6">' + esc(clip(l.was, 120)) + '</s><br>' + esc(clip(l.now, 160))
         : '<b>Rule:</b> ' + esc(clip(l.why, 200));
       if (l.now && l.why) body += '<br><i style="color:var(--mist)">' + esc(clip(l.why, 120)) + '</i>';
+      var tag = l.pin ? 'pinned · always used' : recent.indexOf(l) >= 0 ? 'used word for word'
+        : l.folded ? 'in the style guide' : 'waiting for the guide';
       return '<div class="as-btn" style="cursor:default;align-items:flex-start">' +
-        '<span style="flex:1;font-size:14px;line-height:1.4">' + body + '</span>' +
+        '<span style="flex:1;font-size:14px;line-height:1.4">' + body +
+          '<br><span style="font-size:11.5px;color:var(--mist)">' + tag + '</span></span>' +
+        '<button class="icb" data-pin="' + l.id + '" title="' + (l.pin ? 'Unpin' : 'Pin — always use word for word') + '">' +
+          '<span class="msr' + (l.pin ? ' fill' : '') + '"' + (l.pin ? ' style="color:var(--acc-deep)"' : '') + '>keep</span></button>' +
         '<button class="icb" data-del="' + l.id + '" title="Forget"><span class="msr">close</span></button></div>';
     }).join("") : '<div class="as-msg">No lessons yet.</div>') +
-    '<textarea class="as-edit" id="as-rule" style="margin-top:10px" placeholder="Add a rule, e.g. \u201cNever use emojis\u201d"></textarea>' +
+    '<textarea class="as-edit" id="as-rule" style="margin-top:10px;min-height:56px" placeholder="Add a rule, e.g. “Never use emojis”"></textarea>' +
     '<div style="display:flex;gap:8px">' +
     '<button class="btn" id="as-add" style="flex:1">Add rule</button>' +
     '<button class="btn ghost" id="as-done" style="flex:1">Done</button></div>';
-  sh.querySelectorAll("[data-del]").forEach(function(b){
+  sh.style.maxHeight = "88vh"; sh.style.overflowY = "auto";
+  $("as-guide").value = g && g.text || "";
+  var refresh = function(){ openLessons(id); if (profId === id) openProfile(id); };
+  /* the guide is theirs to edit; a hand edit is kept and future folds
+     build on it rather than replacing it */
+  var saveGuide = function(){
+    var v = $("as-guide").value.trim(), old = (g && g.text || "").trim();
+    if (v === old) return;
+    if (!S.guides[id]) S.guides[id] = {};
+    S.guides[id].text = v.slice(0, GUIDE_CHARS); S.guides[id].edited = true; S.guides[id].ts = Date.now();
+    save(); L("msg", ch.name + "'s style guide edited");
+  };
+  $("as-guide").onchange = saveGuide;
+  sh.querySelectorAll("[data-pin]").forEach(function(b){
     b.onclick = function(){
-      S.lessons[id] = lessonsOf(id).filter(function(l){ return l.id !== b.dataset.del; });
-      save(); openLessons(id); if (profId === id) openProfile(id);
+      saveGuide();
+      lessonsOf(id).forEach(function(l){ if (l.id === b.dataset.pin) l.pin = !l.pin; });
+      save(); scheduleFold(id); refresh();
     };
   });
+  sh.querySelectorAll("[data-del]").forEach(function(b){
+    b.onclick = function(){ saveGuide(); forgetLesson(id, b.dataset.del); refresh(); };
+  });
   $("as-add").onclick = function(){
+    saveGuide();
     var r = $("as-rule").value.trim(); if (!r) return;
-    addLesson(id, {was: "", now: "", why: r}); save(); openLessons(id);
-    if (profId === id) openProfile(id);
+    addLesson(id, {was: "", now: "", why: r}); save(); scheduleFold(id); refresh();
   };
-  $("as-done").onclick = closeSheet;
+  $("as-done").onclick = function(){ saveGuide(); closeSheet(); };
   openSheet();
 }
 function nudgeFrom(c, ch){
@@ -10947,7 +11084,7 @@ if (!S.cast2) {
     if ((S.msgs[id] || []).length) return;
     if (!getChar(id)) { S.removed[id] = true; return; }
     S.chars = S.chars.filter(function(x){ return x.id !== id; });
-    delete S.msgs[id]; delete S.mems[id]; delete S.sums[id]; delete S.scenes[id]; delete S.lessons[id];
+    delete S.msgs[id]; delete S.mems[id]; delete S.sums[id]; delete S.scenes[id]; delete S.lessons[id]; delete S.guides[id];
     S.removed[id] = true;
   });
   S.groups = S.groups.filter(function(g){
@@ -11090,7 +11227,7 @@ $("pf-del").onclick = function(){
   var ch = getChar(profId); if (!ch) return;
   if (confirm("Delete " + ch.name + "? Their chat and memories will be gone for good.")) {
     S.chars = S.chars.filter(function(x){ return x.id!==profId; });
-    delete S.msgs[profId]; delete S.mems[profId]; delete S.sums[profId]; delete S.scenes[profId]; delete S.lessons[profId];
+    delete S.msgs[profId]; delete S.mems[profId]; delete S.sums[profId]; delete S.scenes[profId]; delete S.lessons[profId]; delete S.guides[profId];
     S.removed[profId] = true; save();
     hide("v-prof"); if (cur===profId){ hide("v-chat"); cur=null; }
     renderHome(); renderContacts(); toast("Deleted");

@@ -1,6 +1,6 @@
 {
-  "versionCode": 175,
-  "versionName": "0.81.0",
+  "versionCode": 176,
+  "versionName": "0.82.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "New: teach characters how to reply. Long-press any character's message and pick “Correct this reply” to rewrite it the way it should have gone, with an optional reason (“shorter”, “less formal”). The message is fixed in the chat and saved as a lesson; that character reads their newest lessons before every reply, in every conversation. Manage lessons, or add plain rules like “never use emojis”, from the character's profile → Lessons."
+  "notes": "Lessons now scale: the newest 6 are used word for word, and older ones are condensed into a per-character style guide that's sent with every reply, so nothing you taught is ever dropped. Pin any lesson to keep it word for word forever. Delete a lesson and it's taken back out of the guide. You can edit the guide by hand under Profile → Lessons, and later lessons build on your edits. Also fixes the Lessons icons, which showed as text."
 }
