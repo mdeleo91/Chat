@@ -668,6 +668,8 @@
         <span class="val" id="pf-galcount"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
       <button class="srow" id="pf-mem"><span class="ic msr">psychology</span><span class="lbl">Memory</span>
         <span class="val" id="pf-memcount"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+      <button class="srow" id="pf-les"><span class="ic msr">school</span><span class="lbl">Lessons</span>
+        <span class="val" id="pf-lescount"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
       <button class="srow"><span class="ic msr">calendar_month</span><span class="lbl">Created</span>
         <span class="val" id="pf-created"></span></button>
       <button class="srow" id="pf-clear"><span class="ic msr">delete_sweep</span><span class="lbl">Clear chat history</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
@@ -1098,7 +1100,7 @@ function fetchManifest(cb, err){
 var KEY = "pocketai.v1";
 var AKEYS = ["rp","fal","glm","mode","accent","wall","theme","workspaces","activeWorkspace"];
 var PKEYS = ["chars","msgs","mems","memts","groups","gseeded","gopen2","gal","sums","scenes",
-             "modes","lens","clock","removed","adult","seeded","onboarded","profile","poses","kin1","cast2"];
+             "modes","lens","clock","removed","adult","seeded","onboarded","profile","poses","kin1","cast2","lessons"];
 function wsKey(id){ return KEY + ".ws." + id; }
 /* a fresh picture id is stamped with its profile so pictures from different
    profiles can share one IndexedDB store without ever colliding or being
@@ -1151,6 +1153,7 @@ function load(){
   if (!S.removed) S.removed = {};
   if (!S.sums)    S.sums = {};      // rolling per-conversation summaries
   if (!S.scenes)  S.scenes = {};    // per-conversation scene ("texting", "at dinner"…)
+  if (!S.lessons) S.lessons = {};   // per-character corrections the user taught them
   if (!S.groups)  S.groups = [];
   if (S.adult === undefined) S.adult = false;
   /* how a conversation is happening. Texting is the default and the app's
@@ -4805,6 +4808,7 @@ function sysPrompt(ch, convo){
   if (ch.ints)  p += "Interests: " + fill(ch.ints, ch) + "\n";
   if (ch.scene) p += "Scenario: " + fill(ch.scene, ch) + "\n";
   if (ch.example) p += "Example of how " + ch.name + " talks:\n" + fill(ch.example, ch) + "\n";
+  p += lessonsBlock(ch);
   /* the family roster. Each character is told their own place and then who
      everyone else is to the user — from which "the user's mother" and "the
      user's little sister" resolve into "my daughter" without anyone having to
@@ -7781,7 +7785,9 @@ function openMsgSheet(idx){
     '<div class="as-msg">' + esc((m.text || (m.img ? "Photo" : "")).slice(0,180)) + '</div>' +
     '<button class="as-btn" data-act="copy"><span class="msr">content_copy</span>Copy text</button>' +
     (mine ? '<button class="as-btn" data-act="edit"><span class="msr">edit</span>Edit message</button>'
-          : '<button class="as-btn" data-act="regen"><span class="msr">refresh</span>Regenerate reply</button>') +
+          : '<button class="as-btn" data-act="regen"><span class="msr">refresh</span>Regenerate reply</button>' +
+            (m.text ? '<button class="as-btn" data-act="teach"><span class="msr">school</span>Correct this reply' +
+              '<span class="hint">teaches them</span></button>' : '')) +
     '<button class="as-btn" data-act="rewind"><span class="msr">fast_rewind</span>Rewind to here' +
       '<span class="hint">removes this &amp; after</span></button>' +
     '<button class="as-btn danger" data-act="del"><span class="msr">delete</span>Delete message</button>';
@@ -7818,6 +7824,7 @@ function msgAction(act, idx){
     $("as-cancel").onclick = closeSheet;
     return;
   }
+  else if (act === "teach") { openTeach(m, c); return; }
   else if (act === "rewind") {
     var cut = m.ts, gone = memsSince(c, cut);
     /* everything needed to put it back, so the forget sheet can offer to */
@@ -7867,6 +7874,97 @@ function msgAction(act, idx){
     if (taught.length) setTimeout(function(){
       offerForget(taught, "Message deleted", undoDel, "Undo \u2014 put the message back"); }, 260);
   }
+}
+/* ================= lessons =================
+   The model can't be fine-tuned from a phone, but it can be told. Correcting
+   a character's reply rewrites it in the thread (so the conversation carries
+   on from what they should have said) and, unless switched off, files the
+   before/after as a lesson for that character. The newest lessons ride in
+   their system prompt on every reply after, so the correction sticks — in
+   every conversation they are in, not just this one. */
+var LESSON_MAX = 12, LESSON_CHARS = 320;
+function lessonsOf(id){ return (S.lessons && S.lessons[id]) || []; }
+function addLesson(id, les){
+  if (!S.lessons[id]) S.lessons[id] = [];
+  les.id = "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  les.ts = Date.now();
+  S.lessons[id].push(les);
+}
+function clip(t, n){ t = String(t || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n) + "…" : t; }
+function lessonsBlock(ch){
+  var list = lessonsOf(ch.id).slice(-LESSON_MAX);
+  if (!list.length) return "";
+  var p = "The user has corrected how you replied before. These corrections are the user telling you " +
+    "exactly what they want from you — follow them from now on, in tone, length, wording and content, " +
+    "and apply the same spirit to new situations rather than only repeating these lines:\n";
+  list.forEach(function(l){
+    if (l.was && l.now)
+      p += "- Instead of: \"" + clip(l.was, LESSON_CHARS) + "\"\n  You should have said: \"" +
+        clip(l.now, LESSON_CHARS) + "\"" + (l.why ? "\n  Because: " + clip(l.why, LESSON_CHARS) : "") + "\n";
+    else if (l.why) p += "- Rule: " + clip(l.why, LESSON_CHARS) + "\n";
+  });
+  return p;
+}
+function openTeach(m, c){
+  var ch = c.grp ? getChar(m.by) : c;
+  var sh = $("asheet");
+  sh.innerHTML = '<div class="grip"></div>' +
+    '<div class="as-msg">Rewrite it the way ' + esc(ch ? ch.name : "they") + ' should have said it.</div>' +
+    '<textarea class="as-edit" id="as-ta"></textarea>' +
+    '<input class="as-edit" id="as-why" style="min-height:0" placeholder="Why? e.g. shorter, less formal, never call me buddy (optional)">' +
+    (ch ? '<label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink);margin:0 2px 12px">' +
+      '<input type="checkbox" id="as-learn" checked>Remember this for future replies</label>' : '') +
+    '<div style="display:flex;gap:8px">' +
+    '<button class="btn" id="as-save" style="flex:1">Save</button>' +
+    '<button class="btn ghost" id="as-cancel" style="flex:1">Cancel</button></div>';
+  $("as-ta").value = m.text;
+  $("as-ta").focus();
+  $("as-save").onclick = function(){
+    var v = $("as-ta").value.trim(), why = $("as-why").value.trim();
+    var learn = ch && $("as-learn") && $("as-learn").checked;
+    if (!v) { closeSheet(); return; }
+    var was = m.text;
+    if (learn && (v !== was || why)) addLesson(ch.id, {was: v !== was ? was : "", now: v !== was ? v : "", why: why, from: c.id});
+    m.text = v; m.fixed = true;
+    save(); renderStream(); renderHome();
+    L("msg", "corrected " + (ch ? ch.name : "?") + (learn ? " — lesson saved" : ""));
+    toast(learn ? (ch.name + " will remember that") : "Message updated");
+    closeSheet();
+  };
+  $("as-cancel").onclick = closeSheet;
+}
+function openLessons(id){
+  var ch = getChar(id); if (!ch) return;
+  var list = lessonsOf(id), sh = $("asheet");
+  sh.innerHTML = '<div class="grip"></div>' +
+    '<div class="as-msg full">What you\u2019ve taught ' + esc(ch.name) + '. The newest ' + LESSON_MAX +
+      ' are read before every reply. Long-press a reply in any chat and pick \u201cCorrect this reply\u201d to add one.</div>' +
+    (list.length ? list.slice().reverse().map(function(l){
+      var body = l.now
+        ? '<s style="opacity:.6">' + esc(clip(l.was, 120)) + '</s><br>' + esc(clip(l.now, 160))
+        : '<b>Rule:</b> ' + esc(clip(l.why, 200));
+      if (l.now && l.why) body += '<br><i style="color:var(--mist)">' + esc(clip(l.why, 120)) + '</i>';
+      return '<div class="as-btn" style="cursor:default;align-items:flex-start">' +
+        '<span style="flex:1;font-size:14px;line-height:1.4">' + body + '</span>' +
+        '<button class="icb" data-del="' + l.id + '" title="Forget"><span class="msr">close</span></button></div>';
+    }).join("") : '<div class="as-msg">No lessons yet.</div>') +
+    '<textarea class="as-edit" id="as-rule" style="margin-top:10px" placeholder="Add a rule, e.g. \u201cNever use emojis\u201d"></textarea>' +
+    '<div style="display:flex;gap:8px">' +
+    '<button class="btn" id="as-add" style="flex:1">Add rule</button>' +
+    '<button class="btn ghost" id="as-done" style="flex:1">Done</button></div>';
+  sh.querySelectorAll("[data-del]").forEach(function(b){
+    b.onclick = function(){
+      S.lessons[id] = lessonsOf(id).filter(function(l){ return l.id !== b.dataset.del; });
+      save(); openLessons(id); if (profId === id) openProfile(id);
+    };
+  });
+  $("as-add").onclick = function(){
+    var r = $("as-rule").value.trim(); if (!r) return;
+    addLesson(id, {was: "", now: "", why: r}); save(); openLessons(id);
+    if (profId === id) openProfile(id);
+  };
+  $("as-done").onclick = closeSheet;
+  openSheet();
 }
 function nudgeFrom(c, ch){
   if (!ch) return;
@@ -8024,6 +8122,8 @@ function openProfile(id){
   $("pf-pers").textContent = fill(ch.pers, ch) || "—";
   $("pf-int").textContent = fill(ch.ints, ch) || "—";
   $("pf-memcount").textContent = (S.mems[id]||[]).length + " memories";
+  var nl = lessonsOf(id).length;
+  $("pf-lescount").textContent = nl ? nl + (nl === 1 ? " lesson" : " lessons") : "none yet";
   var ng = galOf(id).length;
   $("pf-galcount").textContent = ng ? ng + (ng === 1 ? " photo" : " photos") : "none yet";
   $("pf-created").textContent = ch.created ? new Date(ch.created).toLocaleDateString() : "Built-in";
@@ -10847,7 +10947,7 @@ if (!S.cast2) {
     if ((S.msgs[id] || []).length) return;
     if (!getChar(id)) { S.removed[id] = true; return; }
     S.chars = S.chars.filter(function(x){ return x.id !== id; });
-    delete S.msgs[id]; delete S.mems[id]; delete S.sums[id]; delete S.scenes[id];
+    delete S.msgs[id]; delete S.mems[id]; delete S.sums[id]; delete S.scenes[id]; delete S.lessons[id];
     S.removed[id] = true;
   });
   S.groups = S.groups.filter(function(g){
@@ -10977,6 +11077,7 @@ $("prof-fav").onclick = function(){
 $("pf-msg").onclick = function(){ hide("v-prof"); openChat(profId); };
 $("pf-call").onclick = function(){ startCall(profId); };
 $("pf-edit").onclick = function(){ openCharForm(profId); };
+$("pf-les").onclick = function(){ openLessons(profId); };
 $("pf-mem").onclick = function(){ var id = profId; openMems(id, function(){ openProfile(id); }); };
 $("pf-gal").onclick = function(){ openGallery(profId); };
 $("pf-clear").onclick = function(){
@@ -10989,7 +11090,7 @@ $("pf-del").onclick = function(){
   var ch = getChar(profId); if (!ch) return;
   if (confirm("Delete " + ch.name + "? Their chat and memories will be gone for good.")) {
     S.chars = S.chars.filter(function(x){ return x.id!==profId; });
-    delete S.msgs[profId]; delete S.mems[profId]; delete S.sums[profId]; delete S.scenes[profId];
+    delete S.msgs[profId]; delete S.mems[profId]; delete S.sums[profId]; delete S.scenes[profId]; delete S.lessons[profId];
     S.removed[profId] = true; save();
     hide("v-prof"); if (cur===profId){ hide("v-chat"); cur=null; }
     renderHome(); renderContacts(); toast("Deleted");

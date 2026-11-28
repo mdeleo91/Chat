@@ -1,6 +1,6 @@
 {
-  "versionCode": 174,
-  "versionName": "0.80.3",
+  "versionCode": 175,
+  "versionName": "0.81.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "The real fix this time, actually reproduced and verified before shipping: opening the profile of a brand-new character (one with no greeting written yet) threw a ReferenceError and aborted before the profile screen ever appeared — a `voicesOf` helper was called in two places to pick a tone for an auto-generated greeting, but was never written. A character with an explicit greeting, or one of the built-in cast, never hit that path, which is why this only showed up on freshly created characters. Added the missing function and confirmed, end to end in a real browser: create a character, open its profile, tap Edit — all work now."
+  "notes": "New: teach characters how to reply. Long-press any character's message and pick “Correct this reply” to rewrite it the way it should have gone, with an optional reason (“shorter”, “less formal”). The message is fixed in the chat and saved as a lesson; that character reads their newest lessons before every reply, in every conversation. Manage lessons, or add plain rules like “never use emojis”, from the character's profile → Lessons."
 }
