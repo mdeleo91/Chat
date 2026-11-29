@@ -1,6 +1,6 @@
 {
-  "versionCode": 185,
-  "versionName": "0.84.0",
+  "versionCode": 186,
+  "versionName": "0.85.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Grok only for pictures. Z.ai images, FLUX/fal, RunPod, LoRAs, Civitai, face training, the pose library and the photo lab are gone, and the photo pipeline is now just: the character's own description of the shot goes to Grok, the picture comes back, up to three tries. Selfies rely on the reference photos alone (up to 5) — no written face description, no style paragraph, no planning step in between, so photos should arrive much faster. Text stays on GLM. The app is about half its previous size."
+  "notes": "Texting feels real now: replies arrive after typing dots that last about as long as it'd take to type them, often as two or three quick texts instead of one block, and your messages show “Read 6:10 PM” once they've been seen. Every character also has a weekly routine (written for them automatically, editable under Edit → Daily routine) that follows the story clock: it shows under their name (“busy · at the gym”, “asleep”), shapes how they answer, and slows them down when they're busy or half asleep. The time menu is simpler: Go to current date & time, or Choose date & time, plus how you're together and where."
 }

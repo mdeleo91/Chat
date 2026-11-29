@@ -82,6 +82,30 @@
   .as-btn .msr{font-size:20px;color:var(--mist)}
   .as-btn.danger,.as-btn.danger .msr{color:var(--danger)}
   .as-btn .hint{margin-left:auto;font-size:12px;color:var(--mist)}
+  /* the story-time sheet */
+  .nw-head{text-align:center;padding:4px 0 14px}
+  .nw-time{font-size:34px;font-weight:800;letter-spacing:-.5px;color:var(--ink);line-height:1.1}
+  .nw-date{font-size:14px;color:var(--ink);margin-top:2px}
+  .nw-gap{display:inline-block;margin-top:8px;font-size:12px;color:var(--acc-deep);
+    background:var(--acc-soft);border-radius:999px;padding:4px 10px}
+  .nw-sec{font-size:12px;font-weight:700;color:var(--mist);margin:12px 2px 6px}
+  .nw-sec span{font-weight:500}
+  .nw-opts{display:flex;flex-direction:column;gap:8px}
+  .nw-opt{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:14px;
+    border:1.5px solid var(--line);background:var(--card);font-family:inherit;color:var(--ink);
+    text-align:left;cursor:pointer}
+  .nw-opt .msr{font-size:22px;color:var(--mist)}
+  .nw-opt.on{border-color:var(--acc);background:var(--acc-soft)}
+  .nw-opt.on .msr{color:var(--acc-deep)}
+  .nw-ot{display:flex;flex-direction:column;gap:2px;font-size:14.5px}
+  .nw-ot span{font-size:12px;color:var(--mist)}
+  .nw-abs{margin-top:8px}
+  .nw-seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px}
+  .nw-seg button{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;
+    border:none;border-radius:9px;background:none;font-family:inherit;font-size:14px;color:var(--mist);cursor:pointer}
+  .nw-seg button .msr{font-size:18px}
+  .nw-seg button.on{background:var(--surface);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .nw-done{width:100%;margin-top:16px}
   .as-edit{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;
     padding:10px 12px;font-family:inherit;font-size:14.5px;color:var(--ink);min-height:84px;
     outline:none;resize:none;margin-bottom:10px;line-height:1.4}
@@ -142,6 +166,8 @@
   .subhead .cname{font-size:15.5px;font-weight:700}
   .subhead .cstat{font-size:11.5px;color:var(--mist);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .cstat .on{color:var(--acc);font-weight:600}
+  .cstat .busy{color:#D97706;font-weight:600}
+  .cstat .off{color:var(--mist);font-weight:600}
   .search{margin:6px 16px 8px;background:var(--card);border-radius:12px;display:flex;
     align-items:center;gap:8px;padding:9px 13px;color:var(--mist)}
   .search input{flex:1;background:none;border:none;outline:none;color:var(--ink);
@@ -229,6 +255,8 @@
   .msg .imgstub .msr{font-size:18px}
   .msg .mt{float:right;font-size:10px;color:var(--mist);margin:8px -4px 0 8px}
   .msg .mt .tick{color:var(--acc-deep);font-size:12px}
+  .msg .mt .tick.sent{color:var(--mist)}
+  .mread{text-align:right;font-size:11px;color:var(--mist);padding:0 14px 4px;margin-top:-2px}
   .msg .react{position:absolute;bottom:-12px;right:8px;background:var(--surface);
     box-shadow:var(--shadow);border-radius:999px;font-size:13px;padding:3px 7px;color:var(--acc-deep)}
   .mrow.reacted{margin-bottom:12px}
@@ -754,6 +782,12 @@
         Both shape replies right away — and word-for-word once a text engine is set under Settings → Engines &amp; keys.</div>
       <div class="field"><label>ROLE / TAGLINE</label><input id="nc-tag" placeholder="e.g. Film noir detective"></div>
       <div class="field"><label>STATUS MESSAGE</label><input id="nc-status" placeholder="e.g. it was a dark and stormy night…"></div>
+      <div class="field"><label>DAILY ROUTINE</label>
+        <div class="phint">Their usual week, matched against the story clock: what they're doing when you
+          text shapes how they answer and shows under their name. One block per line —
+          <b>days HH:MM-HH:MM | activity | free, busy or asleep</b>. Days are daily, weekdays, weekends
+          or e.g. mon,wed. Leave blank and one is written for them.</div>
+        <textarea id="nc-routine" rows="6" placeholder="weekdays 09:00-17:30 | at work at the restaurant | busy&#10;daily 23:30-07:00 | asleep | asleep"></textarea></div>
       <div style="height:24px"></div>
     </div>
     <div class="macrobar" id="macrobar">
@@ -1912,11 +1946,14 @@ function sysPrompt(ch, convo){
       "brackets, no describing your face, your body, your surroundings or what you are " +
       "doing as if it were being watched. If you are doing something, type it the way " +
       "anyone texts it (\"just got in\", \"making tea, one sec\") instead of acting it out. " +
-      "Plain text, no markdown. Never mention being a language model.\n";
+      "Plain text, no markdown. When you'd naturally send it as a couple of separate texts, " +
+      "put each one on its own line — at most three — the way people fire off a few quick " +
+      "messages; a single thought stays a single line. Never mention being a language model.\n";
   /* --- volatile from here down --- */
   var me = S.profile || {};
   if (me.name) p += "The user's name is " + me.name + ".\n";
   if (me.desc && me.on !== false) p += "About the user: " + me.desc + "\n";
+  p += routineBlock(ch, convo);
   var scn = S.scenes[convo ? convo.id : ch.id];
   if (scn)
     p += "Current scene, set by the user: " + fill(scn, ch) +
@@ -2482,8 +2519,143 @@ function aiDeliver(convo, ch, userText, nudge){
     });
   });
 }
+/* ---- a life on their own schedule ----
+   Each character has a rough week: when they work, train, eat, sleep. It is
+   kept as plain lines anyone can read and edit —
+     weekdays 09:00-17:30 | at work at the restaurant | busy
+   — written once by the model from their profile if left blank. Matched
+   against the story clock (never the wall clock), it tells them what they
+   are in the middle of when your text arrives, puts it in their status line,
+   and slows their thumbs when they are busy or half asleep. */
+var ROUTINE_PACE = {free: 1, busy: 1.6, asleep: 2.2};
+var DAY_KEYS = ["sun","mon","tue","wed","thu","fri","sat"];
+function hhmm(s){
+  var m = String(s).trim().match(/^(\d{1,2}):?(\d{2})$/);
+  return m ? Math.min(23, +m[1]) * 60 + Math.min(59, +m[2]) : null;
+}
+function parseRoutine(text){
+  return String(text || "").split("\n").map(function(line){
+    var m = line.trim().match(/^([a-z,\s]+?)\s+(\d{1,2}:?\d{2})\s*-\s*(\d{1,2}:?\d{2})\s*\|\s*([^|]+?)\s*(?:\|\s*(free|busy|asleep))?\s*$/i);
+    if (!m) return null;
+    var from = hhmm(m[2]), to = hhmm(m[3]);
+    if (from === null || to === null) return null;
+    return {days: m[1].toLowerCase().replace(/\s+/g, ""), from: from, to: to,
+            doing: m[4], state: (m[5] || "free").toLowerCase()};
+  }).filter(Boolean);
+}
+function dayMatches(spec, dow){
+  if (spec === "daily" || spec === "everyday") return true;
+  if (spec === "weekdays") return dow >= 1 && dow <= 5;
+  if (spec === "weekends") return dow === 0 || dow === 6;
+  return spec.split(",").indexOf(DAY_KEYS[dow]) >= 0;
+}
+/* what they are doing at story time t: {doing, state, pace, until} */
+function routineNow(ch, t){
+  var none = {doing: "", state: "free", pace: 1, until: null};
+  var blocks = parseRoutine(ch && ch.routine);
+  if (!blocks.length) return none;
+  var d = new Date(t === undefined ? storyNow() : t), dow = d.getDay(),
+      mins = d.getHours() * 60 + d.getMinutes(), prev = (dow + 6) % 7, hit = null;
+  blocks.forEach(function(b){
+    if (hit) return;
+    if (b.from <= b.to) { if (dayMatches(b.days, dow) && mins >= b.from && mins < b.to) hit = b; }
+    else if ((dayMatches(b.days, dow) && mins >= b.from) || (dayMatches(b.days, prev) && mins < b.to)) hit = b;
+  });
+  if (!hit) return none;
+  return {doing: hit.doing, state: hit.state, pace: ROUTINE_PACE[hit.state] || 1, until: hit.to};
+}
+function minsClock(m){
+  var h = Math.floor(m / 60), ampm = h < 12 ? "AM" : "PM";
+  return (h % 12 || 12) + ":" + ("0" + (m % 60)).slice(-2) + " " + ampm;
+}
+/* the line under their name: what they're up to, in their own week */
+function presence(ch){
+  var r = routineNow(ch);
+  if (!r.doing) return {cls: "on", word: "online", what: fill(ch.status, ch)};
+  if (r.state === "asleep") return {cls: "off", word: "asleep", what: ""};
+  return {cls: r.state === "busy" ? "busy" : "on", word: r.state === "busy" ? "busy" : "online", what: r.doing};
+}
+/* told to the character with every text reply */
+function routineBlock(ch, convo){
+  if (!ch || (convo && chatMode(convo.id) === "person")) return "";
+  var r = routineNow(ch);
+  if (!r.doing) return "";
+  var p = "Going by your usual week, right now you are: " + r.doing +
+    (r.until !== null ? " (until about " + minsClock(r.until) + ")" : "") + ". ";
+  if (r.state === "busy")
+    p += "You're in the middle of it — text back the way someone does mid-activity: shorter, " +
+      "maybe mentioning what you're doing or that you'll be free later. ";
+  else if (r.state === "asleep")
+    p += "You were asleep and the phone woke you — groggy, short, and it's fine to say you're " +
+      "going back to sleep. ";
+  else p += "Bring it up only if it fits. ";
+  return p + "Never recite your schedule.\n";
+}
+var ROUTINEBUSY = {};
+/* written once, from the profile, the first time a character is needed */
+function ensureRoutine(ch){
+  if (!ch || (ch.routine || "").trim() || ROUTINEBUSY[ch.id] || !useLLM()) return;
+  ROUTINEBUSY[ch.id] = true;
+  var who = "Name: " + ch.name + "\n" +
+    (ch.tag ? "Role: " + fill(ch.tag, ch) + "\n" : "") +
+    (ch.age ? "Age: " + ch.age + "\n" : "") +
+    (ch.pers ? "Personality: " + fill(ch.pers, ch) + "\n" : "") +
+    (ch.back ? "Description: " + fill(ch.back, ch) + "\n" : "") +
+    (ch.ints ? "Interests: " + fill(ch.ints, ch) + "\n" : "");
+  enqueue(function(done){
+    completeOnce(REMOTE, [{role: "user", content:
+      "Write a believable weekly routine for this character, covering the full 24 hours.\n\n" + who +
+      "\nOne block per line, exactly in this form:\n" +
+      "weekdays 07:00-08:00 | waking up, coffee, getting ready | free\n" +
+      "Days: daily, weekdays, weekends, or a comma list like mon,wed,fri. 24-hour times; a block " +
+      "may run past midnight (23:30-07:00). The last word is free, busy or asleep. The activity is " +
+      "a few plain words in the third person without their name (\"at work at the bakery\"). " +
+      "8 to 16 lines, specific to who they are. Reply with the lines only."}], 600, function(err, text){
+      var t = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+      var lines = t.split("\n").filter(function(l){ return parseRoutine(l).length; });
+      if (!err && lines.length >= 4) {
+        ch.routine = lines.join("\n").slice(0, 2000); save();
+        L("gen", "wrote " + ch.name + "'s weekly routine (" + lines.length + " blocks)", true);
+        if (cur === ch.id) updateChatStat();
+        renderHome();
+      } else L("gen", "couldn't write " + ch.name + "'s routine: " + (err ? err.message || err : "unreadable reply"), true);
+      ROUTINEBUSY[ch.id] = false; done();
+    });
+  });
+}
+/* ---- texting like a person ----
+   A reply arrives the way a text does: typing dots for about as long as it
+   would take to type, then the message — and a few short lines arrive as a
+   few quick bubbles rather than one block. Nothing streams in letter by
+   letter; nobody's phone shows you their half-typed draft. */
+function splitTexts(t){
+  var lines = String(t).split(/\n+/).map(function(s){ return s.trim(); }).filter(Boolean);
+  if (lines.length <= 1) return [String(t).trim()];
+  if (lines.length > 3) lines = [lines[0], lines[1], lines.slice(2).join(" ")];
+  return lines;
+}
+function typingMs(text, ch){
+  var ms = 700 + String(text).length * 45 + Math.random() * 600;
+  ms *= routineNow(ch).pace;                // busy thumbs are slower thumbs
+  return Math.max(700, Math.min(ms, 7000));
+}
+function sleepMs(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+/* the moment a character picks up the phone, what you sent is read */
+function markRead(convo){
+  var arr = S.msgs[convo.id] || [], changed = false;
+  for (var i = arr.length - 1; i >= 0; i--) {
+    var m = arr[i];
+    if (m.who !== "me") { if (m.who === "them") break; else continue; }
+    if (m.rd) break;
+    m.rd = storyNow(); changed = true;
+  }
+  if (changed) { save(); if (cur === convo.id) renderStream(); }
+}
 async function runGeneration(convo, ch, nudge, done){
-  var liveEl = null, txt = "";
+  var liveEl = null, txt = "", tStart = Date.now();
+  var texting = chatMode(convo.id) !== "person";
+  if (texting) markRead(convo);
+  ensureRoutine(ch);
   function ensureLive(){
     if (liveEl || cur !== convo.id) return;
     var st = $("stream"), ty = $("ty");
@@ -2516,6 +2688,7 @@ async function runGeneration(convo, ch, nudge, done){
   function onDelta(delta){
     if (!delta) return;
     txt += delta;
+    if (texting) return;             // texting: the dots stay up until it's "sent"
     var shown = hidePhotoTag(visible(txt));
     if (convo.grp) shown = stripOtherVoices(shown, convo, ch);
     if (chatMode(convo.id) !== "person")
@@ -2594,7 +2767,19 @@ async function runGeneration(convo, ch, nudge, done){
       }
     }
     if (!txt && !photoDesc) throw new Error("the model returned an empty reply");
-    if (txt) {
+    if (txt && texting) {
+      var parts = splitTexts(txt);
+      for (var pi = 0; pi < parts.length; pi++) {
+        var wait = typingMs(parts[pi], ch) - (pi === 0 ? Date.now() - tStart : 0);
+        if (wait > 0) await sleepMs(wait);
+        if (CANCELREQ[convo.id]) break;
+        pushMsg(convo.id, "them", parts[pi], ch.id);
+        if (cur === convo.id) renderStream();
+        else { convo.unread = (convo.unread||0)+1; save(); }
+        renderHome();
+      }
+      if (parts.length > 1) L("gen", ch.name + " sent that as " + parts.length + " texts", true);
+    } else if (txt) {
       pushMsg(convo.id, "them", txt, ch.id);
       if (cur === convo.id) renderStream();
       else { convo.unread = (convo.unread||0)+1; save(); }
@@ -2996,8 +3181,8 @@ function updateChatStat(){
   var c = getConvo(cur); if (!c || c.grp) return;
   var el = $("chat-stat");
   if (glmReady()) {
-    var label = glm().model + " (Z.ai)";
-    el.innerHTML = '<span class="on">online</span> · via ' + esc(label);
+    var pr = presence(c);
+    el.innerHTML = '<span class="' + pr.cls + '">' + pr.word + '</span>' + (pr.what ? ' · ' + esc(pr.what) : '');
   } else
     el.innerHTML = '<span style="color:var(--danger)">no API key — add one in Settings</span>';
 }
@@ -3283,7 +3468,7 @@ function renderHome(){
       else if (lm.who === "me") prev = '<span class="tick msr">done_all</span> ' + body;
       else if (c.grp) { var by = getChar(lm.by); prev = esc((by ? by.name : "Someone") + ": ") + body; }
       else prev = body;
-    } else prev = esc(c.grp ? c.members.length + " members" : fill(c.status, c));
+    } else prev = esc(c.grp ? c.members.length + " members" : (presence(c).what || presence(c).word));
     var row = document.createElement("div"); row.className = "row";
     row.innerHTML =
       avatarEl(c)+
@@ -3344,6 +3529,7 @@ function openChat(id, hideImages){
   $("chat-call").style.display = c.grp ? "none" : "flex";
   setStaged(null);
   renderStream(); scenePill(); modePill(); descBtn(); show("v-chat"); updateChatStat();
+  if (c.grp) (c.members || []).forEach(function(m){ ensureRoutine(getChar(m)); }); else ensureRoutine(c);
   if (!(S.msgs[id] && S.msgs[id].length)) {
     if (c.grp) seedGroupChat(c);
     else setTimeout(function(){ deliver(c, greetingOf(c)); }, 600);
@@ -3373,7 +3559,9 @@ function renderStream(){
   var st = $("stream"); var c = getConvo(cur);
   st.innerHTML = '<div class="day"><span class="msr" style="font-size:12px">cloud</span> ' +
     (glmReady() ? esc(glm().model) + " · Z.ai" : "no API key") + '</div>';
-  (S.msgs[cur]||[]).forEach(function(msg, idx){
+  var all = S.msgs[cur] || [], lastMe = -1;
+  for (var li = all.length - 1; li >= 0; li--) if (all[li].who === "me") { lastMe = li; break; }
+  all.forEach(function(msg, idx){
     if (msg.who === "scene" || msg.who === "time") {
       var sc = document.createElement("div"); sc.className = "day";
       sc.innerHTML = '<span class="msr" style="font-size:12px">' +
@@ -3397,10 +3585,16 @@ function renderStream(){
           ? '<div class="imgstub"><span class="msr">lock</span>Photo — tap to show</div>'
           : '<img class="mimg" src="' + msg.img + '">')
       : '') + fmtBody(msg.text) +
-      '<span class="mt">'+storyClock(msgStory(msg))+(out?' <span class="tick msr">done_all</span>':'')+'</span>' +
+      '<span class="mt">'+storyClock(msgStory(msg))+(out?' <span class="tick msr' + (msg.rd ? '' : ' sent') + '">' +
+        (msg.rd ? 'done_all' : 'check') + '</span>':'')+'</span>' +
       (msg.react?'<span class="react"><span class="msr fill">'+esc(msg.react)+'</span></span>':'');
     var b = document.createElement("div"); b.className = "msg"; b.innerHTML = inner;
     rw.appendChild(b); st.appendChild(rw);
+    if (idx === lastMe && msg.rd && msg.md !== "person") {
+      var rd = document.createElement("div"); rd.className = "mread";
+      rd.textContent = "Read " + storyClock(msg.rd);
+      st.appendChild(rd);
+    }
     /* swap the one stub rather than re-rendering the thread — a full
        re-render would jump the scroll back to the bottom */
     var stub = b.querySelector(".imgstub");
@@ -3540,14 +3734,6 @@ function modePill(){
   el.innerHTML = '<span class="msr" style="font-size:14px">calendar_month</span> ' +
     esc(storyStamp()) + " · " + (inPerson ? "in person" : "texting");
 }
-var NOW_JUMPS = [
-  {k: "none", label: "No jump", ms: 0},
-  {k: "m15", label: "+15 min", ms: 15 * 6e4},
-  {k: "h1", label: "+1 hour", ms: 36e5},
-  {k: "eve", label: "Later tonight", ms: 3 * 36e5},
-  {k: "morn", label: "Next morning", ms: -1},
-  {k: "day", label: "Next day", ms: 24 * 36e5}
-];
 /* the value a datetime-local input wants, in local time */
 function dtLocalValue(t){
   var d = new Date(t), p = function(n){ return ("0" + n).slice(-2); };
@@ -3578,91 +3764,95 @@ function setStoryClock(t){
   }
   S.clock.t = t;
 }
-/* "next morning" is a place on the calendar, not a number of hours */
-function nowJumpTarget(k){
-  var t = storyNow();
-  if (k === "morn") {
-    var d = new Date(t);
-    d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0);
-    return d.getTime();
-  }
-  var j = NOW_JUMPS.filter(function(x){ return x.k === k; })[0];
-  return t + ((j && j.ms > 0) ? j.ms : 0);
+/* how far the story is from the real clock, said plainly */
+function storyGap(){
+  var gap = Date.now() - storyNow(), a = Math.abs(gap);
+  if (a < 5 * 6e4) return "In step with real time";
+  var n, u;
+  if (a < 36e5) { n = Math.round(a / 6e4); u = "minute"; }
+  else if (a < 864e5) { n = Math.round(a / 36e5); u = "hour"; }
+  else { n = Math.round(a / 864e5); u = "day"; }
+  return n + " " + u + (n === 1 ? "" : "s") + (gap > 0 ? " behind" : " ahead of") + " real time";
 }
+/* The story clock only moves when you play — so a conversation that really
+   spanned days can be a few minutes long in the story. This sheet is where
+   you decide otherwise: catch it up to now, or set it to any moment. Leave
+   both alone and the time stays where it is. */
 function openNowSheet(){
   if (!cur) return;
-  /* pick.t is the target moment; the chips and the picker are two ways of
-     writing to it, so they can never disagree about what Set will do */
-  var pick = {t: storyNow(), mode: chatMode(cur), place: S.scenes[cur] || ""};
+  var pick = {when: "keep", t: storyNow(), mode: chatMode(cur), place: S.scenes[cur] || ""};
   var sh = $("asheet");
-  function chips(id, list, sel){
-    return '<div id="' + id + '" style="display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 10px">' +
-      list.map(function(o){
-        var on = o.v === sel;
-        return '<button class="btn ghost" data-v="' + esc(o.v) + '" style="padding:8px 14px;' +
-          'font-size:13px' + (on ? ";background:var(--acc);color:#fff;border-color:var(--acc)" : "") +
-          '">' + esc(o.label) + "</button>";
-      }).join("") + "</div>";
+  function dateLine(t){
+    var dd = new Date(t);
+    return STORY_DAYS[dd.getDay()] + ", " + dd.getDate() + " " + STORY_MONTHS[dd.getMonth()];
+  }
+  function target(){
+    if (pick.when === "now") return Date.now();
+    if (pick.when === "pick") {
+      var el = $("nw-abs"), t = el ? Date.parse(el.value) : NaN;
+      return isNaN(t) ? pick.t : t;
+    }
+    return storyNow();
   }
   function paint(){
+    var t = target();
     sh.innerHTML = '<div class="grip"></div>' +
-      '<div class="as-msg full">In the story it is <b>' + esc(storyStamp()) + '</b>. ' +
-      "Moving time writes a dated line into the chat, so this part of it is pinned to when " +
-      "it happened — and everyone you talk to afterwards knows it came first.</div>" +
-      '<span class="lbl">MOVE THE CLOCK</span>' +
-      chips("nw-jump", NOW_JUMPS.map(function(j){ return {v: j.k, label: j.label}; }), "none") +
-      '<span class="lbl">OR PICK THE DAY AND TIME</span>' +
-      '<input class="srvinput" id="nw-abs" type="datetime-local" value="' +
-      dtLocalValue(pick.t) + '">' +
-      '<div class="phint" style="padding:4px 0 8px" id="nw-pre">Set to: ' +
-      esc(storyStamp(pick.t)) + "</div>" +
-      '<span class="lbl">HOW YOU ARE TOGETHER</span>' +
-      chips("nw-mode", [{v: "text", label: "Texting"}, {v: "person", label: "In person"}], pick.mode) +
-      '<span class="lbl">WHERE — OPTIONAL</span>' +
-      '<input class="srvinput" id="nw-place" placeholder="e.g. her kitchen" value="' +
-      esc(pick.place) + '">' +
-      '<div style="display:flex;gap:8px;margin-top:10px">' +
-      '<button class="btn" id="nw-set" style="flex:1">Set</button>' +
-      '<button class="btn ghost" id="nw-go" style="flex:1">Go see them</button></div>' +
-      '<div class="phint" style="padding-top:8px">Go see them jumps half an hour, switches to ' +
-      "in person and marks it — the whole move in one tap. Setting a day earlier than what you " +
-      "have already played moves that history back with it, so nothing ends up in the future.</div>";
-    $("nw-jump").onclick = function(e){
-      var b = e.target.closest ? e.target.closest("[data-v]") : null;
-      if (!b) return;
-      pick.place = $("nw-place").value;
-      pick.t = nowJumpTarget(b.dataset.v);
-      paint();
+      '<div class="nw-head">' +
+        '<div class="nw-time">' + esc(storyClock(t)) + '</div>' +
+        '<div class="nw-date">' + esc(dateLine(t)) + '</div>' +
+        '<div class="nw-gap">' + (pick.when === "keep" ? esc(storyGap()) : "after you tap Done") + '</div>' +
+      '</div>' +
+      '<div class="nw-sec">When</div>' +
+      '<div class="nw-opts">' +
+        '<button class="nw-opt' + (pick.when === "now" ? " on" : "") + '" data-when="now">' +
+          '<span class="msr">sync</span><span class="nw-ot"><b>Go to current date &amp; time</b>' +
+          '<span>' + esc(dateLine(Date.now()) + " · " + storyClock(Date.now())) + '</span></span></button>' +
+        '<button class="nw-opt' + (pick.when === "pick" ? " on" : "") + '" data-when="pick">' +
+          '<span class="msr">calendar_month</span><span class="nw-ot"><b>Choose date &amp; time</b>' +
+          '<span>Any moment, earlier or later</span></span></button>' +
+      '</div>' +
+      (pick.when === "pick"
+        ? '<input class="srvinput nw-abs" id="nw-abs" type="datetime-local" value="' + dtLocalValue(pick.t) + '">'
+        : '') +
+      '<div class="nw-sec">How you\u2019re together</div>' +
+      '<div class="nw-seg">' +
+        '<button data-mode="text"' + (pick.mode === "text" ? ' class="on"' : '') + '>' +
+          '<span class="msr">chat_bubble</span>Texting</button>' +
+        '<button data-mode="person"' + (pick.mode === "person" ? ' class="on"' : '') + '>' +
+          '<span class="msr">group</span>In person</button>' +
+      '</div>' +
+      '<div class="nw-sec">Where <span>optional</span></div>' +
+      '<input class="srvinput" id="nw-place" placeholder="e.g. her kitchen" value="' + esc(pick.place) + '">' +
+      '<button class="btn nw-done" id="nw-set">Done</button>';
+    var keepPlace = function(){ pick.place = $("nw-place").value; };
+    sh.querySelectorAll("[data-when]").forEach(function(b){
+      b.onclick = function(){
+        keepPlace();
+        var w = b.dataset.when;
+        pick.when = pick.when === w ? "keep" : w;    // tap again to leave the time alone
+        paint();
+        if (pick.when === "pick" && $("nw-abs")) $("nw-abs").focus();
+      };
+    });
+    sh.querySelectorAll("[data-mode]").forEach(function(b){
+      b.onclick = function(){ keepPlace(); if ($("nw-abs")) pick.t = target(); pick.mode = b.dataset.mode; paint(); };
+    });
+    if ($("nw-abs")) $("nw-abs").oninput = function(){
+      pick.t = target();
+      var tt = sh.querySelector(".nw-time"), dl = sh.querySelector(".nw-date");
+      if (tt) tt.textContent = storyClock(pick.t);
+      if (dl) dl.textContent = dateLine(pick.t);
     };
-    $("nw-mode").onclick = function(e){
-      var b = e.target.closest ? e.target.closest("[data-v]") : null;
-      if (!b) return;
-      pick.place = $("nw-place").value;
-      pick.t = readAbs();
-      pick.mode = b.dataset.v;
-      paint();
-    };
-    $("nw-abs").oninput = function(){
-      pick.t = readAbs();
-      $("nw-pre").textContent = "Set to: " + storyStamp(pick.t);
-    };
-    $("nw-set").onclick = function(){ apply(readAbs(), pick.mode, $("nw-place").value); };
-    $("nw-go").onclick = function(){
-      apply(storyNow() + 30 * 6e4, "person", $("nw-place").value);
-    };
+    $("nw-set").onclick = function(){ apply(target(), pick.mode, $("nw-place").value); };
   }
-  function readAbs(){
-    var el = $("nw-abs"), t = el ? Date.parse(el.value) : NaN;
-    return isNaN(t) ? pick.t : t;
-  }
-  function apply(target, mode, place){
-    if (target && Math.abs(target - storyNow()) > 3e4) setStoryClock(target);
+  function apply(t, mode, place){
+    if (pick.when !== "keep" && Math.abs(t - storyNow()) > 3e4) setStoryClock(t);
     S.modes[cur] = mode === "person" ? "person" : "text";
     place = (place || "").trim();
     if (place) S.scenes[cur] = place; else delete S.scenes[cur];
     pushTimeMark(cur, {mode: S.modes[cur], place: place});
     save();
-    modePill(); scenePill(); descBtn(); renderStream();
+    modePill(); scenePill(); descBtn(); renderStream(); updateChatStat(); renderHome();
     closeSheet();
     toast(storyStamp() + " · " + (S.modes[cur] === "person" ? "in person" : "texting"));
   }
@@ -5391,6 +5581,7 @@ function openCharForm(id){
   $("nc-int").value = ch ? (ch.ints||"") : "";
   $("nc-tag").value = ch ? (ch.tag||"") : "";
   $("nc-status").value = ch ? (ch.status||"") : "";
+  $("nc-routine").value = ch ? (ch.routine||"") : "";
   $("nc-scene").value  = ch ? (ch.scene||"") : "";
   $("nc-family").value = ch ? (ch.family||"") : "";
   $("nc-rel").value = ch ? (ch.rel||"") : "";
@@ -5411,6 +5602,7 @@ function saveChar(){
   var ints = $("nc-int").value.trim();
   var tag = $("nc-tag").value.trim() || "Companion";
   var status = $("nc-status").value.trim() || "around, somewhere";
+  var routine = $("nc-routine").value.trim().slice(0, 2000);
   var scene = $("nc-scene").value.trim();
   var family = $("nc-family").value.trim().slice(0, 40);
   var rel = $("nc-rel").value.trim().slice(0, 80);
@@ -5422,6 +5614,7 @@ function saveChar(){
     var ch = getChar(editId);
     ch.name=name; ch.pers=pers; ch.style=style; ch.back=back; ch.ints=ints;
     ch.tag=tag; ch.status=status; ch.scene=scene;
+    if (routine) ch.routine = routine; else delete ch.routine;   // blank: written afresh
     ch.family=family; ch.rel=rel; ch.age=age; ch.kin=kin;
     ch.greeting=greet; ch.example=example;
     if (editRefs.length) ch.refimgs = editRefs.slice(); else delete ch.refimgs;
@@ -5434,7 +5627,7 @@ function saveChar(){
   var id = "c" + Date.now();
   var nch = {
     id:id, name:name, photo:pickedPhoto || null, ring:pickedRing, tag:tag, status:status, custom:true,
-    pers:pers, style:style, back:back, ints:ints, scene:scene,
+    pers:pers, style:style, back:back, ints:ints, scene:scene, routine:routine || undefined,
     family:family, rel:rel, age:age, kin:kin,
     refimgs: editRefs.length ? editRefs.slice() : undefined,
     greeting:greet, example:example,
@@ -5878,6 +6071,8 @@ else {
       var fresh = CAST[i], keep = {fav:ch.fav};
       var merged = JSON.parse(JSON.stringify(fresh));
       merged.fav = keep.fav; merged.unread = ch.unread;
+      if (ch.routine) merged.routine = ch.routine;
+      if (ch.refimgs) merged.refimgs = ch.refimgs;
       return merged;
     }
     return ch;
