@@ -2562,7 +2562,161 @@ function routineNow(ch, t){
     else if ((dayMatches(b.days, dow) && mins >= b.from) || (dayMatches(b.days, prev) && mins < b.to)) hit = b;
   });
   if (!hit) return none;
-  return {doing: hit.doing, state: hit.state, pace: ROUTINE_PACE[hit.state] || 1, until: hit.to};
+  /* the stretch's own identity: the day it started on plus its start time.
+     An overnight block that began yesterday belongs to yesterday. */
+  var start = new Date(d.getTime());
+  if (hit.from > hit.to && mins < hit.to) start.setDate(start.getDate() - 1);
+  var key = start.getFullYear() + "-" + (start.getMonth() + 1) + "-" + start.getDate() + "@" + hit.from;
+  var out = {doing: hit.doing, state: hit.state, pace: ROUTINE_PACE[hit.state] || 1,
+             until: hit.to, key: key, usual: hit.doing, mood: "", withId: null};
+  /* what they actually did with this stretch, once decided: free time
+     filled in, or a day off the routine (skipped class, called out) */
+  var fp = ch.fp;
+  if (fp && fp.key === key && !fp.keep) {
+    out.doing = fp.doing; out.withId = fp.with || null; out.mood = fp.mood || "relaxed";
+    out.skipped = hit.state !== "free";
+    out.state = fp.mood === "busy" ? "busy" : "free";
+    out.pace = fp.mood === "absorbed" ? 1.4 : fp.mood === "busy" ? ROUTINE_PACE.busy : 1;
+  }
+  return out;
+}
+/* ---- what they actually do with a stretch of their week ----
+   The routine is only the shape of a week. Once per stretch the model
+   decides what really happens in it:
+   - free time is always filled in — a particular game, a friend, an errand,
+     chosen from who they are, the day, and what they did the last few times;
+   - work, school and sleep usually go as planned, but now and then
+     (SKIP_CHANCE of stretches) the model is asked whether today is the
+     exception — skipped class, called out sick, left early — and decides
+     only if it fits them and what's going on in their life.
+   The decision is kept for the whole stretch, so every text in it finds
+   them at the same thing. Sometimes it's with someone else in the app;
+   then both of them are at it, and both can say so. */
+var FREEWAIT = {}, SKIP_CHANCE = 0.15;
+function freeCandidates(ch, t){
+  return S.chars.filter(function(o){
+    if (o.id === ch.id) return false;
+    var r = routineNow(o, t);
+    if (!r.key || r.state !== "free") return false;
+    if (o.fp && o.fp.key === r.key && o.fp.with && o.fp.with !== ch.id) return false;
+    return true;
+  });
+}
+function recordStretch(ch, plan){
+  ch.fp = plan;
+  if (plan.keep) return;
+  ch.fpast = (ch.fpast || []).filter(function(p){ return p.key !== plan.key; })
+    .concat([{key: plan.key, doing: plan.doing, with: plan.with, st: plan.st, skip: !!plan.skip}]).slice(-8);
+}
+function decideFree(ch, cb){
+  cb = cb || function(){};
+  if (!ch || !useLLM()) { cb(); return; }
+  var r = routineNow(ch);
+  if (!r.key || (ch.fp && ch.fp.key === r.key)) { cb(); return; }
+  var routineState = r.state;                 // before any decision, this is the plan
+  /* work, school and sleep: most stretches just happen as planned, and
+     deciding that costs nothing */
+  if (routineState !== "free" && Math.random() >= SKIP_CHANCE) {
+    recordStretch(ch, {key: r.key, keep: true}); save(); cb(); return;
+  }
+  if (FREEWAIT[ch.id]) { FREEWAIT[ch.id].push(cb); return; }
+  FREEWAIT[ch.id] = [cb];
+  var finish = function(){ var w = FREEWAIT[ch.id] || []; delete FREEWAIT[ch.id]; w.forEach(function(f){ f(); }); };
+  var cands = freeCandidates(ch, storyNow());
+  var past = (ch.fpast || []).slice(-5).map(function(p){
+    return "- " + storyWhen(p.st) + ": " + p.doing + (p.skip ? " (instead of their routine)" : "") +
+      (p.with && getChar(p.with) ? " (with " + getChar(p.with).name + ")" : "");
+  }).join("\n");
+  var rels = relsOf(ch);
+  var candTxt = cands.map(function(o){
+    var rl = rels.filter(function(x){ return x.who === o.id; })[0];
+    return "- " + o.name + (rl ? " (" + ch.name + "'s " + relWord(rl.type, o) + ")" :
+      o.rel ? " (the user's " + o.rel + ")" : "");
+  }).join("\n");
+  var mems = (S.mems[ch.id] || []).slice(-8).map(function(m){ return "- " + m.text; }).join("\n");
+  var free = routineState === "free";
+  var ask = (free
+      ? "Decide what " + ch.name + " is actually doing with their free time right now.\n\n"
+      : "Decide whether " + ch.name + " is sticking to their routine right now, or whether today " +
+        "is the exception.\n\n") +
+    "It is " + storyStampFull() + ". This stretch runs until about " + minsClock(r.until) +
+    ". Their routine says this time is: " + r.usual + " (" + routineState + ").\n\n" +
+    "Who they are:\n" + (ch.tag ? "Role: " + fill(ch.tag, ch) + "\n" : "") +
+    (ch.age ? "Age: " + ch.age + "\n" : "") +
+    (ch.pers ? "Personality: " + fill(ch.pers, ch) + "\n" : "") +
+    (ch.ints ? "Interests: " + fill(ch.ints, ch) + "\n" : "") +
+    (ch.back ? "Description: " + fill(ch.back, ch) + "\n" : "") +
+    (mems ? "\nThings going on in their life:\n" + mems + "\n" : "") +
+    (past ? "\nWhat they did the last few times they were off their routine or free — vary it " +
+      "unless it's a habit:\n" + past + "\n" : "") +
+    (candTxt ? "\nPeople who are free right now (only spend it with one of them if it's genuinely " +
+      "likely — most of the time is spent alone):\n" + candTxt + "\n" : "") +
+    (free
+      ? "\nPick something specific and true to them — a particular game, show, errand, friend, " +
+        "place — that fits the day and the hour.\n\n" +
+        "Reply with one line in exactly this form:\n" +
+        "activity in a few plain words, third person, no name | with: a name from the list, or none | relaxed or absorbed\n" +
+        "relaxed = easy to text; absorbed = into it, half paying attention."
+      : "\nMost of the time people do what their routine says. Only break it if there's a reason " +
+        "that fits who they are or what's going on — skipping class, calling out sick, leaving early, " +
+        "staying up all night. If they stick to it, reply with the single word: keep\n" +
+        "Otherwise reply with one line in exactly this form:\n" +
+        "what they're doing instead, in a few plain words, third person, no name — say what they " +
+        "skipped (e.g. skipped class, at the arcade) | with: a name from the list, or none | relaxed, absorbed or busy");
+  completeOnce(REMOTE, [{role: "user", content: ask}], 120, function(err, text){
+    var line = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim().split("\n")[0];
+    var now = routineNow(ch);
+    if (now.key !== r.key) { finish(); return; }          // the stretch ended while we asked
+    if (!err && !free && /^\W*keep\W*$/i.test(line)) {
+      recordStretch(ch, {key: r.key, keep: true}); save();
+      L("gen", ch.name + " sticks to their routine: " + r.usual, true);
+      finish(); return;
+    }
+    var m = line.match(/^(.+?)\s*\|\s*with:\s*([^|]*?)\s*\|\s*(relaxed|absorbed|busy)/i);
+    if (err || !m) {
+      L("gen", "couldn't decide " + ch.name + "'s " + (free ? "free time" : "day") + ": " +
+        (err ? err.message || err : line.slice(0, 120)), true);
+      if (!free) { recordStretch(ch, {key: r.key, keep: true}); save(); }
+      finish(); return;
+    }
+    var doing = m[1].replace(/^[-•\s]+/, "").slice(0, 120), mood = m[3].toLowerCase();
+    var mate = /^none$/i.test(m[2]) ? null : cands.filter(function(o){
+      return o.name.toLowerCase() === m[2].toLowerCase() ||
+             o.name.split(/\s+/)[0].toLowerCase() === m[2].split(/\s+/)[0].toLowerCase();
+    })[0] || null;
+    var st = storyNow();
+    recordStretch(ch, {key: r.key, doing: doing, with: mate ? mate.id : null, mood: mood, st: st, skip: !free});
+    if (mate) {
+      var mr = routineNow(mate);
+      recordStretch(mate, {key: mr.key, doing: doing, with: ch.id, mood: mood, st: st});
+    }
+    save();
+    L("gen", ch.name + (free ? "'s free time: " : " is off their routine (" + r.usual + "): ") + doing +
+      (mate ? " — with " + mate.name : "") + " (" + mood + ")", true);
+    if (cur) updateChatStat();
+    renderHome();
+    finish();
+  });
+}
+/* past bedtime but still deep in a conversation with you: they stayed up.
+   Your newest unanswered texts don't count — a text at 2am after hours of
+   silence wakes them; it doesn't prove they were awake. What counts is
+   whether the conversation was already going: the message before your
+   latest ones, within half an hour of story time. */
+var STAYUP_MS = 30 * 6e4;
+function stayingUp(ch, convo){
+  var arr = convo ? (S.msgs[convo.id] || []) : [], i = arr.length - 1;
+  while (i >= 0 && (arr[i].who === "me" || (arr[i].who !== "them"))) {
+    if (arr[i].who === "me") { i--; continue; }
+    i--;                                          // scene / time markers
+  }
+  /* i is now the last thing the character said; if that was recent, the
+     two of you were mid-conversation when bedtime came */
+  if (i < 0) return false;
+  var lastMe = -1;
+  for (var j = arr.length - 1; j > i; j--) if (arr[j].who === "me") { lastMe = j; break; }
+  var ref = lastMe >= 0 ? msgStory(arr[lastMe]) : storyNow();
+  return ref - msgStory(arr[i]) < STAYUP_MS;
 }
 function minsClock(m){
   var h = Math.floor(m / 60), ampm = h < 12 ? "AM" : "PM";
@@ -2570,25 +2724,48 @@ function minsClock(m){
 }
 /* the line under their name: what they're up to, in their own week */
 function presence(ch){
+  var convo = getConvo(ch.id);
+  if (convo && chatMode(convo.id) === "person") return {cls: "on", word: "with you", what: S.scenes[ch.id] || ""};
   var r = routineNow(ch);
   if (!r.doing) return {cls: "on", word: "online", what: fill(ch.status, ch)};
+  if (r.state === "asleep" && stayingUp(ch, convo)) return {cls: "on", word: "online", what: "still up"};
   if (r.state === "asleep") return {cls: "off", word: "asleep", what: ""};
-  return {cls: r.state === "busy" ? "busy" : "on", word: r.state === "busy" ? "busy" : "online", what: r.doing};
+  var mate = r.withId && getChar(r.withId);
+  return {cls: r.state === "busy" ? "busy" : "on", word: r.state === "busy" ? "busy" : "online",
+          what: r.doing + (mate ? " · with " + mate.name : "")};
 }
 /* told to the character with every text reply */
 function routineBlock(ch, convo){
   if (!ch || (convo && chatMode(convo.id) === "person")) return "";
   var r = routineNow(ch);
   if (!r.doing) return "";
-  var p = "Going by your usual week, right now you are: " + r.doing +
+  if (r.state === "asleep" && !r.mood && stayingUp(ch, convo))
+    return "By your usual week you'd be asleep by now (" + r.usual + "), but you're still up " +
+      "texting " + ((S.profile && S.profile.name) || "the user") + " — a little tired, and you might say so or say you should sleep. " +
+      "Never recite your schedule.\n";
+  var mate = r.withId && getChar(r.withId);
+  var p = (r.skipped ? "Today you're off your usual routine (normally this is: " + r.usual + "). Right now you are: "
+         : r.mood ? "Right now, in your free time, you are: " : "Going by your usual week, right now you are: ") +
+    r.doing + (mate ? ", with " + mate.name : "") +
     (r.until !== null ? " (until about " + minsClock(r.until) + ")" : "") + ". ";
-  if (r.state === "busy")
+  if (mate) p += mate.name + " is right there with you and knows what you're both doing. ";
+  if (r.mood === "absorbed")
+    p += "You're into it and only half paying attention to your phone — replies come a little " +
+      "slower and more distracted, and you might mention what you're in the middle of. ";
+  else if (r.state === "busy")
     p += "You're in the middle of it — text back the way someone does mid-activity: shorter, " +
       "maybe mentioning what you're doing or that you'll be free later. ";
   else if (r.state === "asleep")
     p += "You were asleep and the phone woke you — groggy, short, and it's fine to say you're " +
       "going back to sleep. ";
   else p += "Bring it up only if it fits. ";
+  var earlier = (ch.fpast || []).filter(function(x){ return x.key !== r.key && x.st < storyNow(); }).slice(-3);
+  if (earlier.length)
+    p += "Earlier, in your own time: " + earlier.map(function(x){
+      var w = x.with && getChar(x.with);
+      return storyWhen(x.st) + " you were " + x.doing + (w ? " with " + w.name : "") +
+        (x.skip ? " (instead of your routine)" : "");
+    }).join("; ") + ". That happened; you can mention it. ";
   return p + "Never recite your schedule.\n";
 }
 var ROUTINEBUSY = {};
@@ -2636,7 +2813,8 @@ function splitTexts(t){
 }
 function typingMs(text, ch){
   var ms = 700 + String(text).length * 45 + Math.random() * 600;
-  ms *= routineNow(ch).pace;                // busy thumbs are slower thumbs
+  var r = routineNow(ch);
+  ms *= (r.state === "asleep" && stayingUp(ch, getConvo(ch.id))) ? 1.2 : r.pace;   // busy thumbs are slower thumbs
   return Math.max(700, Math.min(ms, 7000));
 }
 function sleepMs(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
@@ -2709,6 +2887,9 @@ async function runGeneration(convo, ch, nudge, done){
        while there is still time to blame the description rather than the
        character */
     await new Promise(function(res){ ensurePhotoSeen(convo, res); });
+    /* if their free time hasn't been decided yet, decide it first — so the
+       reply and the status line agree — but never hold a reply up long */
+    await Promise.race([new Promise(function(res){ decideFree(ch, res); }), sleepMs(8000)]);
     var msgs = buildMessages(ch, convo, nudge);
     await remoteGenerate(msgs, onDelta, convo.id);
     txt = visible(txt).trim();
@@ -3529,7 +3710,8 @@ function openChat(id, hideImages){
   $("chat-call").style.display = c.grp ? "none" : "flex";
   setStaged(null);
   renderStream(); scenePill(); modePill(); descBtn(); show("v-chat"); updateChatStat();
-  if (c.grp) (c.members || []).forEach(function(m){ ensureRoutine(getChar(m)); }); else ensureRoutine(c);
+  if (c.grp) (c.members || []).forEach(function(m){ ensureRoutine(getChar(m)); });
+  else { ensureRoutine(c); decideFree(c); }
   if (!(S.msgs[id] && S.msgs[id].length)) {
     if (c.grp) seedGroupChat(c);
     else setTimeout(function(){ deliver(c, greetingOf(c)); }, 600);
@@ -6072,6 +6254,8 @@ else {
       var merged = JSON.parse(JSON.stringify(fresh));
       merged.fav = keep.fav; merged.unread = ch.unread;
       if (ch.routine) merged.routine = ch.routine;
+      if (ch.fp) merged.fp = ch.fp;
+      if (ch.fpast) merged.fpast = ch.fpast;
       if (ch.refimgs) merged.refimgs = ch.refimgs;
       return merged;
     }
