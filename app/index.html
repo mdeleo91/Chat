@@ -1672,6 +1672,8 @@ function imgResponse(p, tag, cb, onFail){
   }).then(function(j){
     var d = (j.data && j.data[0]) || (j.images && j.images[0]) || {};
     if (!d.b64_json && !d.url) throw new Error("no image in the response");
+    /* xAI marks an image its moderation blocked rather than refusing the call */
+    if (d.respect_moderation === false) throw new Error("the provider's moderation blocked this image");
     /* a black image with "ok" is either the provider's checker blacking it
        out (this flag) or a LoRA base mismatch making the model output NaNs */
     L("img", tag + " ok" + (j.has_nsfw_concepts !== undefined
@@ -3994,7 +3996,14 @@ function xaiAspect(aspect){
   return aspect === "landscape" ? "4:3" : aspect === "square" ? "1:1" : "3:4";
 }
 /* paint the picture a character decided to send; cb(dataUrl|null) */
-function grokImage(desc, ch, isSelfie, isMature, cb, inFrame, aspect, cast){
+/* up to GROK_TRIES attempts. Grok doesn't always follow the prompt and
+   sometimes refuses outright; each refusal or empty/moderated response
+   simply asks again with the same request, and the typing bubble says
+   which attempt is running. A selfie tries with the reference photos
+   first and makes its last attempt from the words alone, in case a
+   reference is what it won't take. */
+var GROK_TRIES = 3;
+function grokImage(desc, ch, isSelfie, isMature, cb, inFrame, aspect, cast, cid){
   if (isMature) desc = adultDesc(desc, ch);
   var prompt = imgPrompt(ch, desc, isSelfie, inFrame, cast);
   /* 18+ photos are painted censored: opaque black bars over the nipples and
@@ -4002,29 +4011,42 @@ function grokImage(desc, ch, isSelfie, isMature, cb, inFrame, aspect, cast){
      chat is the censored one. Nothing here asks for them to be removed. */
   if (isMature) prompt += "\n\n" + GROK_CENSOR;
   var refs = isSelfie ? (ch && ch.refimgs || []).slice(0, 5) : [];
-  var plain = function(){
-    L("img", "grok prompt (" + prompt.length + " chars) ↓\n" + prompt, true, 12000);
-    imgResponse(fetch(XAI_GEN_URL, {
-      method: "POST", headers: xaiHeaders(),
-      body: JSON.stringify({model: xaiIModel(), prompt: prompt, n: 1,
-        response_format: "b64_json", aspect_ratio: xaiAspect(aspect)})
-    }), (isSelfie ? "selfie" : "photo") + " (" + xaiIModel() + ")", cb);
-  };
-  if (!refs.length) { plain(); return; }
   var ep = "This is a photo of a person" + (refs.length > 1 ? " (several reference photos of the same person)" : "") +
     ". Create a new photo of exactly this same person — identical face, hair and build, " +
     "unmistakably them — now: " + prompt;
-  var body = {model: xaiIModel(), prompt: ep, n: 1, response_format: "b64_json",
-    aspect_ratio: xaiAspect(aspect)};
-  if (refs.length === 1) body.image = {url: refs[0], type: "image_url"};
-  else body.images = refs.map(function(u){ return {url: u, type: "image_url"}; });
-  L("img", "grok selfie prompt (" + ep.length + " chars, " + refs.length + " ref" +
-    (refs.length > 1 ? "s" : "") + ") ↓\n" + ep, true, 12000);
-  /* a refused edit (a reference it won't take, say) still gets the photo
-     sent — painted from the words alone, with the face description */
-  imgResponse(fetch(XAI_EDIT_URL, {method: "POST", headers: xaiHeaders(), body: JSON.stringify(body)}),
-    "selfie (" + xaiIModel() + " edit, " + refs.length + " ref" + (refs.length > 1 ? "s" : "") + ")",
-    cb, plain);
+  var kind = isSelfie ? "selfie" : "photo";
+  function attempt(n){
+    if (cid && CANCELREQ[cid]) { cb(null); return; }
+    if (cid) setStage(cid, "painting the photo · attempt " + n + " of " + GROK_TRIES);
+    var useRefs = refs.length && n < GROK_TRIES;
+    var next = n < GROK_TRIES ? function(){
+      L("img", "grok attempt " + n + " of " + GROK_TRIES + " didn't produce a photo — trying again", true);
+      attempt(n + 1);
+    } : function(){
+      L("img", "grok gave up after " + GROK_TRIES + " attempts", true);
+      cb(null);
+    };
+    var tag = kind + " (" + xaiIModel() + (useRefs ? " edit, " + refs.length + " ref" +
+      (refs.length > 1 ? "s" : "") : "") + ", attempt " + n + "/" + GROK_TRIES + ")";
+    if (useRefs) {
+      var body = {model: xaiIModel(), prompt: ep, n: 1, response_format: "b64_json",
+        aspect_ratio: xaiAspect(aspect)};
+      if (refs.length === 1) body.image = {url: refs[0], type: "image_url"};
+      else body.images = refs.map(function(u){ return {url: u, type: "image_url"}; });
+      if (n === 1) L("img", "grok selfie prompt (" + ep.length + " chars, " + refs.length + " ref" +
+        (refs.length > 1 ? "s" : "") + ") ↓\n" + ep, true, 12000);
+      imgResponse(fetch(XAI_EDIT_URL, {method: "POST", headers: xaiHeaders(), body: JSON.stringify(body)}),
+        tag, cb, next);
+    } else {
+      if (n === 1 || refs.length) L("img", "grok prompt (" + prompt.length + " chars) ↓\n" + prompt, true, 12000);
+      imgResponse(fetch(XAI_GEN_URL, {
+        method: "POST", headers: xaiHeaders(),
+        body: JSON.stringify({model: xaiIModel(), prompt: prompt, n: 1,
+          response_format: "b64_json", aspect_ratio: xaiAspect(aspect)})
+      }), tag, cb, next);
+    }
+  }
+  attempt(1);
 }
 /* a cheap request that proves the key and the vision model name */
 function xaiProbe(cb){
@@ -6067,7 +6089,7 @@ function deliverPhotoNow(convo, ch, origDesc, desc, picked, isSelfie, isMature, 
       " · engine=grok (" + xaiIModel() + ") · refs=" +
       (isSelfie ? Math.min(5, (ch && ch.refimgs || []).length) : 0) +
       " · aspect=" + (aspect || "portrait") + " · “" + desc.slice(0, 60) + "”", true);
-    grokImage(desc, ch, isSelfie, isMature, onDone, inFrame, aspect, photoCast(convo, ch));
+    grokImage(desc, ch, isSelfie, isMature, onDone, inFrame, aspect, photoCast(convo, ch), convo.id);
     return;
   }
   /* FLUX first when a fal key is set — falling back to GLM if fal errors —
