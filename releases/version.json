@@ -1,6 +1,6 @@
 {
-  "versionCode": 187,
-  "versionName": "0.86.0",
+  "versionCode": 188,
+  "versionName": "0.86.1",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Routines come alive. In their free time, characters now actually do something — the AI picks a particular game, show, errand or friend that fits who they are and the hour, and keeps it for that stretch (“online · playing Mario Kart · with Lilly”). Sometimes it's with another character, and then both of them are doing it. Now and then they break routine: skip class, call out sick, leave early. If you're still texting when their bedtime comes, they stay up with you instead of falling asleep mid-conversation. They remember what they did and can bring it up later. In person, the status line just says they're with you."
+  "notes": "New “Write with AI” button under Edit → Daily routine: it reads the character's profile (including changes you haven't saved yet) and fills in a routine that fits who they are — their job or school hours, sleep, evenings and weekends. Edit it however you like, then Save. It asks before replacing a routine that's already there."
 }

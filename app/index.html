@@ -787,7 +787,10 @@
           text shapes how they answer and shows under their name. One block per line —
           <b>days HH:MM-HH:MM | activity | free, busy or asleep</b>. Days are daily, weekdays, weekends
           or e.g. mon,wed. Leave blank and one is written for them.</div>
-        <textarea id="nc-routine" rows="6" placeholder="weekdays 09:00-17:30 | at work at the restaurant | busy&#10;daily 23:30-07:00 | asleep | asleep"></textarea></div>
+        <textarea id="nc-routine" rows="6" placeholder="weekdays 09:00-17:30 | at work at the restaurant | busy&#10;daily 23:30-07:00 | asleep | asleep"></textarea>
+        <button class="btn ghost" id="nc-routine-ai" style="margin-top:8px;padding:9px 16px;font-size:13.5px">
+          <span class="msr" style="font-size:16px;vertical-align:-3px">auto_awesome</span> Write with AI</button>
+        <div class="phint" style="padding-top:6px">Reads the profile above — including changes you haven't saved yet — and fills in a routine you can edit before saving.</div></div>
       <div style="height:24px"></div>
     </div>
     <div class="macrobar" id="macrobar">
@@ -2770,32 +2773,47 @@ function routineBlock(ch, convo){
 }
 var ROUTINEBUSY = {};
 /* written once, from the profile, the first time a character is needed */
+/* one call, shared by the automatic first write and the editor's button:
+   the profile in, routine lines out (cb(err, text)). Works on an unsaved
+   profile too — the editor passes whatever is in the form right now. */
+function writeRoutine(p, cb){
+  var who = "Name: " + p.name + "\n" +
+    (p.tag ? "Role: " + fill(p.tag, p) + "\n" : "") +
+    (p.age ? "Age: " + p.age + "\n" : "") +
+    (p.rel ? "They are the user's " + p.rel + "\n" : "") +
+    (p.pers ? "Personality: " + fill(p.pers, p) + "\n" : "") +
+    (p.back ? "Description: " + fill(p.back, p) + "\n" : "") +
+    (p.ints ? "Interests: " + fill(p.ints, p) + "\n" : "") +
+    (p.scene ? "Scenario: " + fill(p.scene, p) + "\n" : "");
+  completeOnce(REMOTE, [{role: "user", content:
+    "Write a believable weekly routine for this character, covering the full 24 hours. Infer it " +
+    "from who they are: their job or school and its hours, how they sleep, what they do in the " +
+    "evenings and at weekends.\n\n" + who +
+    "\nOne block per line, exactly in this form:\n" +
+    "weekdays 07:00-08:00 | waking up, coffee, getting ready | free\n" +
+    "Days: daily, weekdays, weekends, or a comma list like mon,wed,fri. 24-hour times; a block " +
+    "may run past midnight (23:30-07:00). The last word is free, busy or asleep. The activity is " +
+    "a few plain words in the third person without their name (\"at work at the bakery\"). " +
+    "8 to 16 lines, specific to who they are. Reply with the lines only."}], 600, function(err, text){
+    var t = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+    var lines = t.split("\n").map(function(l){ return l.trim(); })
+      .filter(function(l){ return parseRoutine(l).length; });
+    if (err) { cb(err); return; }
+    if (lines.length < 4) { cb(new Error("unreadable reply: " + t.slice(0, 120))); return; }
+    cb(null, lines.join("\n").slice(0, 2000));
+  });
+}
 function ensureRoutine(ch){
   if (!ch || (ch.routine || "").trim() || ROUTINEBUSY[ch.id] || !useLLM()) return;
   ROUTINEBUSY[ch.id] = true;
-  var who = "Name: " + ch.name + "\n" +
-    (ch.tag ? "Role: " + fill(ch.tag, ch) + "\n" : "") +
-    (ch.age ? "Age: " + ch.age + "\n" : "") +
-    (ch.pers ? "Personality: " + fill(ch.pers, ch) + "\n" : "") +
-    (ch.back ? "Description: " + fill(ch.back, ch) + "\n" : "") +
-    (ch.ints ? "Interests: " + fill(ch.ints, ch) + "\n" : "");
   enqueue(function(done){
-    completeOnce(REMOTE, [{role: "user", content:
-      "Write a believable weekly routine for this character, covering the full 24 hours.\n\n" + who +
-      "\nOne block per line, exactly in this form:\n" +
-      "weekdays 07:00-08:00 | waking up, coffee, getting ready | free\n" +
-      "Days: daily, weekdays, weekends, or a comma list like mon,wed,fri. 24-hour times; a block " +
-      "may run past midnight (23:30-07:00). The last word is free, busy or asleep. The activity is " +
-      "a few plain words in the third person without their name (\"at work at the bakery\"). " +
-      "8 to 16 lines, specific to who they are. Reply with the lines only."}], 600, function(err, text){
-      var t = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
-      var lines = t.split("\n").filter(function(l){ return parseRoutine(l).length; });
-      if (!err && lines.length >= 4) {
-        ch.routine = lines.join("\n").slice(0, 2000); save();
-        L("gen", "wrote " + ch.name + "'s weekly routine (" + lines.length + " blocks)", true);
+    writeRoutine(ch, function(err, text){
+      if (!err) {
+        ch.routine = text; save();
+        L("gen", "wrote " + ch.name + "'s weekly routine (" + text.split("\n").length + " blocks)", true);
         if (cur === ch.id) updateChatStat();
         renderHome();
-      } else L("gen", "couldn't write " + ch.name + "'s routine: " + (err ? err.message || err : "unreadable reply"), true);
+      } else L("gen", "couldn't write " + ch.name + "'s routine: " + (err.message || err), true);
       ROUTINEBUSY[ch.id] = false; done();
     });
   });
@@ -6502,6 +6520,26 @@ $("nc-refs").addEventListener("click", function(e){
   if (x) { editRefs.splice(+x.dataset.i, 1); renderRefRow(); return; }
   if (e.target.closest && e.target.closest(".refadd")) $("nc-ref-file").click();
 });
+/* the editor's routine button: whatever the form says right now goes in,
+   a routine comes back into the box, and nothing is saved until Save */
+$("nc-routine-ai").onclick = function(){
+  var b = $("nc-routine-ai"), ta = $("nc-routine");
+  var p = {name: $("nc-name").value.trim(), tag: $("nc-tag").value.trim(), age: $("nc-age").value.trim(),
+           rel: $("nc-rel").value.trim(), pers: $("nc-pers").value.trim(), back: $("nc-back").value.trim(),
+           ints: $("nc-int").value.trim(), scene: $("nc-scene").value.trim()};
+  if (!p.name) { toast("Give them a name first"); return; }
+  if (!useLLM()) { toast("Add your Z.ai key in Settings first"); return; }
+  if (ta.value.trim() && !confirm("Replace the routine that's there with a new one?")) return;
+  var label = b.innerHTML;
+  b.disabled = true; b.textContent = "Writing…";
+  writeRoutine(p, function(err, text){
+    b.disabled = false; b.innerHTML = label;
+    if (err) { toast("Couldn't write a routine — try again"); L("gen", "routine button: " + (err.message || err), true); return; }
+    ta.value = text;
+    ta.rows = Math.min(16, Math.max(6, text.split("\n").length + 1));
+    toast("Routine written — edit it, then Save");
+  });
+};
 $("nc-ref-file").onchange = function(){
   var f = this.files && this.files[0]; this.value = "";
   if (!f || editRefs.length >= 20) return;
