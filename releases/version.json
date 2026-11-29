@@ -1,6 +1,6 @@
 {
-  "versionCode": 179,
-  "versionName": "0.82.3",
+  "versionCode": 180,
+  "versionName": "0.83.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Rolls back 0.82.2's anti-repeat change, so replies are back to how they were in 0.82.1. Lessons, the style guide and pinning are unchanged. Also: when the app can't read a photo you send, the log (Settings → Logs) now shows the exact error from Z.ai instead of just “couldn't read your photo”."
+  "notes": "Grok now handles every image. Paste an xAI API key under Settings → Change model → Images · Grok and Grok reads the photos you send, learns each character's face from their reference photos, and paints every photo characters send (selfies use up to 5 reference photos to keep the same face). Conversations stay on GLM: the reply is written by GLM from Grok's description of your photo. Z.ai, fal and RunPod aren't used for images while the key is set; remove it to go back."
 }

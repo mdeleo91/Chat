@@ -1111,7 +1111,7 @@ function fetchManifest(cb, err){
    below — S.profile — so the switchable thing is called a workspace in code
    to avoid colliding with it, and just "profile" in anything the user sees.) */
 var KEY = "pocketai.v1";
-var AKEYS = ["rp","fal","glm","mode","accent","wall","theme","workspaces","activeWorkspace"];
+var AKEYS = ["rp","fal","glm","xai","mode","accent","wall","theme","workspaces","activeWorkspace"];
 var PKEYS = ["chars","msgs","mems","memts","groups","gseeded","gopen2","gal","sums","scenes",
              "modes","lens","clock","removed","adult","seeded","onboarded","profile","poses","kin1","cast2","lessons","guides"];
 function wsKey(id){ return KEY + ".ws." + id; }
@@ -1608,7 +1608,18 @@ function imgPrompt(ch, desc, isSelfie, inFrame, cast){
    images (the log has said so for a while) — but it follows text, and FLUX
    likeness improves too when the prompt and the face LoRA agree. */
 function ensureLook(ch, cb){
-  if (!ch || (ch.look || "").trim() || !(ch.refimgs || []).length || !glmReady()) { cb(); return; }
+  if (!ch || (ch.look || "").trim() || !(ch.refimgs || []).length || !(glmReady() || xaiReady())) { cb(); return; }
+  if (xaiReady()) {
+    grokSee(ch.refimgs[0], "Describe this person's physical appearance as reusable traits " +
+      "for a portrait artist: apparent age (as an adult), face shape, hair color/length/style, " +
+      "eye color, eyebrows, skin tone, build, any notable features. One line, comma-separated, " +
+      "about 50 words. No name, no clothing, no background.", 220, function(t){
+        if (t) { ch.look = String(t).trim().slice(0, 400); save();
+          L("img", "learned " + ch.name + "'s look via Grok: " + ch.look, true); }
+        cb();
+      });
+    return;
+  }
   fetch(GLM_URL, {
     method: "POST", headers: apiHeaders(),
     body: JSON.stringify({model: glm().vmodel || GLM_VISION_MODEL, stream: false, max_tokens: 220,
@@ -3916,6 +3927,111 @@ function shrinkDataUrl(u, cb, remoteFallback){
   img.src = u;
 }
 function glmReady(){ return !!(glm().key || "").trim(); }
+/* ================= Grok (xAI) — every image job =================
+   With an xAI key set, Grok does all the picture work and GLM keeps all
+   the words: Grok reads the photos you send (its description is what the
+   GLM reply is written from — the pixels never go to the reply model),
+   reads each character's reference photo into a face description, and
+   paints every photo a character sends. Selfies pass the character's
+   reference photos (up to 5) to the edits endpoint so the same person
+   comes back. Z.ai / fal / RunPod image paths are left in place but are
+   not used while the key is set. */
+var XAI_CHAT_URL = "https://api.x.ai/v1/chat/completions";
+var XAI_GEN_URL  = "https://api.x.ai/v1/images/generations";
+var XAI_EDIT_URL = "https://api.x.ai/v1/images/edits";
+var XAI_VISION_MODEL = "grok-4.7";
+var XAI_IMAGE_MODEL  = "grok-imagine-image-2.0";
+function xai(){
+  if (!S.xai) S.xai = {key: "", vmodel: "", imodel: "", err: ""};
+  return S.xai;
+}
+function xaiReady(){ return !!(xai().key || "").trim(); }
+function xaiVModel(){ return (xai().vmodel || "").trim() || XAI_VISION_MODEL; }
+function xaiIModel(){ return (xai().imodel || "").trim() || XAI_IMAGE_MODEL; }
+function xaiHeaders(){
+  return {"Content-Type": "application/json", "Authorization": "Bearer " + xai().key.trim()};
+}
+/* who reads a photo you send, for the log and the chat header */
+function photoReaderName(){
+  if (xaiReady()) return "Grok (" + xaiVModel() + ")";
+  return matureActive() && rpVisionReady() ? "your endpoint" : "Z.ai";
+}
+/* ask Grok about one picture; cb(text|null). Failures are logged with
+   xAI's own error body so the log says why, not just that. */
+function grokSee(dataUrl, prompt, maxTok, cb){
+  fetch(XAI_CHAT_URL, {
+    method: "POST", headers: xaiHeaders(),
+    /* the grok-4 line reasons before it answers, and reasoning can eat a
+       small token budget whole — leave it room, the answer is clipped anyway */
+    body: JSON.stringify({model: xaiVModel(), stream: false, temperature: 0.2,
+      max_tokens: Math.max(1200, maxTok), messages: [{role: "user", content: [
+        {type: "image_url", image_url: {url: dataUrl, detail: "high"}},
+        {type: "text", text: prompt}
+      ]}]})
+  }).then(function(r){
+      if (r.ok) return r.json();
+      return r.text().then(function(t){
+        L("vision", "Grok refused the photo read (HTTP " + r.status + ", model " + xaiVModel() +
+          "): " + String(t || "").slice(0, 400), true);
+        return null;
+      });
+    })
+    .then(function(j){
+      var c = j && j.choices && j.choices[0];
+      var t = c && c.message && c.message.content;
+      if (j && !t) L("vision", "Grok returned no description: " + JSON.stringify(j).slice(0, 400), true);
+      cb(t ? String(t).replace(/<think>[\s\S]*?<\/think>/g, "").trim() : null);
+    }).catch(function(e){
+      L("vision", "photo read failed to reach xAI: " + String(e && e.message || e), true);
+      cb(null);
+    });
+}
+/* xAI takes named ratios rather than pixel sizes */
+function xaiAspect(aspect){
+  return aspect === "landscape" ? "4:3" : aspect === "square" ? "1:1" : "3:4";
+}
+/* paint the picture a character decided to send; cb(dataUrl|null) */
+function grokImage(desc, ch, isSelfie, isMature, cb, inFrame, aspect, cast){
+  if (isMature) desc = adultDesc(desc, ch);
+  var prompt = imgPrompt(ch, desc, isSelfie, inFrame, cast);
+  var refs = isSelfie ? (ch && ch.refimgs || []).slice(0, 5) : [];
+  var plain = function(){
+    L("img", "grok prompt (" + prompt.length + " chars) ↓\n" + prompt, true, 12000);
+    imgResponse(fetch(XAI_GEN_URL, {
+      method: "POST", headers: xaiHeaders(),
+      body: JSON.stringify({model: xaiIModel(), prompt: prompt, n: 1,
+        response_format: "b64_json", aspect_ratio: xaiAspect(aspect)})
+    }), (isSelfie ? "selfie" : "photo") + " (" + xaiIModel() + ")", cb);
+  };
+  if (!refs.length) { plain(); return; }
+  var ep = "This is a photo of a person" + (refs.length > 1 ? " (several reference photos of the same person)" : "") +
+    ". Create a new photo of exactly this same person — identical face, hair and build, " +
+    "unmistakably them — now: " + prompt;
+  var body = {model: xaiIModel(), prompt: ep, n: 1, response_format: "b64_json",
+    aspect_ratio: xaiAspect(aspect)};
+  if (refs.length === 1) body.image = {url: refs[0], type: "image_url"};
+  else body.images = refs.map(function(u){ return {url: u, type: "image_url"}; });
+  L("img", "grok selfie prompt (" + ep.length + " chars, " + refs.length + " ref" +
+    (refs.length > 1 ? "s" : "") + ") ↓\n" + ep, true, 12000);
+  /* a refused edit (a reference it won't take, say) still gets the photo
+     sent — painted from the words alone, with the face description */
+  imgResponse(fetch(XAI_EDIT_URL, {method: "POST", headers: xaiHeaders(), body: JSON.stringify(body)}),
+    "selfie (" + xaiIModel() + " edit, " + refs.length + " ref" + (refs.length > 1 ? "s" : "") + ")",
+    cb, plain);
+}
+/* a cheap request that proves the key and the vision model name */
+function xaiProbe(cb){
+  if (!xaiReady()) { cb("Paste your xAI API key first"); return; }
+  fetch(XAI_CHAT_URL, {method: "POST", headers: xaiHeaders(),
+    body: JSON.stringify({model: xaiVModel(), messages: [{role: "user", content: "ping"}],
+      max_tokens: 16, stream: false})})
+    .then(function(r){
+      if (r.ok) { xai().err = ""; save(); cb(null); return; }
+      return r.text().then(function(t){
+        xai().err = "HTTP " + r.status + " — " + String(t || "").slice(0, 200); save(); cb(xai().err);
+      });
+    }).catch(function(e){ xai().err = "Couldn't reach api.x.ai: " + String(e && e.message || e); save(); cb(xai().err); });
+}
 function apiHeaders(){
   return {"Content-Type": "application/json", "Authorization": "Bearer " + glm().key.trim()};
 }
@@ -4109,6 +4225,7 @@ function describePhoto(dataUrl, cb){
     {type: "image_url", image_url: {url: dataUrl}},
     {type: "text", text: matureActive() ? SEE_PROMPT_MATURE : SEE_PROMPT}
   ]}];
+  if (xaiReady()) { grokSee(dataUrl, matureActive() ? SEE_PROMPT_MATURE : SEE_PROMPT, 220, cb); return; }
   if (matureActive() && rpVisionReady()) { rpQuickJob(msgs, 220, cb); return; }
   if (!glmReady()) { cb(null); return; }
   fetch(GLM_URL, {
@@ -4159,7 +4276,7 @@ function ensurePhotoSeen(convo, cb){
       target.seen = d.slice(0, 700);
       save();
       L("vision", "read your photo in " + Math.round((Date.now() - t0) / 1000) + "s via " +
-        (matureActive() && rpVisionReady() ? "your endpoint" : "Z.ai") +
+        photoReaderName() +
         "; the reply is written by " + glm().model + " from this ↓\n" + target.seen,
         true, 2000);
     } else {
@@ -5185,7 +5302,10 @@ function buildMessages(ch, convo, nudge){
   }
   var w = histWindow(convo);
   var pixelIdx = {}, kept = 0;
-  for (var pi = w.length - 1; pi >= 0 && kept < IMG_PIXELS; pi--) {
+  /* with Grok reading photos, GLM writes every reply from Grok's words —
+     pixels would switch the reply onto a vision model */
+  var noPixels = xaiReady();
+  for (var pi = w.length - 1; pi >= 0 && kept < IMG_PIXELS && !noPixels; pi--) {
     if (w.length - pi > IMG_FRESH) break;
     /* a described photo no longer travels as pixels. Carrying them forced
        the whole reply onto a vision model, so a 7B reader ended up playing
@@ -5222,6 +5342,7 @@ function buildMessages(ch, convo, nudge){
         add("user", (m.text ? m.text + "\n" : "") + (m.seen
           ? "[the user sent you a photo. It shows: " + m.seen + "]"
           : m.noimg ? "[the user sent a photo here; it wasn't used]"
+          : noPixels ? "[the user sent you a photo, but it couldn't be looked at — you don't know what it shows]"
                     : "[the user sent a photo here — it's no longer attached]"));
       } else add("user", m.text);
     }
@@ -5905,7 +6026,7 @@ function deliverPhoto(convo, ch, desc, isSelfie, isMature){
   var ty = $("ty");
   if (cur === convo.id && ty){ ty.classList.add("on"); $("stream").scrollTop = 1e9; }
   setStage(convo.id, "framing the shot");
-  if (rpReady() && (isMature || rp().all)) rpWarm("image");
+  if (!xaiReady() && rpReady() && (isMature || rp().all)) rpWarm("image");
   /* learn the face once, plan the shot, then paint */
   ensureLook(ch, function(){
     directPhoto(convo, ch, desc, isSelfie, isMature, function(finalDesc, picked, inFrame, aspect, poseName){
@@ -5934,6 +6055,14 @@ function deliverPhotoNow(convo, ch, origDesc, desc, picked, isSelfie, isMature, 
     else { convo.unread = (convo.unread||0)+1; save(); }
     renderHome();
   };
+  if (xaiReady()) {
+    L("img", "route: " + (isSelfie ? "selfie" : "photo") + (isMature ? " 18+" : "") +
+      " · engine=grok (" + xaiIModel() + ") · refs=" +
+      (isSelfie ? Math.min(5, (ch && ch.refimgs || []).length) : 0) +
+      " · aspect=" + (aspect || "portrait") + " · “" + desc.slice(0, 60) + "”", true);
+    grokImage(desc, ch, isSelfie, isMature, onDone, inFrame, aspect, photoCast(convo, ch));
+    return;
+  }
   /* FLUX first when a fal key is set — falling back to GLM if fal errors —
      otherwise straight to GLM */
   var refs = (ch && ch.refimgs || []).length;
@@ -6157,6 +6286,41 @@ function glmSectionHTML(){
   if (g.err)
     h += '<div class="ds" style="color:var(--danger);padding-top:6px">' + esc(g.err).slice(0,160) + '</div>';
   return h;
+}
+function xaiSectionHTML(){
+  var x = xai(), h = "";
+  h += '<div class="ds" style="padding:2px 0 6px;font-weight:800;letter-spacing:.5px">GROK (XAI) · ALL IMAGES</div>';
+  h += '<div class="ds" style="padding-bottom:8px">With an xAI API key, Grok does every picture job: it reads ' +
+       'photos you send (the reply is still written by GLM, from Grok\u2019s description), and it paints every ' +
+       'photo characters send — selfies from their reference photos. Z.ai, fal and your GPU are not used ' +
+       'for images while this key is set. Text replies stay on GLM. Billed per image and per photo read on ' +
+       'the xAI account.</div>';
+  h += '<input id="xai-key" class="srvinput" type="password" autocomplete="off" ' +
+       'placeholder="xAI API key" value="' + esc(x.key || "") + '">';
+  h += '<div class="ds" style="padding:8px 0 4px">Photo reader model</div>';
+  h += '<input id="xai-vmodel" class="srvinput" placeholder="' + XAI_VISION_MODEL + '" value="' + esc(x.vmodel || "") + '">';
+  h += '<div class="ds" style="padding:8px 0 4px">Image model — paints the photos characters send</div>';
+  h += '<input id="xai-imodel" class="srvinput" placeholder="' + XAI_IMAGE_MODEL + '" value="' + esc(x.imodel || "") + '">';
+  h += '<div class="srvbtns"><button class="use" id="xai-test">Test key</button></div>';
+  if (x.err)
+    h += '<div class="ds" style="color:var(--danger);padding-top:6px">' + esc(x.err).slice(0, 220) + '</div>';
+  return h;
+}
+function wireXaiUI(card){
+  var key = card.querySelector("#xai-key");
+  if (key) key.oninput = function(){ xai().key = key.value; xai().err = ""; save(); updateChatStat(); };
+  var vm = card.querySelector("#xai-vmodel");
+  if (vm) vm.onchange = function(){ xai().vmodel = vm.value.trim(); save(); };
+  var im = card.querySelector("#xai-imodel");
+  if (im) im.onchange = function(){ xai().imodel = im.value.trim(); save(); };
+  var t = card.querySelector("#xai-test");
+  if (t) t.onclick = function(){
+    t.textContent = "Testing…";
+    xaiProbe(function(err){
+      renderModelUI();
+      toast(err ? "xAI key didn’t work — see the error below it" : "xAI key works — Grok is ready");
+    });
+  };
 }
 /* optional FLUX image engine on a fal.ai key */
 function falSectionHTML(){
@@ -6592,8 +6756,10 @@ function renderModelUI(){
   card.innerHTML =
     accSection("glm", "chat_bubble", "Text & replies",
       glmReady() ? glm().model : "no key yet", glmSectionHTML()) +
+    accSection("grok", "image", "Images · Grok",
+      xaiReady() ? "in use · " + xaiIModel() : "no key yet", xaiSectionHTML()) +
     accSection("img", "image", "Image generation",
-      falReady() ? "FLUX via fal" : (glmReady() ? "GLM images" : "no engine") +
+      xaiReady() ? "not used — Grok is on" : falReady() ? "FLUX via fal" : (glmReady() ? "GLM images" : "no engine") +
         (nLora ? " · " + nLora + " LoRA" + (nLora > 1 ? "s" : "") : ""),
       falSectionHTML()) +
     accSection("gpu", "smart_toy", "Your own GPU",
@@ -6615,6 +6781,7 @@ function renderModelUI(){
     };
   })(accs[i]);
   wireGlmUI(card);
+  wireXaiUI(card);
   wireFalUI(card);
   var lt = card.querySelector("#lora-test");
   if (lt) lt.onclick = function(){
@@ -6634,7 +6801,7 @@ function updateChatStat(){
   var el = $("chat-stat");
   if (glmReady()) {
     /* a photo still in the window means a vision model is answering */
-    var vis = histWindow(c).some(function(m){ return !!m.img; });
+    var vis = !xaiReady() && histWindow(c).some(function(m){ return !!m.img; });
     var label = !vis ? glm().model + " (Z.ai)"
       : (matureActive() && rpVisionReady()
           ? (rp().vmodel.split("/").pop()) + " (your GPU)"
@@ -9972,6 +10139,7 @@ function visionAsk(dataUrl, prompt, maxTok, useRp, cb){
     {type: "image_url", image_url: {url: dataUrl}},
     {type: "text", text: prompt}
   ]}];
+  if (xaiReady()) { grokSee(dataUrl, prompt, maxTok, cb); return; }
   if (useRp) { rpQuickJob(msgs, maxTok, cb); return; }
   if (!glmReady()) { cb(null); return; }
   fetch(GLM_URL, {
