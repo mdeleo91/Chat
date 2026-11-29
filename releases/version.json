@@ -1,6 +1,6 @@
 {
-  "versionCode": 178,
-  "versionName": "0.82.2",
+  "versionCode": 179,
+  "versionName": "0.82.3",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters stop parroting you. They were opening replies by restating what you'd just said (“So you went on a walk today?”), and corrections couldn't fix it because lessons sat at the top of the prompt, buried under the chat history, which was full of examples of the habit. Now every character is told not to restate or paraphrase you, and your lessons and style guide are the last thing they read before each reply, ranked above the style of their earlier messages."
+  "notes": "Rolls back 0.82.2's anti-repeat change, so replies are back to how they were in 0.82.1. Lessons, the style guide and pinning are unchanged. Also: when the app can't read a photo you send, the log (Settings → Logs) now shows the exact error from Z.ai instead of just “couldn't read your photo”."
 }
