@@ -3986,6 +3986,9 @@ function grokSee(dataUrl, prompt, maxTok, cb){
       cb(null);
     });
 }
+var GROK_CENSOR = "Censored image: solid, fully opaque black rectangular censor bars cover " +
+  "the nipples and the genitals completely, like a censored magazine photo. The bars are part " +
+  "of the photograph and nothing beneath them is visible.";
 /* xAI takes named ratios rather than pixel sizes */
 function xaiAspect(aspect){
   return aspect === "landscape" ? "4:3" : aspect === "square" ? "1:1" : "3:4";
@@ -3994,6 +3997,10 @@ function xaiAspect(aspect){
 function grokImage(desc, ch, isSelfie, isMature, cb, inFrame, aspect, cast){
   if (isMature) desc = adultDesc(desc, ch);
   var prompt = imgPrompt(ch, desc, isSelfie, inFrame, cast);
+  /* 18+ photos are painted censored: opaque black bars over the nipples and
+     genitals, baked into the image and kept — the photo that arrives in the
+     chat is the censored one. Nothing here asks for them to be removed. */
+  if (isMature) prompt += "\n\n" + GROK_CENSOR;
   var refs = isSelfie ? (ch && ch.refimgs || []).slice(0, 5) : [];
   var plain = function(){
     L("img", "grok prompt (" + prompt.length + " chars) ↓\n" + prompt, true, 12000);

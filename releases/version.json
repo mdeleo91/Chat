@@ -1,6 +1,6 @@
 {
-  "versionCode": 180,
-  "versionName": "0.83.0",
+  "versionCode": 181,
+  "versionName": "0.83.1",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Grok now handles every image. Paste an xAI API key under Settings → Change model → Images · Grok and Grok reads the photos you send, learns each character's face from their reference photos, and paints every photo characters send (selfies use up to 5 reference photos to keep the same face). Conversations stay on GLM: the reply is written by GLM from Grok's description of your photo. Z.ai, fal and RunPod aren't used for images while the key is set; remove it to go back."
+  "notes": "With Grok handling images, photos a character marks 18+ are now painted censored: solid black bars over the nipples and genitals, part of the image and kept in what you receive. Everyday photos and selfies are unchanged."
 }
