@@ -4011,9 +4011,16 @@ function grokImage(desc, ch, isSelfie, isMature, cb, inFrame, aspect, cast, cid)
      chat is the censored one. Nothing here asks for them to be removed. */
   if (isMature) prompt += "\n\n" + GROK_CENSOR;
   var refs = isSelfie ? (ch && ch.refimgs || []).slice(0, 5) : [];
-  var ep = "This is a photo of a person" + (refs.length > 1 ? " (several reference photos of the same person)" : "") +
-    ". Create a new photo of exactly this same person — identical face, hair and build, " +
-    "unmistakably them — now: " + prompt;
+  /* with reference photos the pictures carry the likeness on their own:
+     the edit prompt is only the pose and scene (plus the censor line for
+     18+), with no written face description and no style paragraph to
+     compete with what the references show. A photo style the user wrote
+     for this character still rides, as one line. The full prompt is kept
+     for pictures painted without references. */
+  var scene = desc + (ch && (ch.imgstyle || "").trim() ? "\n\nPhoto style: " + fill(ch.imgstyle, ch) : "") +
+    (isMature ? "\n\n" + GROK_CENSOR : "");
+  var ep = "The same person as in the reference photo" + (refs.length > 1 ? "s" : "") +
+    ", in this pose and scene: " + scene;
   var kind = isSelfie ? "selfie" : "photo";
   function attempt(n){
     if (cid && CANCELREQ[cid]) { cb(null); return; }

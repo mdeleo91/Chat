@@ -1,6 +1,6 @@
 {
-  "versionCode": 182,
-  "versionName": "0.83.2",
+  "versionCode": 183,
+  "versionName": "0.83.3",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Grok photos now get three attempts. If Grok refuses a picture or its moderation blocks it, the app asks again, up to three times, and the typing bubble shows which attempt is running (“painting the photo · attempt 2 of 3”). Selfies try with the reference photos first and make the last attempt from the description alone. If all three fail, the log says why and the photo doesn't arrive."
+  "notes": "Grok selfies now let the reference photos carry the likeness. The prompt sent with the references is just the pose and scene (“the same person as in the reference photos, in this pose and scene: …”) — no written description of their face or hair, and no long photo-style paragraph. A Photo style you wrote for the character still applies. Pictures painted without references are unchanged."
 }
