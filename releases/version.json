@@ -1,6 +1,6 @@
 {
-  "versionCode": 188,
-  "versionName": "0.86.1",
+  "versionCode": 189,
+  "versionName": "0.86.2",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "New “Write with AI” button under Edit → Daily routine: it reads the character's profile (including changes you haven't saved yet) and fills in a routine that fits who they are — their job or school hours, sleep, evenings and weekends. Edit it however you like, then Save. It asks before replacing a routine that's already there."
+  "notes": "Censor bars only where there's nudity. They were being added to every photo marked 18+, so a selfie in a bra and panties came back with black bars over clothing. Now the bars are asked for only when the description actually shows nipples or genitals (topless, naked, bra off, and so on); lingerie, towels, swimwear and suggestive poses go through as they are. The log says which way each photo went."
 }

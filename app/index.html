@@ -1568,8 +1568,23 @@ var GROK_CENSOR = "Censored image: solid, fully opaque black rectangular censor 
    attempt is running. A selfie's last attempt drops the references, in case
    a reference is what it won't take. */
 var GROK_TRIES = 3;
+/* Bars are for nudity, not for "18+". A character tags anything risqué as
+   18+ — lingerie, a towel, a suggestive pose — and barring those painted
+   censor blocks over a bra. So the bars ride only when the description
+   itself says a nipple or genitals are on show; clothed-but-suggestive
+   goes through as written. */
+var NUDE_RE = new RegExp("\\b(nude|nudity|naked|topless|bottomless|nipples?|areolas?|genitals?|" +
+  "vagina|vulva|labia|pussy|penis|cock|dick|testicles|bare (?:breasts?|chest|boobs|tits|ass|butt|bottom|crotch)|" +
+  "breasts? (?:out|exposed|bare|uncovered)|exposed (?:breasts?|chest|boobs|tits|crotch)|boobs out|tits out|" +
+  "(?:fully|completely) undressed|nothing on|wearing nothing|no clothes|unclothed|without (?:any )?clothes|" +
+  "without (?:a )?(?:bra|top|panties|underwear) on|no (?:bra|panties|underwear) on|" +
+  "(?:bra|top|panties|underwear) (?:off|removed|pulled (?:down|aside|up)))\\b", "i");
+function showsNudity(desc){ return NUDE_RE.test(String(desc || "")); }
 function grokImage(desc, ch, isSelfie, isMature, cb, cid){
-  var scene = (isMature ? adultDesc(desc, ch) : desc) + (isMature ? "\n\n" + GROK_CENSOR : "");
+  var bars = isMature && showsNudity(desc);
+  if (isMature) L("img", "censor bars " + (bars ? "on — the description shows nudity" :
+    "off — 18+ but nothing in the description is bare"), true);
+  var scene = (isMature ? adultDesc(desc, ch) : desc) + (bars ? "\n\n" + GROK_CENSOR : "");
   var refs = isSelfie ? (ch && ch.refimgs || []).slice(0, 5) : [];
   var withRefs = "The same person as in the reference photo" + (refs.length > 1 ? "s" : "") +
     ", in this pose and scene: " + scene;
