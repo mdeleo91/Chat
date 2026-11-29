@@ -4022,16 +4022,26 @@ function grokImage(desc, ch, isSelfie, isMature, cb, inFrame, aspect, cast, cid)
   var ep = "The same person as in the reference photo" + (refs.length > 1 ? "s" : "") +
     ", in this pose and scene: " + scene;
   var kind = isSelfie ? "selfie" : "photo";
+  var times = [];
+  var done = function(u){
+    if (cid && PHOTOTIME[cid]) PHOTOTIME[cid].tries = times.length + " attempt" +
+      (times.length > 1 ? "s" : "") + ": " + times.join(", ");
+    cb(u);
+  };
   function attempt(n){
     if (cid && CANCELREQ[cid]) { cb(null); return; }
+    var ta = Date.now();
+    var cbA = function(u){ times.push(secs(Date.now() - ta)); done(u); };
     if (cid) setStage(cid, "painting the photo · attempt " + n + " of " + GROK_TRIES);
     var useRefs = refs.length && n < GROK_TRIES;
     var next = n < GROK_TRIES ? function(){
+      times.push(secs(Date.now() - ta) + " refused");
       L("img", "grok attempt " + n + " of " + GROK_TRIES + " didn't produce a photo — trying again", true);
       attempt(n + 1);
     } : function(){
+      times.push(secs(Date.now() - ta) + " refused");
       L("img", "grok gave up after " + GROK_TRIES + " attempts", true);
-      cb(null);
+      done(null);
     };
     var tag = kind + " (" + xaiIModel() + (useRefs ? " edit, " + refs.length + " ref" +
       (refs.length > 1 ? "s" : "") : "") + ", attempt " + n + "/" + GROK_TRIES + ")";
@@ -4043,14 +4053,14 @@ function grokImage(desc, ch, isSelfie, isMature, cb, inFrame, aspect, cast, cid)
       if (n === 1) L("img", "grok selfie prompt (" + ep.length + " chars, " + refs.length + " ref" +
         (refs.length > 1 ? "s" : "") + ") ↓\n" + ep, true, 12000);
       imgResponse(fetch(XAI_EDIT_URL, {method: "POST", headers: xaiHeaders(), body: JSON.stringify(body)}),
-        tag, cb, next);
+        tag, cbA, next);
     } else {
       if (n === 1 || refs.length) L("img", "grok prompt (" + prompt.length + " chars) ↓\n" + prompt, true, 12000);
       imgResponse(fetch(XAI_GEN_URL, {
         method: "POST", headers: xaiHeaders(),
         body: JSON.stringify({model: xaiIModel(), prompt: prompt, n: 1,
           response_format: "b64_json", aspect_ratio: xaiAspect(aspect)})
-      }), tag, cb, next);
+      }), tag, cbA, next);
     }
   }
   attempt(1);
@@ -6053,6 +6063,9 @@ function stripOtherVoices(txt, convo, ch){
 }
 /* the picture a character chose to send, generated then delivered as its own
    message — typing dots show while CogView paints */
+/* where a picture's time went, per conversation, for the log */
+var PHOTOTIME = {};
+function secs(ms){ return (Math.round((ms || 0) / 100) / 10) + "s"; }
 function deliverPhoto(convo, ch, desc, isSelfie, isMature){
   /* the character's own words, before the director rewrites them. Without
      this there is no way to tell whether a missing detail was dropped by the
@@ -6064,8 +6077,13 @@ function deliverPhoto(convo, ch, desc, isSelfie, isMature){
   setStage(convo.id, "framing the shot");
   if (!xaiReady() && rpReady() && (isMature || rp().all)) rpWarm("image");
   /* learn the face once, plan the shot, then paint */
+  var tLook = Date.now();
+  PHOTOTIME[convo.id] = {t0: tLook};
   ensureLook(ch, function(){
+    var tDir = Date.now(), pt = PHOTOTIME[convo.id] || {};
+    pt.look = tDir - tLook;
     directPhoto(convo, ch, desc, isSelfie, isMature, function(finalDesc, picked, inFrame, aspect, poseName){
+      pt.dir = Date.now() - tDir; pt.t1 = Date.now();
       if (CANCELREQ[convo.id]) { endGen(convo.id); return; }
       setStage(convo.id, "painting the photo");
       deliverPhotoNow(convo, ch, desc, finalDesc, picked, isSelfie, isMature, inFrame, aspect, poseName);
@@ -6074,6 +6092,15 @@ function deliverPhoto(convo, ch, desc, isSelfie, isMature){
 }
 function deliverPhotoNow(convo, ch, origDesc, desc, picked, isSelfie, isMature, inFrame, aspect, poseName){
   var onDone = function(url){
+    var pt = PHOTOTIME[convo.id];
+    if (pt && pt.t0) {
+      L("img", "timing: " + (url ? "photo arrived" : "photo failed") + " " + secs(Date.now() - pt.t0) +
+        " after the reply asked for it — face description " + secs(pt.look) +
+        (pt.look > 400 ? "" : " (cached)") + ", shot planning (" + glm().model + ") " + secs(pt.dir) +
+        ", painting " + secs(Date.now() - (pt.t1 || pt.t0)) +
+        (pt.tries ? " (" + pt.tries + ")" : ""), true);
+      delete PHOTOTIME[convo.id];
+    }
     endGen(convo.id);
     var ty2 = $("ty"); if (ty2) ty2.classList.remove("on");
     if (!url) {

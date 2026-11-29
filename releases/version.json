@@ -1,6 +1,6 @@
 {
-  "versionCode": 183,
-  "versionName": "0.83.3",
+  "versionCode": 184,
+  "versionName": "0.83.4",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Grok selfies now let the reference photos carry the likeness. The prompt sent with the references is just the pose and scene (“the same person as in the reference photos, in this pose and scene: …”) — no written description of their face or hair, and no long photo-style paragraph. A Photo style you wrote for the character still applies. Pictures painted without references are unchanged."
+  "notes": "Settings → Logs now shows where a picture's time goes: after each photo, a “timing” line under img breaks it down into the face description, the shot planning step, and Grok's painting, with each attempt's time."
 }
