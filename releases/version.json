@@ -1,6 +1,6 @@
 {
-  "versionCode": 184,
-  "versionName": "0.83.4",
+  "versionCode": 185,
+  "versionName": "0.84.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Settings → Logs now shows where a picture's time goes: after each photo, a “timing” line under img breaks it down into the face description, the shot planning step, and Grok's painting, with each attempt's time."
+  "notes": "Grok only for pictures. Z.ai images, FLUX/fal, RunPod, LoRAs, Civitai, face training, the pose library and the photo lab are gone, and the photo pipeline is now just: the character's own description of the shot goes to Grok, the picture comes back, up to three tries. Selfies rely on the reference photos alone (up to 5) — no written face description, no style paragraph, no planning step in between, so photos should arrive much faster. Text stays on GLM. The app is about half its previous size."
 }
