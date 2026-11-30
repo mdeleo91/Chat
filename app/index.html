@@ -1832,31 +1832,37 @@ function wikiGet(base, params){
   return fetch(u).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
 }
 /* Brave Search's image index (an optional key in Settings): any picture on
-   the web, the way an image search engine finds it. SafeSearch is always
-   strict — explicit pictures never come this way. */
+   the web, the way an image search engine finds it. SafeSearch follows the
+   Mature roleplay switch — off when the user has confirmed they're an
+   adult, strict otherwise. Brave's removal of unlawful content applies
+   either way. */
 var BRAVE_IMG_URL = "https://api.search.brave.com/res/v1/images/search";
 function braveKey(){ return ((S.glm && S.glm.brave) || "").trim(); }
 async function braveImage(q){
   var t0 = Date.now();
-  var r = await fetch(BRAVE_IMG_URL + "?q=" + encodeURIComponent(q) + "&count=10&safesearch=strict",
+  var safe = matureActive() ? "off" : "strict";
+  var r = await fetch(BRAVE_IMG_URL + "?q=" + encodeURIComponent(q) + "&count=10&safesearch=" + safe,
     {headers: {"Accept": "application/json", "X-Subscription-Token": braveKey()}});
   var raw = await r.text(), j = null;
   try { j = JSON.parse(raw); } catch (e) {}
   if (!r.ok || !j) throw new Error("Brave HTTP " + r.status + ": " + raw.slice(0, 200));
   var hit = (j.results || []).filter(function(x){
     var src = (x.properties && x.properties.url) || (x.thumbnail && x.thumbnail.src);
-    return src && !showsNudity((x.title || "") + " " + (x.url || ""));
+    return src && (matureActive() || !showsNudity((x.title || "") + " " + (x.url || "")));
   })[0];
   if (!hit) return null;
   var site = hit.source || "";
   if (!site && hit.url) { try { site = new URL(hit.url).hostname.replace(/^www\./, ""); } catch (e) {} }
-  L("search", "picture of “" + q + "” from " + (site || "the web") + " via Brave in " + secs(Date.now() - t0), true);
+  L("search", "picture of “" + q + "” from " + (site || "the web") + " via Brave (SafeSearch " + safe + ") in " +
+    secs(Date.now() - t0), true);
   /* the full picture when it will load, Brave's own thumbnail when it won't */
   return {src: (hit.properties && hit.properties.url) || hit.thumbnail.src,
           alt: hit.thumbnail && hit.thumbnail.src, title: hit.title || q, from: site || "the web", url: hit.url || ""};
 }
 async function webImage(q){
-  if (showsNudity(q)) { L("search", "image search skipped — not for explicit pictures: “" + q + "”", true); return null; }
+  if (!matureActive() && showsNudity(q)) {
+    L("search", "image search skipped — explicit pictures need Mature roleplay on: “" + q + "”", true); return null;
+  }
   if (braveKey()) {
     try { var bh = await braveImage(q); if (bh) return bh; L("search", "Brave found no picture for “" + q + "” — trying Wikipedia", true); }
     catch (e) { L("search", "Brave image search failed: " + String(e && e.message || e) + " — trying Wikipedia", true); }
@@ -2130,7 +2136,11 @@ function sysPrompt(ch, convo){
       "landmark, a food, a famous thing — when that's what the moment calls for (\"what does it look " +
       "like?\", \"show me\"): add [image: what to find, in a few words] on its own line. That's " +
       "for real things out in the world; pictures of yourself or your own surroundings use the " +
-      "photo tags instead.\n";
+      "photo tags instead.\n" +
+      (matureActive()
+        ? "Mature mode is on, so explicit pictures from the internet are allowed when the moment calls " +
+          "for it — but never of a real, named person, and never anything involving minors.\n"
+        : "");
   if (xaiReady())
     p += "You can send a photo of your own: end your message with [photo: a short visual description " +
       "of the picture] on its own line — or [selfie: description] when you yourself appear in it. " +
@@ -3553,7 +3563,8 @@ function glmSectionHTML(){
   h += '<div class="ds" style="padding-bottom:4px">When you ask about news, scores, weather, prices or facts, ' +
        'they look it up on Z.ai\u2019s web search instead of guessing — only then, billed per search.</div>';
   h += '<div class="ds" style="padding:8px 0 4px">Brave Search API key — optional. With it, pictures ' +
-       'characters look up can come from anywhere on the web (SafeSearch strict); without it, from ' +
+       'characters look up can come from anywhere on the web (SafeSearch off with Mature roleplay on, strict ' +
+       'otherwise); without it, from ' +
        'Wikipedia and Wikimedia Commons. Free monthly credit at brave.com/search/api.</div>';
   h += '<input id="glm-brave" class="srvinput" type="password" autocomplete="off" ' +
        'placeholder="Brave Search API key (optional)" value="' + esc(g.brave || "") + '">';
