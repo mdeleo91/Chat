@@ -1,6 +1,6 @@
 {
-  "versionCode": 195,
-  "versionName": "0.89.3",
+  "versionCode": 196,
+  "versionName": "0.89.4",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Explicit web pictures in Mature mode: adult performers and models can now be searched by name, since their explicit work is published by them. The only exception left is explicit searches for real people who don't publish that kind of content (actors, musicians, influencers, private individuals)."
+  "notes": "Generate vs. find a real picture was unreliable because the instructions for each tag claimed overlapping ground — both [image:] (a real web picture) and [photo:]/[selfie:] (Grok-generated) listed food, places and people as their own territory, with no way to tell which should win for something like a croissant she's actually eating right now versus \"what does a croissant look like\". Added one test to both: does the same picture answer it for anyone, anywhere (a lookup, [image:]) — or does it need to show this specific moment in the story (generated, [photo:]/[selfie:])? Each side's instructions now explicitly point to the other for the case that belongs there."
 }

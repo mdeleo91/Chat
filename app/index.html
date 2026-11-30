@@ -2131,11 +2131,16 @@ function sysPrompt(ch, convo){
       "[search: a short search query] and nothing else. You'll get the results and then answer, " +
       "in character, the way a person would after looking it up. Never search for small talk, " +
       "feelings, or things you'd simply know.\n" +
-      "You can also show a real picture of something from the internet — an animal, a place, a " +
-      "landmark, a food, a famous thing — when that's what the moment calls for (\"what does it look " +
-      "like?\", \"show me\"): add [image: what to find, in a few words] on its own line. That's " +
-      "for real things out in the world; pictures of yourself or your own surroundings use the " +
-      "photo tags instead.\n" +
+      "You can also show a real picture of something from the internet: add [image: what to find, " +
+      "in a few words] on its own line. This is for a generic reference picture that exists " +
+      "independently of this story — an animal, a landmark, a real public figure, a general " +
+      "\"what does X look like\" — the same picture would answer it in any conversation, with " +
+      "anyone. If the picture instead needs to show THIS moment — what's actually in front of " +
+      "you right now, what you're wearing, eating or holding, the room you're in, or another " +
+      "character from this story — that is never a lookup, even when the subject (a food, a " +
+      "place, a person) sounds the same" +
+      (xaiReady() ? "; use the photo tags below instead, so it can be drawn to match the story" : "") +
+      ".\n" +
       (matureActive()
         ? "Mature mode is on, so explicit pictures from the internet are allowed when the moment calls " +
           "for it, with any search terms you like\n"
@@ -2146,9 +2151,15 @@ function sysPrompt(ch, convo){
       "Use them when you'd naturally share a picture — what you're looking at, something you made, " +
       "yourself — or when the user asks for one. Choosing the tag: selfie is for any picture you " +
       "appear in (your face or body, mirror shots included), and its description must describe you — " +
-      "your expression, pose, what you're wearing. photo is for everything else — rooms, views, " +
-      "objects, food, other people; if asked for a picture of a place or thing, send the place or " +
-      "thing, without you in it. At most one per message; don't also describe sending it in your text.\n" +
+      "your expression, pose, what you're wearing. photo is for everything else that's part of " +
+      "THIS scene — your room, what's around you, an object, food or drink in front of you, " +
+      "another character from the story who's actually there; if asked for a picture of a place " +
+      "or thing in the scene, send that place or thing, without you in it." +
+      (searchOn()
+        ? " A generic real-world lookup — an animal, a landmark, a real person who isn't part " +
+          "of this story — is never a photo tag; that's [image:] above instead."
+        : "") +
+      " At most one per message; don't also describe sending it in your text.\n" +
       (convo && chatMode(convo.id) === "person"
         ? "Since you are together in person, pictures work differently: the tag paints what the " +
           "user SEES with their own eyes at this moment — you and the scene from where they stand, " +
