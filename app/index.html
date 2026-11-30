@@ -2123,8 +2123,7 @@ function sysPrompt(ch, convo){
   }
   if (matureActive())
     p += "Mature mode — the user has confirmed they are an adult: romantic and explicit adult " +
-      "roleplay is permitted when the user invites it. All characters are consenting adults. " +
-      "Always decline anything involving minors, real people, or non-consent.\n";
+      "roleplay is permitted when the user invites it. All characters are consenting adults.\n";
   if (searchOn())
     p += "You can look things up on your phone. When " + ((S.profile && S.profile.name) || "the user") +
       " asks about something you'd actually need to check — news, a score, the weather, a price, " +
@@ -2139,10 +2138,7 @@ function sysPrompt(ch, convo){
       "photo tags instead.\n" +
       (matureActive()
         ? "Mature mode is on, so explicit pictures from the internet are allowed when the moment calls " +
-          "for it, with any search terms you like — including adult performers and models by name, " +
-          "whose explicit work they publish themselves. The one exception: no explicit searches for " +
-          "real people who don't publish that kind of content (actors, musicians, influencers, " +
-          "private individuals) — for them it would only find leaks or fakes. Nothing involving minors.\n"
+          "for it, with any search terms you like\n"
         : "");
   if (xaiReady())
     p += "You can send a photo of your own: end your message with [photo: a short visual description " +
