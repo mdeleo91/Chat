@@ -3897,6 +3897,38 @@ function remember(ch, fact){
 var cur = null;      // open conversation id
 var profId = null;   // profile subject
 var editId = null;   // character being edited
+/* ---- regenerate history ----
+   Regenerating used to just discard whatever was there and replace it —
+   fine until the new one is worse than the old one and there is no way
+   back. Every message that has ever been regenerated or retried carries
+   its own small history: m.alts (every version, oldest first) and
+   m.altIdx (which one is showing), with m.text/m.img/etc. always mirroring
+   m.alts[m.altIdx] so the rest of the app can keep reading them directly.
+   A text regeneration replaces the message with a brand new one (pushMsg,
+   same as any reply) rather than editing in place, so the history has to
+   ride along to whichever message lands next — PENDING_ALTS[convoId] is
+   that one-shot handoff, consumed by the very next "them" message pushed
+   to that conversation. A photo retry has no such hop: it edits the same
+   message object in place, so it carries its own history directly. */
+var PENDING_ALTS = {};
+function msgSnapshot(m){
+  return {text: m.text, img: m.img, imgd: m.imgd, sf: m.sf, fr: m.fr, mat: m.mat,
+          web: m.web, link: m.link};
+}
+function applySnapshot(m, snap){
+  m.text = snap.text || ""; m.img = snap.img || null; m.imgd = snap.imgd;
+  m.sf = snap.sf; m.fr = snap.fr; m.mat = snap.mat; m.web = snap.web; m.link = snap.link || null;
+}
+/* dir is -1 (older) or 1 (newer); clamps at either end rather than wrapping */
+function cycleMsg(idx, dir){
+  var arr = S.msgs[cur] || []; var m = arr[idx];
+  if (!m || !m.alts || m.alts.length < 2) return;
+  var ni = (m.altIdx || 0) + dir;
+  if (ni < 0 || ni >= m.alts.length) return;
+  m.altIdx = ni;
+  applySnapshot(m, m.alts[ni]);
+  save(); renderStream();
+}
 function $(id){ return document.getElementById(id); }
 function getChar(id){ for (var i=0;i<S.chars.length;i++) if (S.chars[i].id===id) return S.chars[i]; return null; }
 function getGroup(id){ for (var i=0;i<S.groups.length;i++) if (S.groups[i].id===id) return S.groups[i]; return null; }
@@ -4161,11 +4193,22 @@ function renderStream(){
       (msg.web && msg.img ? '<span class="wsrc">' + esc(String(msg.imgd || "").replace(/ \(a real picture from .*\)$/, "")) +
           ' · from the web</span>' : '') +
       fmtBody(msg.text) +
-      '<span class="mt">'+storyClock(msgStory(msg))+(out?' <span class="tick msr' + (msg.rd ? '' : ' sent') + '">' +
+      '<span class="mt">'+storyClock(msgStory(msg)) +
+        (msg.alts && msg.alts.length > 1
+          ? ' <span class="altp" style="cursor:pointer;padding:0 3px;' +
+              (msg.altIdx <= 0 ? "opacity:.3" : "") + '">‹</span>' +
+            '<span style="opacity:.7">' + (msg.altIdx + 1) + '/' + msg.alts.length + '</span>' +
+            '<span class="altn" style="cursor:pointer;padding:0 3px;' +
+              (msg.altIdx >= msg.alts.length - 1 ? "opacity:.3" : "") + '">›</span>'
+          : '') +
+        (out?' <span class="tick msr' + (msg.rd ? '' : ' sent') + '">' +
         (msg.rd ? 'done_all' : 'check') + '</span>':'')+'</span>' +
       (msg.react?'<span class="react"><span class="msr fill">'+esc(msg.react)+'</span></span>':'');
     var b = document.createElement("div"); b.className = "msg"; b.innerHTML = inner;
     rw.appendChild(b); st.appendChild(rw);
+    var altp = b.querySelector(".altp"), altn = b.querySelector(".altn");
+    if (altp) altp.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, -1); };
+    if (altn) altn.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, 1); };
     if (idx === lastMe && msg.rd && msg.md !== "person") {
       var rd = document.createElement("div"); rd.className = "mread";
       rd.textContent = "Read " + storyClock(msg.rd);
@@ -4226,8 +4269,17 @@ function pushMsg(id, who, text, by, img){
   /* st is when this happened in the story, md is how it happened — the pair
      is what lets a character say "you texted me last night" rather than
      guessing from a wall clock that has nothing to do with the story */
-  (S.msgs[id] = S.msgs[id] || []).push({who:who, text:text, ts:Date.now(), st:storyNow(),
-    md:chatMode(id), by:by||null, react:null, img:img||null});
+  var m = {who:who, text:text, ts:Date.now(), st:storyNow(),
+    md:chatMode(id), by:by||null, react:null, img:img||null};
+  /* a regenerated reply lands here as a brand new message — if one is
+     waiting to hand its history to whatever comes next in this
+     conversation, this is that message */
+  if (who === "them" && PENDING_ALTS[id]) {
+    m.alts = PENDING_ALTS[id].concat([msgSnapshot(m)]);
+    m.altIdx = m.alts.length - 1;
+    delete PENDING_ALTS[id];
+  }
+  (S.msgs[id] = S.msgs[id] || []).push(m);
   /* stamped first, so the opening line of a scene lands exactly on the time
      you set rather than ten seconds past it. Scene and time markers are
      punctuation, not speech, and move nothing. */
@@ -4981,7 +5033,8 @@ function openMsgSheet(idx){
     '<div class="as-msg">' + esc((m.text || (m.img ? "Photo" : "")).slice(0,180)) + '</div>' +
     '<button class="as-btn" data-act="copy"><span class="msr">content_copy</span>Copy text</button>' +
     (mine ? '<button class="as-btn" data-act="edit"><span class="msr">edit</span>Edit message</button>'
-          : '<button class="as-btn" data-act="regen"><span class="msr">refresh</span>Regenerate reply</button>' +
+          : (m.text ? '<button class="as-btn" data-act="regen"><span class="msr">refresh</span>Regenerate reply</button>' : "") +
+            (m.img ? '<button class="as-btn" data-act="retryimg"><span class="msr">refresh</span>Retry photo</button>' : "") +
             (m.text ? '<button class="as-btn" data-act="teach"><span class="msr">history_edu</span>Correct this reply' +
               '<span class="hint">teaches them</span></button>' : '')) +
     '<button class="as-btn" data-act="rewind"><span class="msr">fast_rewind</span>Rewind to here' +
@@ -5045,6 +5098,10 @@ function msgAction(act, idx){
   }
   else if (act === "regen") {
     var ch = c.grp ? (getChar(m.by) || getChar(c.members[0])) : c;
+    /* carries this message's whole history (or starts one, if this is its
+       first regeneration) to whichever message pushMsg pushes next for
+       this conversation — see PENDING_ALTS above */
+    PENDING_ALTS[cur] = (m.alts && m.alts.length) ? m.alts.slice() : [msgSnapshot(m)];
     S.msgs[cur] = arr.slice(0, idx);
     trimSummary(cur);
     save(); renderStream(); renderHome();
@@ -5052,6 +5109,35 @@ function msgAction(act, idx){
     var lastUser = lastUserTextBefore(arr, idx);
     aiDeliver(c, ch, lastUser);
     closeSheet();
+  }
+  else if (act === "retryimg") {
+    closeSheet();
+    if (!m.img) { toast("Nothing to retry"); return; }
+    var convoId = cur;   // this retry is async — cur may point elsewhere by the time it lands
+    var carried = (m.alts && m.alts.length) ? m.alts.slice() : [msgSnapshot(m)];
+    var ty = $("ty"); if (cur === convoId && ty) ty.classList.add("on");
+    var finish = function(url, isWeb){
+      var ty2 = (cur === convoId) ? $("ty") : null; if (ty2) ty2.classList.remove("on");
+      if (!url) { if (cur === convoId) toast("Retry failed — nothing came back"); return; }
+      m.img = url;
+      if (isWeb !== undefined) m.web = isWeb;
+      m.alts = carried.concat([msgSnapshot(m)]);
+      m.altIdx = m.alts.length - 1;
+      save();
+      if (cur === convoId) renderStream();
+      else { var cv = getConvo(convoId); if (cv) { cv.unread = (cv.unread||0)+1; save(); } }
+      renderHome();
+    };
+    /* a found-on-the-web picture retries by searching again (possibly a
+       different, better match); a generated one retries by generating
+       again, with whichever tag (selfie/front/photo) it was asked as */
+    if (m.web) {
+      webImage(m.imgd || "").then(function(hit){ finish(hit && hit.src, true); });
+    } else {
+      var rch = c.grp ? getChar(m.by) : c;
+      if (!rch || !m.imgd) { toast("Nothing to retry — no stored description"); return; }
+      grokImage(m.imgd, rch, !!m.sf, !!m.fr, !!m.mat, function(url){ finish(url, false); }, c.id);
+    }
   }
   else if (act === "del") {
     var taught = memsAbout(c, m);

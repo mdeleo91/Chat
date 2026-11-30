@@ -1,6 +1,6 @@
 {
-  "versionCode": 201,
-  "versionName": "0.90.3",
+  "versionCode": 202,
+  "versionName": "0.91.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Fixed two reasons an anime character's front-camera shots were still coming back photoreal. First, the style note is cached per character and was never versioned — anyone who tried this before the medium-aware prompt shipped got the old, narrower answer stuck on their character forever, never re-asked. Second, and separately: the prompt led with \"front-facing phone camera,\" inherently photographic language, before the style note even appeared — and an image model weights its opening words heaviest, so that alone could push toward a real photo regardless of what the style note said afterward. The style note now leads instead, with the camera framing stated as a compositional detail within it."
+  "notes": "Added a photo retry option, and a history you can cycle through for both regenerated replies and retried photos. Long-press a photo and pick \"Retry photo\" to ask for a new one in place — a generated shot regenerates with the same selfie/front/photo tag, a web-found picture searches again. Long-press a text reply and \"Regenerate reply\" now keeps the old version instead of discarding it. Either way, once a message has more than one version, small ‹ N/total › arrows appear next to its timestamp to step back and forth and pick the one you like best; it stays on whichever version you leave it on."
 }
