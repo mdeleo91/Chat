@@ -1819,25 +1819,34 @@ async function webSearch(q){
   return null;
 }
 /* ---- pictures from the web ----
-   "What does a Shiba Inu look like?" deserves the real thing, not a painting.
-   Wikipedia's lead image for the topic first, then a Wikimedia Commons file
-   search: free, no key, freely licensed pictures, and both answer a browser
-   directly. Never for anything explicit — the query and every candidate's
-   title are checked, and 18+ pictures stay with Grok. */
-var WIKI_API = "https://en.wikipedia.org/w/api.php", COMMONS_API = "https://commons.wikimedia.org/w/api.php";
-function wikiGet(base, params){
-  var u = base + "?format=json&origin=*&" + Object.keys(params).map(function(k){
-    return k + "=" + encodeURIComponent(params[k]);
-  }).join("&");
-  return fetch(u).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
-}
-/* Brave Search's image index (an optional key in Settings): any picture on
+   Brave Search's image index (an optional key in Settings): any picture on
    the web, the way an image search engine finds it. SafeSearch follows the
    Mature roleplay switch — off when the user has confirmed they're an
    adult, strict otherwise. Brave's removal of unlawful content applies
-   either way. */
+   either way. Never for anything explicit without that switch on — the
+   query and every candidate's title are checked. */
 var BRAVE_IMG_URL = "https://api.search.brave.com/res/v1/images/search";
 function braveKey(){ return ((S.glm && S.glm.brave) || "").trim(); }
+/* Brave ranks by overall relevance and popularity, not by which of these
+   specific pictures actually shows what was asked for — the top hit is
+   often a lookalike, a diagram, or the right subject from the wrong angle.
+   One small judgment call, reading only the candidates' titles, picks the
+   one that genuinely fits; skipped entirely when there's nothing to choose
+   between, and any failure falls back to Brave's own top result rather
+   than losing the picture. */
+function bestImageIndex(q, cands, cb){
+  if (cands.length <= 1) { cb(0); return; }
+  var list = cands.map(function(x, i){
+    return (i + 1) + ". " + (x.title || "(untitled)") + (x.source ? " — " + x.source : "");
+  }).join("\n");
+  var ask = "Which numbered search result is a picture that genuinely shows: \"" + q + "\"?\n\n" +
+    list + "\n\nJudge by the title alone. Reply with only the number of the best fit. If none " +
+    "of them clearly show it, reply with 1.";
+  completeOnce(REMOTE, [{role: "user", content: ask}], 16, function(err, text){
+    var n = parseInt(String(text || "").trim(), 10);
+    cb((n >= 1 && n <= cands.length) ? n - 1 : 0);
+  });
+}
 async function braveImage(q){
   var t0 = Date.now();
   var safe = matureActive() ? "off" : "strict";
@@ -1846,15 +1855,17 @@ async function braveImage(q){
   var raw = await r.text(), j = null;
   try { j = JSON.parse(raw); } catch (e) {}
   if (!r.ok || !j) throw new Error("Brave HTTP " + r.status + ": " + raw.slice(0, 200));
-  var hit = (j.results || []).filter(function(x){
+  var cands = (j.results || []).filter(function(x){
     var src = (x.properties && x.properties.url) || (x.thumbnail && x.thumbnail.src);
     return src && (matureActive() || !showsNudity((x.title || "") + " " + (x.url || "")));
-  })[0];
-  if (!hit) return null;
+  });
+  if (!cands.length) return null;
+  var idx = await new Promise(function(res){ bestImageIndex(q, cands, res); });
+  var hit = cands[idx];
   var site = hit.source || "";
   if (!site && hit.url) { try { site = new URL(hit.url).hostname.replace(/^www\./, ""); } catch (e) {} }
-  L("search", "picture of “" + q + "” from " + (site || "the web") + " via Brave (SafeSearch " + safe + ") in " +
-    secs(Date.now() - t0), true);
+  L("search", "picture of “" + q + "” from " + (site || "the web") + " via Brave (SafeSearch " + safe +
+    ", picked " + (idx + 1) + " of " + cands.length + ") in " + secs(Date.now() - t0), true);
   /* the full picture when it will load, Brave's own thumbnail when it won't */
   return {src: (hit.properties && hit.properties.url) || hit.thumbnail.src,
           alt: hit.thumbnail && hit.thumbnail.src, title: hit.title || q, from: site || "the web", url: hit.url || ""};
@@ -1863,39 +1874,15 @@ async function webImage(q){
   if (!matureActive() && showsNudity(q)) {
     L("search", "image search skipped — explicit pictures need Mature roleplay on: “" + q + "”", true); return null;
   }
-  if (braveKey()) {
-    try { var bh = await braveImage(q); if (bh) return bh; L("search", "Brave found no picture for “" + q + "” — trying Wikipedia", true); }
-    catch (e) { L("search", "Brave image search failed: " + String(e && e.message || e) + " — trying Wikipedia", true); }
+  if (!braveKey()) {
+    L("search", "no picture for “" + q + "” — add a Brave key under Settings → Engines & keys", true); return null;
   }
-  var t0 = Date.now();
   try {
-    var j = await wikiGet(WIKI_API, {action: "query", generator: "search", gsrsearch: q, gsrlimit: 5,
-      prop: "pageimages", piprop: "thumbnail", pithumbsize: 900, redirects: 1});
-    var pages = j && j.query && j.query.pages ? Object.keys(j.query.pages).map(function(k){ return j.query.pages[k]; }) : [];
-    pages.sort(function(a, b){ return (a.index || 0) - (b.index || 0); });
-    var hit = pages.filter(function(p){ return p.thumbnail && p.thumbnail.source && !showsNudity(p.title); })[0];
-    if (hit) {
-      L("search", "picture of “" + q + "” from Wikipedia (" + hit.title + ") in " + secs(Date.now() - t0), true);
-      return {src: hit.thumbnail.source, title: hit.title, from: "Wikipedia",
-              url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(hit.title.replace(/ /g, "_"))};
-    }
-    var c = await wikiGet(COMMONS_API, {action: "query", generator: "search", gsrsearch: q + " filetype:bitmap",
-      gsrnamespace: 6, gsrlimit: 8, prop: "imageinfo", iiprop: "url|mime", iiurlwidth: 900});
-    var files = c && c.query && c.query.pages ? Object.keys(c.query.pages).map(function(k){ return c.query.pages[k]; }) : [];
-    files.sort(function(a, b){ return (a.index || 0) - (b.index || 0); });
-    var f = files.filter(function(p){
-      var ii = p.imageinfo && p.imageinfo[0];
-      return ii && /^image\/(jpeg|png|webp)/.test(ii.mime || "") && !showsNudity(p.title);
-    })[0];
-    if (f) {
-      var info = f.imageinfo[0];
-      L("search", "picture of “" + q + "” from Wikimedia Commons (" + f.title + ") in " + secs(Date.now() - t0), true);
-      return {src: info.thumburl || info.url, title: f.title.replace(/^File:/, "").replace(/\.\w+$/, ""),
-              from: "Wikimedia Commons", url: info.descriptionurl || ""};
-    }
-    L("search", "no picture found for “" + q + "”", true);
+    var hit = await braveImage(q);
+    if (hit) return hit;
+    L("search", "Brave found no picture for “" + q + "”", true);
   } catch (e) {
-    L("search", "picture search failed for “" + q + "”: " + String(e && e.message || e), true);
+    L("search", "Brave image search failed: " + String(e && e.message || e), true);
   }
   return null;
 }
@@ -3572,10 +3559,9 @@ function glmSectionHTML(){
        'Characters can search the web</label>';
   h += '<div class="ds" style="padding-bottom:4px">When you ask about news, scores, weather, prices or facts, ' +
        'they look it up on Z.ai\u2019s web search instead of guessing — only then, billed per search.</div>';
-  h += '<div class="ds" style="padding:8px 0 4px">Brave Search API key — optional. With it, pictures ' +
-       'characters look up can come from anywhere on the web (SafeSearch off with Mature roleplay on, strict ' +
-       'otherwise); without it, from ' +
-       'Wikipedia and Wikimedia Commons. Free monthly credit at brave.com/search/api.</div>';
+  h += '<div class="ds" style="padding:8px 0 4px">Brave Search API key — required for characters to show a ' +
+       'real picture they look up (SafeSearch off with Mature roleplay on, strict otherwise); without it, ' +
+       'they can still search the web for facts, just not pictures. Free monthly credit at brave.com/search/api.</div>';
   h += '<input id="glm-brave" class="srvinput" type="password" autocomplete="off" ' +
        'placeholder="Brave Search API key (optional)" value="' + esc(g.brave || "") + '">';
   h += '<div class="srvbtns"><button class="use" id="glm-test"' + (glmReady() ? "" : " disabled") +

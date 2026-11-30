@@ -1,6 +1,6 @@
 {
-  "versionCode": 196,
-  "versionName": "0.89.4",
+  "versionCode": 197,
+  "versionName": "0.89.5",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Generate vs. find a real picture was unreliable because the instructions for each tag claimed overlapping ground — both [image:] (a real web picture) and [photo:]/[selfie:] (Grok-generated) listed food, places and people as their own territory, with no way to tell which should win for something like a croissant she's actually eating right now versus \"what does a croissant look like\". Added one test to both: does the same picture answer it for anyone, anywhere (a lookup, [image:]) — or does it need to show this specific moment in the story (generated, [photo:]/[selfie:])? Each side's instructions now explicitly point to the other for the case that belongs there."
+  "notes": "Web pictures: dropped the Wikipedia/Wikimedia Commons fallback — Brave is now the only source, so a Brave key is required for characters to show a real picture (they can still search the web for facts without one). And it no longer just grabs Brave's top result: Brave ranks by overall relevance and popularity, not by which specific candidate actually shows what was asked for, so a small judgment call now reads the candidates' titles and picks the one that genuinely fits, falling back to the top result if that call fails."
 }
