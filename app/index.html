@@ -1654,26 +1654,48 @@ function refStyleNote(ch, cb){
     cb(note);
   });
 }
-function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid){
+/* the character-controlled part of a Grok image prompt — everything except
+   the reference-photo wrapper a selfie adds around it. Shared by grokImage
+   and previewScenePrompt so a retry's "edit before sending" preview can
+   never drift from what grokImage would otherwise have built itself. */
+function buildSceneText(desc, ch, isFront, isMature, bars, styleNote){
+  /* the style note has to lead — "front-facing phone camera" is inherently
+     photographic language, and an image model weights its opening words
+     heaviest, so putting it first would push toward a realistic photo
+     regardless of what an anime or illustrated style note says afterward.
+     Stating the medium first, then the camera framing (when there is any)
+     as a compositional detail within it, keeps an illustrated character's
+     shot illustrated. This applies to every non-selfie shot, not only a
+     front-camera one — a plain "photo" of, say, an apple on her counter
+     is just as much hers to draw in her own style as a front-camera shot
+     is, and it was being generated with no style guidance at all. */
+  var styleCue = styleNote ? "Same art style and visual feel as her other pictures — " + styleNote + ". " : "";
+  var cue = isFront
+    ? styleCue + "Composed with the slightly wide-angle, casual, not-posed framing of a " +
+      "front-facing phone camera held at arm's length: "
+    : styleCue;
+  return cue + (isMature ? adultDesc(desc, ch) : desc) + (bars ? "\n\n" + GROK_CENSOR : "");
+}
+/* computes the same scene text grokImage would send, ahead of time — so a
+   photo retry can show it for editing before anything goes out to Grok.
+   Reads/caches the style note exactly like grokImage does (every non-selfie
+   shot — a selfie's likeness AND style both come from its reference photos,
+   not from words), so a cached style note means this resolves immediately. */
+function previewScenePrompt(desc, ch, isFront, isMature, isSelfie, cb){
   var bars = isMature && showsNudity(desc);
-  if (isMature) L("img", "censor bars " + (bars ? "on — the description shows nudity" :
+  if (!isSelfie) refStyleNote(ch, function(note){ cb(buildSceneText(desc, ch, isFront, isMature, bars, note)); });
+  else cb(buildSceneText(desc, ch, isFront, isMature, bars, ""));
+}
+function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
+  var bars = isMature && showsNudity(desc);
+  /* this log line describes bars computed from the ORIGINAL description —
+     meaningless (and possibly wrong) once an edited prompt has replaced it */
+  if (isMature && promptOverride == null) L("img", "censor bars " + (bars ? "on — the description shows nudity" :
     "off — 18+ but nothing in the description is bare"), true);
   var refs = isSelfie ? (ch && ch.refimgs || []).slice(0, 5) : [];
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
   function run(styleNote){
-    /* the style note has to lead — "front-facing phone camera" is inherently
-       photographic language, and an image model weights its opening words
-       heaviest, so putting it first would push toward a realistic photo
-       regardless of what an anime or illustrated style note says afterward.
-       Stating the medium first, then the camera framing as a compositional
-       detail within it, keeps an illustrated character's shot illustrated. */
-    var frontCue = isFront
-      ? (styleNote ? "Same art style and visual feel as her other pictures — " + styleNote +
-          ". " : "") +
-        "Composed with the slightly wide-angle, casual, not-posed framing of a front-facing " +
-        "phone camera held at arm's length: "
-      : "";
-    var scene = frontCue + (isMature ? adultDesc(desc, ch) : desc) + (bars ? "\n\n" + GROK_CENSOR : "");
+    var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, bars, styleNote);
     var withRefs = "The same person as in the reference photo" + (refs.length > 1 ? "s" : "") +
       ", in this pose and scene: " + scene;
     function attempt(n){
@@ -1702,7 +1724,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid){
     }
     attempt(1);
   }
-  if (isFront) refStyleNote(ch, run); else run("");
+  if (promptOverride != null) run(""); else if (!isSelfie) refStyleNote(ch, run); else run("");
 }
 /* a cheap request that proves the key and the photo reader model name */
 function xaiProbe(cb){
@@ -5116,6 +5138,70 @@ function lastUserTextBefore(arr, idx){
   for (var i = idx - 1; i >= 0; i--) if (arr[i].who === "me") return arr[i].text;
   return "";
 }
+/* actually fires off the retry — a web-found picture searches again, a
+   generated one re-runs grokImage with either the stored description
+   (promptOverride omitted) or the prompt the user edited in
+   openRepromptSheet (promptOverride given, sent to Grok verbatim). */
+function runImgRetry(m, c, promptOverride){
+  var convoId = cur;   // this retry is async — cur may point elsewhere by the time it lands
+  var carried = (m.alts && m.alts.length) ? m.alts.slice() : [msgSnapshot(m)];
+  /* status lives on the photo itself (IMGRETRY, read by msgInnerHTML), not
+     the bottom-of-chat typing indicator — that one's easy to miss if the
+     photo being retried is scrolled out of view, and gave no sign at all
+     once it disappeared, success or failure alike */
+  IMGRETRY[m.ts] = "working";
+  if (cur === convoId) patchMsg(m);
+  var finish = function(url, isWeb){
+    delete IMGRETRY[m.ts];
+    if (!url) {
+      IMGRETRY[m.ts] = "failed";
+      if (cur === convoId) patchMsg(m);
+      return;
+    }
+    m.img = url;
+    if (isWeb !== undefined) m.web = isWeb;
+    m.alts = carried.concat([msgSnapshot(m)]);
+    m.altIdx = m.alts.length - 1;
+    save();
+    if (cur === convoId) patchMsg(m);
+    else { var cv = getConvo(convoId); if (cv) { cv.unread = (cv.unread||0)+1; save(); } }
+    renderHome();
+  };
+  if (m.web) {
+    webImage(m.imgd || "").then(function(hit){ finish(hit && hit.src, true); });
+  } else {
+    var rch = c.grp ? getChar(m.by) : c;
+    if (!rch || !m.imgd) { delete IMGRETRY[m.ts]; toast("Nothing to retry — no stored description"); return; }
+    grokImage(m.imgd, rch, !!m.sf, !!m.fr, !!m.mat, function(url){ finish(url, false); }, c.id, promptOverride);
+  }
+}
+/* shows the prompt a retry is about to send and lets it be edited before
+   anything reaches Grok. The textarea starts disabled/loading because a
+   front-camera shot's prompt needs the (usually cached, occasionally
+   network) style-note read first — see previewScenePrompt/refStyleNote. */
+function openRepromptSheet(m, c){
+  var sh = $("asheet");
+  sh.innerHTML = '<div class="grip"></div>' +
+    '<div class="as-msg" style="font-weight:700">Edit the prompt before retrying</div>' +
+    '<textarea class="as-edit" id="as-ta" disabled placeholder="Loading…"></textarea>' +
+    '<div style="display:flex;gap:8px">' +
+    '<button class="btn" id="as-save" disabled style="flex:1">Retry</button>' +
+    '<button class="btn ghost" id="as-cancel" style="flex:1">Cancel</button></div>';
+  $("as-cancel").onclick = closeSheet;
+  $("as-save").onclick = function(){
+    var v = ($("as-ta").value || "").trim();
+    if (!v) { toast("Prompt can't be empty"); return; }
+    closeSheet();
+    runImgRetry(m, c, v);
+  };
+  openSheet();
+  var rch = c.grp ? getChar(m.by) : c;
+  previewScenePrompt(m.imgd, rch, !!m.fr, !!m.mat, !!m.sf, function(scene){
+    var ta = $("as-ta"); if (!ta) return;   // sheet was cancelled/replaced meanwhile
+    ta.disabled = false; ta.placeholder = ""; ta.value = scene; ta.focus();
+    var sv = $("as-save"); if (sv) sv.disabled = false;
+  });
+}
 function openMsgSheet(idx){
   if (!cur) return;
   var arr = S.msgs[cur] || []; var m = arr[idx]; if (!m) return;
@@ -5203,42 +5289,13 @@ function msgAction(act, idx){
     closeSheet();
   }
   else if (act === "retryimg") {
-    closeSheet();
-    if (!m.img) { toast("Nothing to retry"); return; }
-    var convoId = cur;   // this retry is async — cur may point elsewhere by the time it lands
-    var carried = (m.alts && m.alts.length) ? m.alts.slice() : [msgSnapshot(m)];
-    /* status lives on the photo itself (IMGRETRY, read by msgInnerHTML),
-       not the bottom-of-chat typing indicator — that one's easy to miss if
-       the photo being retried is scrolled out of view, and gave no sign at
-       all once it disappeared, success or failure alike */
-    IMGRETRY[m.ts] = "working";
-    if (cur === convoId) patchMsg(m);
-    var finish = function(url, isWeb){
-      delete IMGRETRY[m.ts];
-      if (!url) {
-        IMGRETRY[m.ts] = "failed";
-        if (cur === convoId) patchMsg(m);
-        return;
-      }
-      m.img = url;
-      if (isWeb !== undefined) m.web = isWeb;
-      m.alts = carried.concat([msgSnapshot(m)]);
-      m.altIdx = m.alts.length - 1;
-      save();
-      if (cur === convoId) patchMsg(m);
-      else { var cv = getConvo(convoId); if (cv) { cv.unread = (cv.unread||0)+1; save(); } }
-      renderHome();
-    };
-    /* a found-on-the-web picture retries by searching again (possibly a
-       different, better match); a generated one retries by generating
-       again, with whichever tag (selfie/front/photo) it was asked as */
-    if (m.web) {
-      webImage(m.imgd || "").then(function(hit){ finish(hit && hit.src, true); });
-    } else {
-      var rch = c.grp ? getChar(m.by) : c;
-      if (!rch || !m.imgd) { delete IMGRETRY[m.ts]; toast("Nothing to retry — no stored description"); return; }
-      grokImage(m.imgd, rch, !!m.sf, !!m.fr, !!m.mat, function(url){ finish(url, false); }, c.id);
-    }
+    if (!m.img) { closeSheet(); toast("Nothing to retry"); return; }
+    /* a web-found picture has no "prompt" to edit — it's a search, not a
+       generation — so it just retries immediately, same as before */
+    if (m.web || !m.imgd) { closeSheet(); runImgRetry(m, c); return; }
+    var rch = c.grp ? getChar(m.by) : c;
+    if (!rch) { closeSheet(); toast("Nothing to retry — character not found"); return; }
+    openRepromptSheet(m, c);   // leaves the sheet open, now showing the prompt editor
   }
   else if (act === "del") {
     var taught = memsAbout(c, m);

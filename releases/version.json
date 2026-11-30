@@ -1,6 +1,6 @@
 {
-  "versionCode": 203,
-  "versionName": "0.92.0",
+  "versionCode": 204,
+  "versionName": "0.93.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Fixed two problems with last build's photo retry: a retry gave no feedback where you could actually see it (a typing indicator at the bottom of the chat, invisible if the photo was scrolled out of view or you'd moved on) and failures vanished silently. Now the status lives right on the photo itself — a \"Retrying…\" overlay while it works, and on failure an overlay that says so and stays up, tap it to try again. Also turned the version-cycling from build 202 into a real carousel: a photo with more than one version gets ‹ › arrow buttons on the image itself plus a 2/3-style counter; a text-only reply gets the same arrows next to its timestamp. Cycling or retrying no longer jumps the chat to the bottom — only the one message bubble updates in place, wherever you're scrolled."
+  "notes": "Retrying a generated photo now shows the exact prompt about to go to Grok and lets you edit it first — tap \"Retry photo\", wait for the prompt to load (it needs one cached style lookup), tweak the wording if you want, then hit Retry to send that edited text verbatim. Cancel backs out without touching anything. A web-found picture skips this (there's no generation prompt for a search) and still retries immediately. Also fixed a real bug this surfaced: the art-style matching added a few builds ago only ever applied to [front:] shots — a plain, non-selfie [photo:] (an apple on the counter, her manicure, anything not through the front camera) got no style guidance at all and came back photoreal even for a fully animated character. It now applies to every non-selfie photo, generated or retried."
 }
