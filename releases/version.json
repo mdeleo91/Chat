@@ -1,6 +1,6 @@
 {
-  "versionCode": 190,
-  "versionName": "0.87.0",
+  "versionCode": 191,
+  "versionName": "0.88.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Choose how the clock runs. In the time menu (tap the date pill above any chat), “How the clock runs” now has two modes for every chat: Real time follows your phone's clock, so time passes on its own and routines line up with your actual day; Story time is the way it worked before — about ten seconds a message, and only moves when you set it. Switching to Real time catches the story up to now (anything that had been set in the future moves back with it); switching back to Story time carries on from this moment."
+  "notes": "Characters can look things up. Ask about news, a score, the weather, a price or a fact they'd need to check, and instead of guessing they search the web (Z.ai's web search, on your existing key), then answer in their own words — “ok just checked, they won 112-104”. Small talk never triggers a search, so ordinary chat costs nothing extra. The typing bubble says “looking it up…” while it runs, each search is in the logs under search, and it can be switched off under Settings → Engines & keys → Text & replies."
 }

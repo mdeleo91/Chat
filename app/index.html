@@ -1741,6 +1741,67 @@ function ensurePhotoSeen(convo, cb){
     cb();
   });
 }
+/* ================= web search =================
+   Characters can look things up the way anyone checks their phone: the
+   model writes [search: query] instead of guessing, the app runs it on
+   Z.ai's Web Search API (same key), and the character answers from what
+   came back. One search per reply, and only when the model asks for one.
+   If the standalone endpoint refuses the request shape, GLM's own
+   web_search tool is tried before giving up — and either way the log
+   records exactly what was asked and what came back. */
+var ZAI_SEARCH_URL = "https://api.z.ai/api/paas/v4/web_search";
+function searchOn(){ return glmReady() && glm().search !== false; }
+function searchResultsText(list){
+  return (list || []).slice(0, 5).map(function(r){
+    var title = r.title || r.name || "", body = r.content || r.snippet || r.summary || "";
+    var when = r.publish_date || r.date || "";
+    return "- " + (title ? title + (when ? " (" + when + ")" : "") + ": " : "") +
+      String(body).replace(/\s+/g, " ").slice(0, 400);
+  }).filter(function(s){ return s.length > 4; }).join("\n").slice(0, 2200);
+}
+async function webSearch(q){
+  var t0 = Date.now();
+  try {
+    var r = await fetch(ZAI_SEARCH_URL, {method: "POST", headers: apiHeaders(),
+      body: JSON.stringify({search_engine: "search-prime", search_query: q, count: 5})});
+    var raw = await r.text(), j = null;
+    try { j = JSON.parse(raw); } catch (e) {}
+    if (r.ok && j) {
+      var list = j.search_result || j.results || j.data || (j.result && j.result.search_result) || [];
+      var txt = searchResultsText(list);
+      if (txt) {
+        L("search", "“" + q + "” → " + list.length + " result(s) in " + secs(Date.now() - t0) + " ↓\n" + txt, true, 2400);
+        return txt;
+      }
+    }
+    L("search", "web search API didn't give results (HTTP " + r.status + "): " + raw.slice(0, 300) +
+      " — trying GLM's own search tool", true);
+  } catch (e) {
+    L("search", "web search API unreachable: " + String(e && e.message || e) + " — trying GLM's own search tool", true);
+  }
+  /* fallback: GLM with its web_search tool, asked for the facts plainly */
+  try {
+    var r2 = await fetch(GLM_URL, {method: "POST", headers: apiHeaders(), body: JSON.stringify({
+      model: glm().model, stream: false, max_tokens: 500, temperature: 0.2, thinking: {type: "disabled"},
+      tools: [{type: "web_search", web_search: {enable: true, search_engine: "search-prime", search_result: true}}],
+      messages: [{role: "user", content: "Search the web and give the current facts for: " + q +
+        "\nPlain bullet points with dates where relevant. No commentary."}]})});
+    var raw2 = await r2.text(), j2 = null;
+    try { j2 = JSON.parse(raw2); } catch (e) {}
+    var c = j2 && j2.choices && j2.choices[0] && j2.choices[0].message;
+    var facts = c && c.content ? String(c.content).trim() : "";
+    var extra = searchResultsText(j2 && (j2.web_search || j2.search_result));
+    var out = (extra ? extra + "\n" : "") + facts;
+    if (r2.ok && out.trim()) {
+      L("search", "“" + q + "” via GLM's search tool in " + secs(Date.now() - t0) + " ↓\n" + out.slice(0, 2200), true, 2400);
+      return out.slice(0, 2400);
+    }
+    L("search", "GLM's search tool failed too (HTTP " + r2.status + "): " + raw2.slice(0, 300), true);
+  } catch (e2) {
+    L("search", "GLM's search tool unreachable: " + String(e2 && e2.message || e2), true);
+  }
+  return "";
+}
 /* ---- the reply: one streamed GLM completion ----
    Text only. Photos never travel as pixels: Grok has already put what a
    photo shows into words in the transcript, and the reply is written from
@@ -1917,6 +1978,13 @@ function sysPrompt(ch, convo){
     p += "Mature mode — the user has confirmed they are an adult: romantic and explicit adult " +
       "roleplay is permitted when the user invites it. All characters are consenting adults. " +
       "Always decline anything involving minors, real people, or non-consent.\n";
+  if (searchOn())
+    p += "You can look things up on your phone. When " + ((S.profile && S.profile.name) || "the user") +
+      " asks about something you'd actually need to check — news, a score, the weather, a price, " +
+      "opening hours, a date, a fact you're not sure of — don't guess: reply with only " +
+      "[search: a short search query] and nothing else. You'll get the results and then answer, " +
+      "in character, the way a person would after looking it up. Never search for small talk, " +
+      "feelings, or things you'd simply know.\n";
   if (xaiReady())
     p += "You can send a photo of your own: end your message with [photo: a short visual description " +
       "of the picture] on its own line — or [selfie: description] when you yourself appear in it. " +
@@ -2894,8 +2962,9 @@ async function runGeneration(convo, ch, nudge, done){
   /* the [photo: …] tag is protocol, not prose — keep it off the screen even
      mid-stream, including a partially received one at the end */
   function hidePhotoTag(t){
-    return t.replace(/\[(?:photo|selfie)[^\]:]*:[^\]]*\]\s*/gi, "")
-            .replace(/\[(?:photo|selfie)[^\]:]*:[^\]]*$/i, "");
+    return t.replace(/\[(?:photo|selfie|search)[^\]:]*:[^\]]*\]\s*/gi, "")
+            .replace(/\[(?:photo|selfie|search)[^\]:]*:[^\]]*$/i, "")
+            .replace(/^\[[a-z]*$/i, "");      // the first letters of a tag still arriving
   }
   function onDelta(delta){
     if (!delta) return;
@@ -2927,6 +2996,28 @@ async function runGeneration(convo, ch, nudge, done){
     var msgs = buildMessages(ch, convo, nudge);
     await remoteGenerate(msgs, onDelta, convo.id);
     txt = visible(txt).trim();
+    /* the character may have decided to look something up first */
+    var sq = txt.match(/\[search:\s*([^\]\n]{2,200})\]?/i);
+    if (sq && searchOn()) {
+      var q = sq[1].trim();
+      L("search", ch.name + " looks up “" + q + "”", true);
+      setStage(convo.id, "looking it up…");
+      var found = await webSearch(q);
+      if (CANCELREQ[convo.id]) { var cx = new Error("stopped by the user"); cx.canceled = true; throw cx; }
+      txt = "";
+      if (liveEl) { liveEl.remove(); liveEl = null; }
+      var msgs2 = buildMessages(ch, convo, nudge);
+      msgs2.push({role: "assistant", content: "[search: " + q + "]"});
+      msgs2.push({role: "user", content: found
+        ? "[What you found when you searched “" + q + "”:\n" + found + "]\n" +
+          "Now reply in character, using what you found — the way someone texts after checking " +
+          "their phone. Only what the results actually say; if they don't answer it, say so. " +
+          "No links, no lists of sources, and don't write [search:] again."
+        : "[You tried to look up “" + q + "” but the search didn't work.] Reply in character — " +
+          "say you couldn't check, and don't make the answer up. Don't write [search:] again."});
+      await remoteGenerate(msgs2, onDelta, convo.id);
+      txt = visible(txt).replace(/\[search:[^\]]*\]?/gi, "").trim();
+    } else if (sq) txt = txt.replace(/\[search:[^\]]*\]?/gi, "").trim();
     /* the character may have decided to send a picture */
     var photoDesc = null, isSelfie = false, isMature = false;
     function grabTag(_, kind, mat, d){
@@ -3288,6 +3379,11 @@ function glmSectionHTML(){
   h += '<div class="ds" style="padding:8px 0 4px">Text model</div>';
   h += '<input id="glm-model" class="srvinput" ' +
        'placeholder="' + GLM_DEFAULT_MODEL + '" value="' + esc(g.model || "") + '">';
+  h += '<label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink);padding:10px 0 2px">' +
+       '<input type="checkbox" id="glm-search"' + (g.search !== false ? " checked" : "") + '>' +
+       'Characters can search the web</label>';
+  h += '<div class="ds" style="padding-bottom:4px">When you ask about news, scores, weather, prices or facts, ' +
+       'they look it up on Z.ai\u2019s web search instead of guessing — only then, billed per search.</div>';
   h += '<div class="srvbtns"><button class="use" id="glm-test"' + (glmReady() ? "" : " disabled") +
        '>Test key</button></div>';
   if (g.err)
@@ -3336,6 +3432,8 @@ function wireGlmUI(card){
     glm().model = mdl.value.trim() || GLM_DEFAULT_MODEL;
     save(); initSettings(); updateChatStat();
   };
+  var gs = card.querySelector("#glm-search");
+  if (gs) gs.onchange = function(){ glm().search = gs.checked; save(); };
   var test = card.querySelector("#glm-test");
   if (test) test.onclick = function(){
     test.textContent = "Testing…";
