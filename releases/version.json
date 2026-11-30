@@ -1,6 +1,6 @@
 {
-  "versionCode": 198,
-  "versionName": "0.90.0",
+  "versionCode": 199,
+  "versionName": "0.90.1",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "A new [front: …] tag, alongside selfie and photo: a front-camera shot — turning her own selfie camera toward what's around her instead of posing for it, so \"send a picture of the coffee shop you're at\" doesn't have to force a selfie. She can be partly in frame or not at all. It carries the same casual, held-at-arm's-length feel as her selfies without using her as an identity reference: one cached vision read of a single reference photo describes only its photographic qualities — lighting, grain, colour, lens character — explicitly never the person in it, and that description (never the image itself) rides into the generation prompt. An over-tagged selfie with no self-reference now demotes to front instead of a plain photo, since the model still reached for a camera-in-hand shot, just not one centred on her."
+  "notes": "Moved the line between front and photo: \"send me the food you're eating\" or \"a picture of your manicure\" were falling to photo — a step-back, composed shot — when they're really a front-camera moment, phone held close to show something on or near her. The instructions now give one concrete test: would showing it mean holding the phone close to herself, or stepping back to compose a picture? Food, nails, shoes, a tattoo, anything held or worn now reads as front; photo is left with the room, a view across it, and anything that doesn't need the phone held close."
 }
