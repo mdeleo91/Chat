@@ -1599,18 +1599,25 @@ function showsNudity(desc){ return NUDE_RE.test(String(desc || "")); }
    a failed or refused read just means the shot goes out with no style
    note that time, never something the picture is held up for. */
 var STYLE_PROMPT = "This is a reference picture of a character, used only to judge how it is " +
-  "drawn or shot, never who the character is. In one or two short phrases: is it a real " +
-  "photograph, a 2D/anime illustration, a painting, or a 3D render? Then describe its visual " +
-  "qualities for that medium — a photo's lighting, colour grading, graininess, phone-camera or " +
-  "lens character; an illustration or render's art style, linework or shading technique, colour " +
-  "palette. Do not describe the character at all: no face, features, expression, pose, clothing " +
-  "or identity. If you can't separate the style from the character, reply with exactly NONE.";
+  "drawn or shot, never who the character is. First and plainly: is it a real photograph, a " +
+  "2D/anime illustration, a painting, or a 3D render? State that outright, then in one more " +
+  "short phrase describe its visual qualities for that medium — a photo's lighting, colour " +
+  "grading, graininess, phone-camera or lens character; an illustration or render's art style, " +
+  "linework or shading technique, colour palette. Do not describe the character at all: no " +
+  "face, features, expression, pose, clothing or identity. If you can't separate the style from " +
+  "the character, reply with exactly NONE.";
+/* bump this whenever STYLE_PROMPT's wording changes meaningfully — a cached
+   note answering an older, narrower question (e.g. one that only asked
+   about photographic qualities, before it asked about medium at all) would
+   otherwise sit there forever, never re-asked, and an anime character's
+   front-camera shots would keep coming back photoreal indefinitely */
+var STYLE_PROMPT_V = 2;
 function refStyleNote(ch, cb){
-  if (ch.refStyle !== undefined) { cb(ch.refStyle); return; }
+  if (ch.refStyle !== undefined && ch.refStyleV === STYLE_PROMPT_V) { cb(ch.refStyle); return; }
   if (!xaiReady() || !(ch.refimgs || []).length) { cb(""); return; }
   grokSee(ch.refimgs[0], STYLE_PROMPT, 100, function(t){
     var note = t && !/^NONE\b/i.test(t.trim()) ? t.trim() : "";
-    ch.refStyle = note; save();
+    ch.refStyle = note; ch.refStyleV = STYLE_PROMPT_V; save();
     cb(note);
   });
 }
@@ -1621,10 +1628,17 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid){
   var refs = isSelfie ? (ch && ch.refimgs || []).slice(0, 5) : [];
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
   function run(styleNote){
+    /* the style note has to lead — "front-facing phone camera" is inherently
+       photographic language, and an image model weights its opening words
+       heaviest, so putting it first would push toward a realistic photo
+       regardless of what an anime or illustrated style note says afterward.
+       Stating the medium first, then the camera framing as a compositional
+       detail within it, keeps an illustrated character's shot illustrated. */
     var frontCue = isFront
-      ? "Front-facing phone camera, held up at arm's length, the slightly wide-angle, casual " +
-        "framing of a phone's own selfie camera" +
-        (styleNote ? " — same art style and visual feel as her other pictures: " + styleNote : "") + ": "
+      ? (styleNote ? "Same art style and visual feel as her other pictures — " + styleNote +
+          ". " : "") +
+        "Composed with the slightly wide-angle, casual, not-posed framing of a front-facing " +
+        "phone camera held at arm's length: "
       : "";
     var scene = frontCue + (isMature ? adultDesc(desc, ch) : desc) + (bars ? "\n\n" + GROK_CENSOR : "");
     var withRefs = "The same person as in the reference photo" + (refs.length > 1 ? "s" : "") +

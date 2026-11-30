@@ -1,6 +1,6 @@
 {
-  "versionCode": 200,
-  "versionName": "0.90.2",
+  "versionCode": 201,
+  "versionName": "0.90.3",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "The front-camera style note only asked about photographic qualities — lighting, grain, lens — which misses the point entirely for an animated or illustrated character. It now first asks what medium the reference picture even is (a real photograph, 2D/anime illustration, painting, or 3D render), then asks about that medium's own qualities: a photo's lighting and grain, or an illustration's art style, linework and colour palette. A front-camera shot of an anime character's coffee now renders as the same anime style as her selfies, not a stray photorealistic image inside an otherwise drawn world — still without describing her face or identity to get there."
+  "notes": "Fixed two reasons an anime character's front-camera shots were still coming back photoreal. First, the style note is cached per character and was never versioned — anyone who tried this before the medium-aware prompt shipped got the old, narrower answer stuck on their character forever, never re-asked. Second, and separately: the prompt led with \"front-facing phone camera,\" inherently photographic language, before the style note even appeared — and an image model weights its opening words heaviest, so that alone could push toward a real photo regardless of what the style note said afterward. The style note now leads instead, with the camera framing stated as a compositional detail within it."
 }
