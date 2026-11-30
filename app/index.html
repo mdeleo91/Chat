@@ -1588,40 +1588,71 @@ var NUDE_RE = new RegExp("\\b(nude|nudity|naked|topless|bottomless|nipples?|areo
   "without (?:a )?(?:bra|top|panties|underwear) on|no (?:bra|panties|underwear) on|" +
   "(?:bra|top|panties|underwear) (?:off|removed|pulled (?:down|aside|up)))\\b", "i");
 function showsNudity(desc){ return NUDE_RE.test(String(desc || "")); }
-function grokImage(desc, ch, isSelfie, isMature, cb, cid){
+/* a front-camera shot should feel like it came from the same phone as her
+   selfies, without handing the generator her face as a reference the way a
+   selfie does — this picture isn't about her. The only other way to carry
+   a "feel" across is in words: one read of a single reference photo, asked
+   about the PHOTOGRAPH only — lighting, grain, colour, lens character —
+   never the person in it. Read once per character and cached; a failed or
+   refused read just means the shot goes out with no style note that time,
+   never something the picture is held up for. */
+var STYLE_PROMPT = "This is a reference photo of a person, used only to judge the PHOTOGRAPH " +
+  "itself, never the person. In one short phrase, describe only its photographic qualities — " +
+  "lighting, colour grading, graininess or sharpness, any phone-camera or lens character (e.g. " +
+  "slight wide-angle distortion, warm flash colour, soft natural light). Do not mention the " +
+  "person at all: no appearance, pose, clothing or identity. If you can't separate the photo's " +
+  "qualities from the person, reply with exactly NONE.";
+function refStyleNote(ch, cb){
+  if (ch.refStyle !== undefined) { cb(ch.refStyle); return; }
+  if (!xaiReady() || !(ch.refimgs || []).length) { cb(""); return; }
+  grokSee(ch.refimgs[0], STYLE_PROMPT, 100, function(t){
+    var note = t && !/^NONE\b/i.test(t.trim()) ? t.trim() : "";
+    ch.refStyle = note; save();
+    cb(note);
+  });
+}
+function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid){
   var bars = isMature && showsNudity(desc);
   if (isMature) L("img", "censor bars " + (bars ? "on — the description shows nudity" :
     "off — 18+ but nothing in the description is bare"), true);
-  var scene = (isMature ? adultDesc(desc, ch) : desc) + (bars ? "\n\n" + GROK_CENSOR : "");
   var refs = isSelfie ? (ch && ch.refimgs || []).slice(0, 5) : [];
-  var withRefs = "The same person as in the reference photo" + (refs.length > 1 ? "s" : "") +
-    ", in this pose and scene: " + scene;
-  var kind = isSelfie ? "selfie" : "photo";
-  function attempt(n){
-    if (cid && CANCELREQ[cid]) { cb(null); return; }
-    if (cid) setStage(cid, "painting the photo · attempt " + n + " of " + GROK_TRIES);
-    var useRefs = refs.length && n < GROK_TRIES;
-    var ta = Date.now();
-    var ok = function(u){ L("img", kind + " took " + secs(Date.now() - ta) + " on attempt " + n, true); cb(u); };
-    var next = function(){
-      if (n < GROK_TRIES) { attempt(n + 1); return; }
-      L("img", "grok gave up after " + GROK_TRIES + " attempts", true);
-      cb(null);
-    };
-    var prompt = useRefs ? withRefs : scene;
-    var body = {model: xaiIModel(), prompt: prompt, n: 1, response_format: "b64_json", aspect_ratio: "3:4"};
-    if (useRefs) {
-      if (refs.length === 1) body.image = {url: refs[0], type: "image_url"};
-      else body.images = refs.map(function(u){ return {url: u, type: "image_url"}; });
+  var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
+  function run(styleNote){
+    var frontCue = isFront
+      ? "Front-facing phone camera, held up at arm's length, the slightly wide-angle, casual " +
+        "framing of a phone's own selfie camera" +
+        (styleNote ? " — same photographic feel as her other photos: " + styleNote : "") + ": "
+      : "";
+    var scene = frontCue + (isMature ? adultDesc(desc, ch) : desc) + (bars ? "\n\n" + GROK_CENSOR : "");
+    var withRefs = "The same person as in the reference photo" + (refs.length > 1 ? "s" : "") +
+      ", in this pose and scene: " + scene;
+    function attempt(n){
+      if (cid && CANCELREQ[cid]) { cb(null); return; }
+      if (cid) setStage(cid, "painting the photo · attempt " + n + " of " + GROK_TRIES);
+      var useRefs = refs.length && n < GROK_TRIES;
+      var ta = Date.now();
+      var ok = function(u){ L("img", kind + " took " + secs(Date.now() - ta) + " on attempt " + n, true); cb(u); };
+      var next = function(){
+        if (n < GROK_TRIES) { attempt(n + 1); return; }
+        L("img", "grok gave up after " + GROK_TRIES + " attempts", true);
+        cb(null);
+      };
+      var prompt = useRefs ? withRefs : scene;
+      var body = {model: xaiIModel(), prompt: prompt, n: 1, response_format: "b64_json", aspect_ratio: "3:4"};
+      if (useRefs) {
+        if (refs.length === 1) body.image = {url: refs[0], type: "image_url"};
+        else body.images = refs.map(function(u){ return {url: u, type: "image_url"}; });
+      }
+      L("img", "grok " + kind + " attempt " + n + "/" + GROK_TRIES +
+        (useRefs ? " with " + refs.length + " reference photo" + (refs.length > 1 ? "s" : "") : "") +
+        " ↓\n" + prompt, true, 4000);
+      imgResponse(fetch(useRefs ? XAI_EDIT_URL : XAI_GEN_URL,
+          {method: "POST", headers: xaiHeaders(), body: JSON.stringify(body)}),
+        kind + " (" + xaiIModel() + ", attempt " + n + "/" + GROK_TRIES + ")", ok, next);
     }
-    L("img", "grok " + kind + " attempt " + n + "/" + GROK_TRIES +
-      (useRefs ? " with " + refs.length + " reference photo" + (refs.length > 1 ? "s" : "") : "") +
-      " ↓\n" + prompt, true, 4000);
-    imgResponse(fetch(useRefs ? XAI_EDIT_URL : XAI_GEN_URL,
-        {method: "POST", headers: xaiHeaders(), body: JSON.stringify(body)}),
-      kind + " (" + xaiIModel() + ", attempt " + n + "/" + GROK_TRIES + ")", ok, next);
+    attempt(1);
   }
-  attempt(1);
+  if (isFront) refStyleNote(ch, run); else run("");
 }
 /* a cheap request that proves the key and the photo reader model name */
 function xaiProbe(cb){
@@ -2134,14 +2165,21 @@ function sysPrompt(ch, convo){
         : "");
   if (xaiReady())
     p += "You can send a photo of your own: end your message with [photo: a short visual description " +
-      "of the picture] on its own line — or [selfie: description] when you yourself appear in it. " +
-      "Use them when you'd naturally share a picture — what you're looking at, something you made, " +
-      "yourself — or when the user asks for one. Choosing the tag: selfie is for any picture you " +
-      "appear in (your face or body, mirror shots included), and its description must describe you — " +
-      "your expression, pose, what you're wearing. photo is for everything else that's part of " +
-      "THIS scene — your room, what's around you, an object, food or drink in front of you, " +
-      "another character from the story who's actually there; if asked for a picture of a place " +
-      "or thing in the scene, send that place or thing, without you in it." +
+      "of the picture] on its own line — or [selfie: description] when you yourself appear in it, " +
+      "or [front: description] for a front-camera shot. Use them when you'd naturally share a " +
+      "picture — what you're looking at, something you made, yourself — or when the user asks for " +
+      "one. Choosing the tag: selfie is for any picture you appear in (your face or body, mirror " +
+      "shots included), and its description must describe you — your expression, pose, what " +
+      "you're wearing. front is for turning your phone's own selfie camera toward what's around " +
+      "you instead of posing for it — showing someone a place, a view, or a moment, where you may " +
+      "be partly in frame (a hand, your shoulder, the edge of your face) or not in frame at all; " +
+      "it keeps the casual, slightly wide, held-at-arm's-length feel of a front camera rather than " +
+      "a posed shot. Use front instead of selfie when the moment is about what you're showing, not " +
+      "about you, and instead of photo when it should feel like you just turned the camera around " +
+      "live, not composed a picture. photo is for everything else that's part of THIS scene — your " +
+      "room, what's around you, an object, food or drink in front of you, another character from " +
+      "the story who's actually there; if asked for a picture of a place or thing in the scene, " +
+      "send that place or thing, without you in it." +
       (searchOn()
         ? " A generic real-world lookup — an animal, a landmark, a real person who isn't part " +
           "of this story — is never a photo tag; that's [image:] above instead."
@@ -2150,7 +2188,8 @@ function sysPrompt(ch, convo){
       (convo && chatMode(convo.id) === "person"
         ? "Since you are together in person, pictures work differently: the tag paints what the " +
           "user SEES with their own eyes at this moment — you and the scene from where they stand, " +
-          "you seen from the outside as they see you. Always use [photo: …], never [selfie: …], " +
+          "you seen from the outside as they see you. Always use [photo: …], never [selfie: …] or " +
+          "[front: …] — there is no camera at all, so no front-camera framing either. " +
           "and describe the view: who and what is in front of them, pose, expression, dress or " +
           "undress, the room, the light. When the user asks to see something, do NOT answer the " +
           "request in your prose — no sending, no photos, no cameras or phones in the story, no " +
@@ -3190,31 +3229,35 @@ async function runGeneration(convo, ch, nudge, done){
     if (im2 && searchOn()) webQ = im2[1].trim();
     txt = txt.replace(/\[link:[^\]\n]*\]?/gi, "").replace(/\[image:[^\]\n]*\]?/gi, "").trim();
     /* the character may have decided to send a picture */
-    var photoDesc = null, isSelfie = false, isMature = false;
+    var photoDesc = null, isSelfie = false, isFront = false, isMature = false;
     function grabTag(_, kind, mat, d){
       photoDesc = d.trim();
-      isSelfie = kind.toLowerCase() === "selfie";
+      var k = kind.toLowerCase();
+      isSelfie = k === "selfie";
+      isFront = k === "front";
       isMature = !!mat && matureActive();
       return "";
     }
     /* no tight length cap — detailed 18+ prompts overflowed the old 400-char
        limit and the raw tag leaked into the chat as text */
-    txt = txt.replace(/\[(photo|selfie)(\s*18\+)?\s*:\s*([^\]]{3,2000})\]/i, grabTag).trim();
+    txt = txt.replace(/\[(photo|selfie|front)(\s*18\+)?\s*:\s*([^\]]{3,2000})\]/i, grabTag).trim();
     /* the model sometimes forgets the closing bracket — take the tag to
        end-of-message rather than printing it */
     if (!photoDesc)
-      txt = txt.replace(/\[(photo|selfie)(\s*18\+)?\s*:\s*([^\]]{3,2000})$/i, grabTag).trim();
-    /* in person there are no selfies — every picture is the user's own view
-       of the scene, so reference-photo edits of a phone-in-hand shot must
-       not touch it */
-    if (photoDesc && isSelfie && chatMode(convo.id) === "person") isSelfie = false;
+      txt = txt.replace(/\[(photo|selfie|front)(\s*18\+)?\s*:\s*([^\]]{3,2000})$/i, grabTag).trim();
+    /* in person there are no selfies or front-camera shots — every picture
+       is the user's own view of the scene, so reference-photo edits of a
+       phone-in-hand shot must not touch it */
+    if (photoDesc && (isSelfie || isFront) && chatMode(convo.id) === "person") { isSelfie = false; isFront = false; }
     /* models over-tag selfies ("your classroom" → selfie), and the identity
        prefix then paints the person instead of the scene. If the description
-       contains no self-reference at all, it isn't a selfie — demote it. */
+       contains no self-reference at all, it isn't a selfie — demote it to a
+       front-camera shot instead of a plain photo, since the model reached
+       for a camera-in-hand picture, just not one centred on her. */
     if (isSelfie && photoDesc &&
         !/\b(me|my|myself|i|selfie|face|smil\w*|grin\w*|wink\w*|hair|eyes|wearing|outfit|holding|arm|hand|pos(?:e|ing)|peace sign|tongue|mirror|blonde|brunette|cheek|lips|shoulder\w*)\b/i.test(photoDesc)) {
-      L("img", "demoted selfie → photo — no self-reference in “" + photoDesc.slice(0, 60) + "”", true);
-      isSelfie = false;
+      L("img", "demoted selfie → front-camera photo — no self-reference in “" + photoDesc.slice(0, 60) + "”", true);
+      isSelfie = false; isFront = true;
     }
     if (convo.grp) {
       var kept = stripOtherVoices(txt, convo, ch);
@@ -3268,7 +3311,7 @@ async function runGeneration(convo, ch, nudge, done){
       if (linkItem) await deliverLink(convo, ch, linkItem);
       if (webQ) await deliverWebImage(convo, ch, webQ);
     } catch (ex) { L("search", "couldn't deliver what " + ch.name + " found: " + String(ex && ex.message || ex), true); }
-    if (photoDesc) deliverPhoto(convo, ch, photoDesc, isSelfie, isMature);
+    if (photoDesc) deliverPhoto(convo, ch, photoDesc, isSelfie, isFront, isMature);
     else endGen(convo.id);
   } catch(e) {
     endGen(convo.id);
@@ -3350,8 +3393,9 @@ function stripOtherVoices(txt, convo, ch){
    words go to Grok as the prompt, the image comes back, and it lands as its
    own message. That is the whole pipeline. */
 function secs(ms){ return (Math.round((ms || 0) / 100) / 10) + "s"; }
-function deliverPhoto(convo, ch, desc, isSelfie, isMature){
-  L("img", (ch.name || "character") + " asked for a " + (isSelfie ? "selfie" : "photo") +
+function deliverPhoto(convo, ch, desc, isSelfie, isFront, isMature){
+  L("img", (ch.name || "character") + " asked for a " +
+    (isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo") +
     (isMature ? " (18+)" : "") + ": “" + desc + "”", true, 1500);
   var ty = $("ty");
   if (cur === convo.id && ty){ ty.classList.add("on"); $("stream").scrollTop = 1e9; }
@@ -3367,7 +3411,7 @@ function deliverPhoto(convo, ch, desc, isSelfie, isMature){
     }
     pushMsg(convo.id, "them", "", ch.id, url);
     var arr = S.msgs[convo.id], pm = arr[arr.length - 1];
-    pm.imgd = desc; if (isSelfie) pm.sf = true; if (isMature) pm.mat = true;
+    pm.imgd = desc; if (isSelfie) pm.sf = true; if (isFront) pm.fr = true; if (isMature) pm.mat = true;
     save();
     if (cur === convo.id) renderStream();
     else { convo.unread = (convo.unread||0)+1; save(); }
@@ -3377,7 +3421,7 @@ function deliverPhoto(convo, ch, desc, isSelfie, isMature){
     L("img", "no xAI key — add one under Settings → Change model → Images · Grok", true);
     onDone(null); return;
   }
-  grokImage(desc, ch, isSelfie, isMature, onDone, convo.id);
+  grokImage(desc, ch, isSelfie, isFront, isMature, onDone, convo.id);
 }
 /* ================= long-term memory =================
    This used to be three regular expressions — "my name is", "i like", "i
