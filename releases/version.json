@@ -1,6 +1,6 @@
 {
-  "versionCode": 193,
-  "versionName": "0.89.1",
+  "versionCode": 194,
+  "versionName": "0.89.2",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Web picture search now follows the Mature roleplay switch: with it on, Brave's SafeSearch is off and characters can send explicit pictures from the web when the moment calls for it (never of a real, named person); with it off, SafeSearch stays strict. Brave's removal of unlawful content applies either way."
+  "notes": "Clearer instructions for explicit web pictures in Mature mode: characters can use any search terms they like, with the single exception of putting a specific real person's name into an explicit search. Nothing about results is filtered by this."
 }
