@@ -106,6 +106,7 @@
   .nw-seg button .msr{font-size:18px}
   .nw-seg button.on{background:var(--surface);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
   .nw-done{width:100%;margin-top:16px}
+  .nw-clockhint{padding:6px 2px 0}
   .as-edit{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;
     padding:10px 12px;font-family:inherit;font-size:14.5px;color:var(--ink);min-height:84px;
     outline:none;resize:none;margin-bottom:10px;line-height:1.4}
@@ -3558,7 +3559,12 @@ function getGroup(id){ for (var i=0;i<S.groups.length;i++) if (S.groups[i].id===
 function getConvo(id){ return getChar(id) || getGroup(id); }
 function lastMsg(id){ var a = S.msgs[id]; return a && a.length ? a[a.length-1] : null; }
 /* ================= story time ================= */
-function storyNow(){ return (S.clock && S.clock.t) || Date.now(); }
+/* Two ways the clock can run, for every chat at once:
+   - story time (the default): it moves ten seconds per message and only
+     when you set it, so a long conversation can stay inside one evening;
+   - real time: it simply is your phone's clock. */
+function clockLive(){ return !!(S.clock && S.clock.mode === "live"); }
+function storyNow(){ return clockLive() ? Date.now() : ((S.clock && S.clock.t) || Date.now()); }
 /* a message written before the clock existed has only its real timestamp,
    and since the clock was seeded from the real one that is the right answer */
 function msgStory(m){ return (m && (m.st || m.ts)) || 0; }
@@ -3623,7 +3629,7 @@ function storyWhen(st){
    the minute — slow enough that a long scene stays inside its own evening. */
 var DRIFT_MS = 10 * 1000;
 function driftStory(){
-  if (S.clock) S.clock.t += DRIFT_MS;
+  if (S.clock && !clockLive()) S.clock.t += DRIFT_MS;
 }
 function toast(t){
   var el = $("toast"); el.textContent = t; el.classList.add("on");
@@ -3979,6 +3985,26 @@ function setStoryClock(t){
   }
   S.clock.t = t;
 }
+function setClockMode(live){
+  if (!S.clock) S.clock = {t: Date.now()};
+  if (live === clockLive()) return;
+  if (live) {
+    /* catch up to now first: if the story had run ahead of real time,
+       the history moves back with it so nothing sits in the future */
+    setStoryClock(Date.now());
+    S.clock.mode = "live";
+  } else {
+    S.clock.t = Date.now();                  // carry on from this moment, at story pace
+    delete S.clock.mode;
+  }
+  L("gen", "clock now runs on " + (live ? "real time" : "story time"), true);
+}
+/* in real time the clock moves by itself — keep what shows it current */
+setInterval(function(){
+  if (!clockLive() || !S) return;
+  if (cur) { modePill(); updateChatStat(); }
+  renderHome();
+}, 60000);
 /* how far the story is from the real clock, said plainly */
 function storyGap(){
   var gap = Date.now() - storyNow(), a = Math.abs(gap);
@@ -3995,14 +4021,15 @@ function storyGap(){
    both alone and the time stays where it is. */
 function openNowSheet(){
   if (!cur) return;
-  var pick = {when: "keep", t: storyNow(), mode: chatMode(cur), place: S.scenes[cur] || ""};
+  var pick = {when: "keep", t: storyNow(), mode: chatMode(cur), place: S.scenes[cur] || "",
+              clock: clockLive() ? "live" : "story"};
   var sh = $("asheet");
   function dateLine(t){
     var dd = new Date(t);
     return STORY_DAYS[dd.getDay()] + ", " + dd.getDate() + " " + STORY_MONTHS[dd.getMonth()];
   }
   function target(){
-    if (pick.when === "now") return Date.now();
+    if (pick.clock === "live" || pick.when === "now") return Date.now();
     if (pick.when === "pick") {
       var el = $("nw-abs"), t = el ? Date.parse(el.value) : NaN;
       return isNaN(t) ? pick.t : t;
@@ -4015,8 +4042,21 @@ function openNowSheet(){
       '<div class="nw-head">' +
         '<div class="nw-time">' + esc(storyClock(t)) + '</div>' +
         '<div class="nw-date">' + esc(dateLine(t)) + '</div>' +
-        '<div class="nw-gap">' + (pick.when === "keep" ? esc(storyGap()) : "after you tap Done") + '</div>' +
+        '<div class="nw-gap">' + (pick.clock === "live" ? "Following real time" :
+          pick.when === "keep" ? esc(storyGap()) : "after you tap Done") + '</div>' +
       '</div>' +
+      '<div class="nw-sec">How the clock runs <span>every chat</span></div>' +
+      '<div class="nw-seg">' +
+        '<button data-clock="live"' + (pick.clock === "live" ? ' class="on"' : '') + '>' +
+          '<span class="msr">sync</span>Real time</button>' +
+        '<button data-clock="story"' + (pick.clock === "story" ? ' class="on"' : '') + '>' +
+          '<span class="msr">calendar_month</span>Story time</button>' +
+      '</div>' +
+      '<div class="phint nw-clockhint">' + (pick.clock === "live"
+        ? "Follows your phone's clock. Time passes on its own, whether you're chatting or not."
+        : "Moves only as you talk — about ten seconds a message — and when you set it below. " +
+          "A conversation that really spans days can stay inside one evening.") + '</div>' +
+      (pick.clock === "live" ? '' :
       '<div class="nw-sec">When</div>' +
       '<div class="nw-opts">' +
         '<button class="nw-opt' + (pick.when === "now" ? " on" : "") + '" data-when="now">' +
@@ -4028,7 +4068,7 @@ function openNowSheet(){
       '</div>' +
       (pick.when === "pick"
         ? '<input class="srvinput nw-abs" id="nw-abs" type="datetime-local" value="' + dtLocalValue(pick.t) + '">'
-        : '') +
+        : '')) +
       '<div class="nw-sec">How you\u2019re together</div>' +
       '<div class="nw-seg">' +
         '<button data-mode="text"' + (pick.mode === "text" ? ' class="on"' : '') + '>' +
@@ -4049,6 +4089,9 @@ function openNowSheet(){
         if (pick.when === "pick" && $("nw-abs")) $("nw-abs").focus();
       };
     });
+    sh.querySelectorAll("[data-clock]").forEach(function(b){
+      b.onclick = function(){ keepPlace(); pick.clock = b.dataset.clock; pick.when = "keep"; paint(); };
+    });
     sh.querySelectorAll("[data-mode]").forEach(function(b){
       b.onclick = function(){ keepPlace(); if ($("nw-abs")) pick.t = target(); pick.mode = b.dataset.mode; paint(); };
     });
@@ -4061,7 +4104,9 @@ function openNowSheet(){
     $("nw-set").onclick = function(){ apply(target(), pick.mode, $("nw-place").value); };
   }
   function apply(t, mode, place){
-    if (pick.when !== "keep" && Math.abs(t - storyNow()) > 3e4) setStoryClock(t);
+    var wasLive = clockLive();
+    setClockMode(pick.clock === "live");
+    if (pick.clock !== "live" && pick.when !== "keep" && Math.abs(t - storyNow()) > 3e4) setStoryClock(t);
     S.modes[cur] = mode === "person" ? "person" : "text";
     place = (place || "").trim();
     if (place) S.scenes[cur] = place; else delete S.scenes[cur];
@@ -4069,7 +4114,8 @@ function openNowSheet(){
     save();
     modePill(); scenePill(); descBtn(); renderStream(); updateChatStat(); renderHome();
     closeSheet();
-    toast(storyStamp() + " · " + (S.modes[cur] === "person" ? "in person" : "texting"));
+    toast((wasLive !== clockLive() ? (clockLive() ? "Real time · " : "Story time · ") : "") +
+      storyStamp() + " · " + (S.modes[cur] === "person" ? "in person" : "texting"));
   }
   paint();
   openSheet();

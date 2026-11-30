@@ -1,6 +1,6 @@
 {
-  "versionCode": 189,
-  "versionName": "0.86.2",
+  "versionCode": 190,
+  "versionName": "0.87.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Censor bars only where there's nudity. They were being added to every photo marked 18+, so a selfie in a bra and panties came back with black bars over clothing. Now the bars are asked for only when the description actually shows nipples or genitals (topless, naked, bra off, and so on); lingerie, towels, swimwear and suggestive poses go through as they are. The log says which way each photo went."
+  "notes": "Choose how the clock runs. In the time menu (tap the date pill above any chat), “How the clock runs” now has two modes for every chat: Real time follows your phone's clock, so time passes on its own and routines line up with your actual day; Story time is the way it worked before — about ten seconds a message, and only moves when you set it. Switching to Real time catches the story up to now (anything that had been set in the future moves back with it); switching back to Story time carries on from this moment."
 }
