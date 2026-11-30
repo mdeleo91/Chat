@@ -1,6 +1,6 @@
 {
-  "versionCode": 194,
-  "versionName": "0.89.2",
+  "versionCode": 195,
+  "versionName": "0.89.3",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Clearer instructions for explicit web pictures in Mature mode: characters can use any search terms they like, with the single exception of putting a specific real person's name into an explicit search. Nothing about results is filtered by this."
+  "notes": "Explicit web pictures in Mature mode: adult performers and models can now be searched by name, since their explicit work is published by them. The only exception left is explicit searches for real people who don't publish that kind of content (actors, musicians, influencers, private individuals)."
 }
