@@ -237,6 +237,13 @@
     background:var(--bub-out);clip-path:polygon(0 0,0 100%,100% 0)}
   .msg .who{display:block;font-size:11.5px;font-weight:800;margin-bottom:2px}
   .msg .mimg{display:block;max-width:100%;border-radius:12px;margin:2px 0 6px}
+  .lcard{display:block;width:240px;max-width:100%;border-radius:12px;overflow:hidden;background:var(--card);
+    border:1px solid var(--line);text-decoration:none;color:var(--ink);margin:2px 0 4px}
+  .lcard img{display:block;width:100%;max-height:150px;object-fit:cover}
+  .lcard .lc-t{display:block;font-weight:700;font-size:13.5px;line-height:1.3;padding:8px 10px 2px}
+  .lcard .lc-s{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--mist);padding:0 10px 8px}
+  .lcard .lc-s .msr{font-size:13px}
+  .msg .wsrc{display:block;font-size:11px;color:var(--mist);margin:-2px 0 4px}
   /* @-picker, sitting on top of the composer */
   .atbar{display:none;gap:6px;flex-wrap:wrap;padding:8px 12px;background:var(--surface);
     border-top:1px solid var(--line)}
@@ -1751,13 +1758,21 @@ function ensurePhotoSeen(convo, cb){
    records exactly what was asked and what came back. */
 var ZAI_SEARCH_URL = "https://api.z.ai/api/paas/v4/web_search";
 function searchOn(){ return glmReady() && glm().search !== false; }
-function searchResultsText(list){
+function searchItems(list){
   return (list || []).slice(0, 5).map(function(r){
-    var title = r.title || r.name || "", body = r.content || r.snippet || r.summary || "";
-    var when = r.publish_date || r.date || "";
-    return "- " + (title ? title + (when ? " (" + when + ")" : "") + ": " : "") +
-      String(body).replace(/\s+/g, " ").slice(0, 400);
-  }).filter(function(s){ return s.length > 4; }).join("\n").slice(0, 2200);
+    var url = r.link || r.url || "";
+    var site = r.media || r.site || r.source || "";
+    if (!site && url) { try { site = new URL(url).hostname.replace(/^www\./, ""); } catch (e) {} }
+    return {title: String(r.title || r.name || "").trim(), url: /^https?:/i.test(url) ? url : "",
+            site: String(site).trim(), when: r.publish_date || r.date || "",
+            body: String(r.content || r.snippet || r.summary || "").replace(/\s+/g, " ").slice(0, 400)};
+  }).filter(function(x){ return x.title || x.body; });
+}
+function searchResultsText(list){
+  return searchItems(list).map(function(x, i){
+    return (i + 1) + ". " + (x.title ? x.title + (x.when ? " (" + x.when + ")" : "") + ": " : "") + x.body +
+      (x.url ? " [" + (x.site || "link") + "]" : "");
+  }).join("\n").slice(0, 2400);
 }
 async function webSearch(q){
   var t0 = Date.now();
@@ -1771,7 +1786,7 @@ async function webSearch(q){
       var txt = searchResultsText(list);
       if (txt) {
         L("search", "“" + q + "” → " + list.length + " result(s) in " + secs(Date.now() - t0) + " ↓\n" + txt, true, 2400);
-        return txt;
+        return {text: txt, items: searchItems(list)};
       }
     }
     L("search", "web search API didn't give results (HTTP " + r.status + "): " + raw.slice(0, 300) +
@@ -1790,17 +1805,143 @@ async function webSearch(q){
     try { j2 = JSON.parse(raw2); } catch (e) {}
     var c = j2 && j2.choices && j2.choices[0] && j2.choices[0].message;
     var facts = c && c.content ? String(c.content).trim() : "";
-    var extra = searchResultsText(j2 && (j2.web_search || j2.search_result));
+    var wl = j2 && (j2.web_search || j2.search_result);
+    var extra = searchResultsText(wl);
     var out = (extra ? extra + "\n" : "") + facts;
     if (r2.ok && out.trim()) {
       L("search", "“" + q + "” via GLM's search tool in " + secs(Date.now() - t0) + " ↓\n" + out.slice(0, 2200), true, 2400);
-      return out.slice(0, 2400);
+      return {text: out.slice(0, 2400), items: searchItems(wl)};
     }
     L("search", "GLM's search tool failed too (HTTP " + r2.status + "): " + raw2.slice(0, 300), true);
   } catch (e2) {
     L("search", "GLM's search tool unreachable: " + String(e2 && e2.message || e2), true);
   }
-  return "";
+  return null;
+}
+/* ---- pictures from the web ----
+   "What does a Shiba Inu look like?" deserves the real thing, not a painting.
+   Wikipedia's lead image for the topic first, then a Wikimedia Commons file
+   search: free, no key, freely licensed pictures, and both answer a browser
+   directly. Never for anything explicit — the query and every candidate's
+   title are checked, and 18+ pictures stay with Grok. */
+var WIKI_API = "https://en.wikipedia.org/w/api.php", COMMONS_API = "https://commons.wikimedia.org/w/api.php";
+function wikiGet(base, params){
+  var u = base + "?format=json&origin=*&" + Object.keys(params).map(function(k){
+    return k + "=" + encodeURIComponent(params[k]);
+  }).join("&");
+  return fetch(u).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+}
+/* Brave Search's image index (an optional key in Settings): any picture on
+   the web, the way an image search engine finds it. SafeSearch is always
+   strict — explicit pictures never come this way. */
+var BRAVE_IMG_URL = "https://api.search.brave.com/res/v1/images/search";
+function braveKey(){ return ((S.glm && S.glm.brave) || "").trim(); }
+async function braveImage(q){
+  var t0 = Date.now();
+  var r = await fetch(BRAVE_IMG_URL + "?q=" + encodeURIComponent(q) + "&count=10&safesearch=strict",
+    {headers: {"Accept": "application/json", "X-Subscription-Token": braveKey()}});
+  var raw = await r.text(), j = null;
+  try { j = JSON.parse(raw); } catch (e) {}
+  if (!r.ok || !j) throw new Error("Brave HTTP " + r.status + ": " + raw.slice(0, 200));
+  var hit = (j.results || []).filter(function(x){
+    var src = (x.properties && x.properties.url) || (x.thumbnail && x.thumbnail.src);
+    return src && !showsNudity((x.title || "") + " " + (x.url || ""));
+  })[0];
+  if (!hit) return null;
+  var site = hit.source || "";
+  if (!site && hit.url) { try { site = new URL(hit.url).hostname.replace(/^www\./, ""); } catch (e) {} }
+  L("search", "picture of “" + q + "” from " + (site || "the web") + " via Brave in " + secs(Date.now() - t0), true);
+  /* the full picture when it will load, Brave's own thumbnail when it won't */
+  return {src: (hit.properties && hit.properties.url) || hit.thumbnail.src,
+          alt: hit.thumbnail && hit.thumbnail.src, title: hit.title || q, from: site || "the web", url: hit.url || ""};
+}
+async function webImage(q){
+  if (showsNudity(q)) { L("search", "image search skipped — not for explicit pictures: “" + q + "”", true); return null; }
+  if (braveKey()) {
+    try { var bh = await braveImage(q); if (bh) return bh; L("search", "Brave found no picture for “" + q + "” — trying Wikipedia", true); }
+    catch (e) { L("search", "Brave image search failed: " + String(e && e.message || e) + " — trying Wikipedia", true); }
+  }
+  var t0 = Date.now();
+  try {
+    var j = await wikiGet(WIKI_API, {action: "query", generator: "search", gsrsearch: q, gsrlimit: 5,
+      prop: "pageimages", piprop: "thumbnail", pithumbsize: 900, redirects: 1});
+    var pages = j && j.query && j.query.pages ? Object.keys(j.query.pages).map(function(k){ return j.query.pages[k]; }) : [];
+    pages.sort(function(a, b){ return (a.index || 0) - (b.index || 0); });
+    var hit = pages.filter(function(p){ return p.thumbnail && p.thumbnail.source && !showsNudity(p.title); })[0];
+    if (hit) {
+      L("search", "picture of “" + q + "” from Wikipedia (" + hit.title + ") in " + secs(Date.now() - t0), true);
+      return {src: hit.thumbnail.source, title: hit.title, from: "Wikipedia",
+              url: "https://en.wikipedia.org/wiki/" + encodeURIComponent(hit.title.replace(/ /g, "_"))};
+    }
+    var c = await wikiGet(COMMONS_API, {action: "query", generator: "search", gsrsearch: q + " filetype:bitmap",
+      gsrnamespace: 6, gsrlimit: 8, prop: "imageinfo", iiprop: "url|mime", iiurlwidth: 900});
+    var files = c && c.query && c.query.pages ? Object.keys(c.query.pages).map(function(k){ return c.query.pages[k]; }) : [];
+    files.sort(function(a, b){ return (a.index || 0) - (b.index || 0); });
+    var f = files.filter(function(p){
+      var ii = p.imageinfo && p.imageinfo[0];
+      return ii && /^image\/(jpeg|png|webp)/.test(ii.mime || "") && !showsNudity(p.title);
+    })[0];
+    if (f) {
+      var info = f.imageinfo[0];
+      L("search", "picture of “" + q + "” from Wikimedia Commons (" + f.title + ") in " + secs(Date.now() - t0), true);
+      return {src: info.thumburl || info.url, title: f.title.replace(/^File:/, "").replace(/\.\w+$/, ""),
+              from: "Wikimedia Commons", url: info.descriptionurl || ""};
+    }
+    L("search", "no picture found for “" + q + "”", true);
+  } catch (e) {
+    L("search", "picture search failed for “" + q + "”: " + String(e && e.message || e), true);
+  }
+  return null;
+}
+/* a link's own preview picture, when the page will say what it is; the
+   Android app can read any page, a browser often can't — then the card
+   simply has no picture */
+async function linkThumb(url){
+  try {
+    var ctrl = new AbortController(), tm = setTimeout(function(){ ctrl.abort(); }, 5000);
+    var r = await fetch(url, {signal: ctrl.signal}); clearTimeout(tm);
+    if (!r.ok) return "";
+    var html = (await r.text()).slice(0, 200000);
+    var m = html.match(/<meta[^>]+(?:property|name)=["'](?:og:image|twitter:image)["'][^>]*content=["']([^"']+)["']/i) ||
+            html.match(/<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:image|twitter:image)["']/i);
+    if (!m) return "";
+    return new URL(m[1].replace(/&amp;/g, "&"), url).href;
+  } catch (e) { return ""; }
+}
+function deliverLink(convo, ch, item){
+  return linkThumb(item.url).then(function(thumb){
+    pushMsg(convo.id, "them", "", ch.id);
+    var arr = S.msgs[convo.id], m = arr[arr.length - 1];
+    m.link = {url: item.url, title: item.title || item.site || item.url, site: item.site || "", img: thumb || ""};
+    save();
+    L("search", ch.name + " shared a link: " + m.link.title + " — " + item.url, true);
+    if (cur === convo.id) renderStream(); else { convo.unread = (convo.unread||0)+1; save(); }
+    renderHome();
+  });
+}
+function deliverWebImage(convo, ch, q){
+  setStage(convo.id, "finding a picture…");
+  return webImage(q).then(function(hit){
+    if (!hit) { if (cur === convo.id) toast(ch.name + " couldn't find a picture of that"); return; }
+    return new Promise(function(res){
+      var tryAlt = function(url){
+        if (/^data:/.test(url || "") || !hit.alt || hit.alt === hit.src) return got(url);
+        shrinkImage(hit.alt, function(u2){ got(/^data:/.test(u2 || "") ? u2 : url); });
+      };
+      var got = function(url){
+        if (url) {
+          pushMsg(convo.id, "them", "", ch.id, url);
+          var arr = S.msgs[convo.id], m = arr[arr.length - 1];
+          m.imgd = hit.title + " (a real picture from " + hit.from + ")"; m.web = hit.url || true;
+          save();
+          if (cur === convo.id) renderStream(); else { convo.unread = (convo.unread||0)+1; save(); }
+          renderHome();
+        }
+        res();
+      };
+      shrinkImage(hit.src, tryAlt);
+    });
+  });
 }
 /* ---- the reply: one streamed GLM completion ----
    Text only. Photos never travel as pixels: Grok has already put what a
@@ -1984,7 +2125,12 @@ function sysPrompt(ch, convo){
       "opening hours, a date, a fact you're not sure of — don't guess: reply with only " +
       "[search: a short search query] and nothing else. You'll get the results and then answer, " +
       "in character, the way a person would after looking it up. Never search for small talk, " +
-      "feelings, or things you'd simply know.\n";
+      "feelings, or things you'd simply know.\n" +
+      "You can also show a real picture of something from the internet — an animal, a place, a " +
+      "landmark, a food, a famous thing — when that's what the moment calls for (\"what does it look " +
+      "like?\", \"show me\"): add [image: what to find, in a few words] on its own line. That's " +
+      "for real things out in the world; pictures of yourself or your own surroundings use the " +
+      "photo tags instead.\n";
   if (xaiReady())
     p += "You can send a photo of your own: end your message with [photo: a short visual description " +
       "of the picture] on its own line — or [selfie: description] when you yourself appear in it. " +
@@ -2308,7 +2454,11 @@ function buildMessages(ch, convo, nudge){
       /* a photo the character sent lives on as its description, so the
          model remembers what it "showed" without re-uploading pixels */
       var t = m.text || "";
-      if (m.img && m.imgd)
+      if (m.link)
+        t = (t ? t + "\n" : "") + "[you shared a link: " + m.link.title + (m.link.site ? " — " + m.link.site : "") + "]";
+      else if (m.img && m.web)
+        t = (t ? t + "\n" : "") + "[you sent a real picture from the internet: " + (m.imgd || "a picture") + "]";
+      else if (m.img && m.imgd)
         t = (t ? t + "\n" : "") + "[" + (m.sf ? "selfie" : "photo") +
             (m.mat ? " 18+" : "") + ": " + m.imgd + "]";
       add("assistant", t);
@@ -2962,8 +3112,8 @@ async function runGeneration(convo, ch, nudge, done){
   /* the [photo: …] tag is protocol, not prose — keep it off the screen even
      mid-stream, including a partially received one at the end */
   function hidePhotoTag(t){
-    return t.replace(/\[(?:photo|selfie|search)[^\]:]*:[^\]]*\]\s*/gi, "")
-            .replace(/\[(?:photo|selfie|search)[^\]:]*:[^\]]*$/i, "")
+    return t.replace(/\[(?:photo|selfie|search|image|link)[^\]:]*:[^\]]*\]\s*/gi, "")
+            .replace(/\[(?:photo|selfie|search|image|link)[^\]:]*:[^\]]*$/i, "")
             .replace(/^\[[a-z]*$/i, "");      // the first letters of a tag still arriving
   }
   function onDelta(delta){
@@ -2997,6 +3147,7 @@ async function runGeneration(convo, ch, nudge, done){
     await remoteGenerate(msgs, onDelta, convo.id);
     txt = visible(txt).trim();
     /* the character may have decided to look something up first */
+    var searchHits = [];
     var sq = txt.match(/\[search:\s*([^\]\n]{2,200})\]?/i);
     if (sq && searchOn()) {
       var q = sq[1].trim();
@@ -3006,18 +3157,31 @@ async function runGeneration(convo, ch, nudge, done){
       if (CANCELREQ[convo.id]) { var cx = new Error("stopped by the user"); cx.canceled = true; throw cx; }
       txt = "";
       if (liveEl) { liveEl.remove(); liveEl = null; }
+      searchHits = found ? found.items : [];
       var msgs2 = buildMessages(ch, convo, nudge);
       msgs2.push({role: "assistant", content: "[search: " + q + "]"});
       msgs2.push({role: "user", content: found
-        ? "[What you found when you searched “" + q + "”:\n" + found + "]\n" +
+        ? "[What you found when you searched “" + q + "”:\n" + found.text + "]\n" +
           "Now reply in character, using what you found — the way someone texts after checking " +
           "their phone. Only what the results actually say; if they don't answer it, say so. " +
-          "No links, no lists of sources, and don't write [search:] again."
+          "Don't paste URLs or list sources, and don't write [search:] again." +
+          (searchHits.some(function(x){ return x.url; })
+            ? " If sending them the page itself would be natural (an article, a menu, a listing), " +
+              "add [link: its number] on its own line — at most one."
+            : "") +
+          " If a real picture of the thing would say it better, add [image: what to find] on its own line."
         : "[You tried to look up “" + q + "” but the search didn't work.] Reply in character — " +
           "say you couldn't check, and don't make the answer up. Don't write [search:] again."});
       await remoteGenerate(msgs2, onDelta, convo.id);
       txt = visible(txt).replace(/\[search:[^\]]*\]?/gi, "").trim();
     } else if (sq) txt = txt.replace(/\[search:[^\]]*\]?/gi, "").trim();
+    /* a page to share, or a real picture from the web */
+    var linkItem = null, webQ = null;
+    var lm2 = txt.match(/\[link:\s*(\d+)\s*\]?/i);
+    if (lm2) { var it = searchHits[+lm2[1] - 1]; if (it && it.url) linkItem = it; }
+    var im2 = txt.match(/\[image:\s*([^\]\n]{2,120})\]?/i);
+    if (im2 && searchOn()) webQ = im2[1].trim();
+    txt = txt.replace(/\[link:[^\]\n]*\]?/gi, "").replace(/\[image:[^\]\n]*\]?/gi, "").trim();
     /* the character may have decided to send a picture */
     var photoDesc = null, isSelfie = false, isMature = false;
     function grabTag(_, kind, mat, d){
@@ -3072,7 +3236,7 @@ async function runGeneration(convo, ch, nudge, done){
         txt = prose;
       }
     }
-    if (!txt && !photoDesc) throw new Error("the model returned an empty reply");
+    if (!txt && !photoDesc && !linkItem && !webQ) throw new Error("the model returned an empty reply");
     if (txt && texting) {
       var parts = splitTexts(txt);
       for (var pi = 0; pi < parts.length; pi++) {
@@ -3093,6 +3257,10 @@ async function runGeneration(convo, ch, nudge, done){
     } else if (liveEl) liveEl.remove();
     scheduleSummarize(convo);
     scheduleMemory(convo, ch);
+    try {
+      if (linkItem) await deliverLink(convo, ch, linkItem);
+      if (webQ) await deliverWebImage(convo, ch, webQ);
+    } catch (ex) { L("search", "couldn't deliver what " + ch.name + " found: " + String(ex && ex.message || ex), true); }
     if (photoDesc) deliverPhoto(convo, ch, photoDesc, isSelfie, isMature);
     else endGen(convo.id);
   } catch(e) {
@@ -3384,6 +3552,11 @@ function glmSectionHTML(){
        'Characters can search the web</label>';
   h += '<div class="ds" style="padding-bottom:4px">When you ask about news, scores, weather, prices or facts, ' +
        'they look it up on Z.ai\u2019s web search instead of guessing — only then, billed per search.</div>';
+  h += '<div class="ds" style="padding:8px 0 4px">Brave Search API key — optional. With it, pictures ' +
+       'characters look up can come from anywhere on the web (SafeSearch strict); without it, from ' +
+       'Wikipedia and Wikimedia Commons. Free monthly credit at brave.com/search/api.</div>';
+  h += '<input id="glm-brave" class="srvinput" type="password" autocomplete="off" ' +
+       'placeholder="Brave Search API key (optional)" value="' + esc(g.brave || "") + '">';
   h += '<div class="srvbtns"><button class="use" id="glm-test"' + (glmReady() ? "" : " disabled") +
        '>Test key</button></div>';
   if (g.err)
@@ -3432,6 +3605,8 @@ function wireGlmUI(card){
     glm().model = mdl.value.trim() || GLM_DEFAULT_MODEL;
     save(); initSettings(); updateChatStat();
   };
+  var gb = card.querySelector("#glm-brave");
+  if (gb) gb.oninput = function(){ glm().brave = gb.value.trim(); save(); };
   var gs = card.querySelector("#glm-search");
   if (gs) gs.onchange = function(){ glm().search = gs.checked; save(); };
   var test = card.querySelector("#glm-test");
@@ -3778,7 +3953,9 @@ function renderHome(){
         '<i class="pendprev" data-cid="' + c.id + '" style="color:var(--acc-deep)">' +
         esc(pendLabel(pend) || "typing…") + '</i>';
     } else if (lm) {
-      var body = lm.img
+      var body = lm.link
+        ? '<span class="msr" style="font-size:12px">public</span> ' + esc(lm.link.title)
+        : lm.img
         ? '<span class="msr" style="font-size:12px">image</span> ' + esc(lm.text || "Photo")
         : esc(lm.text);
       if (lm.who === "scene") prev = '<span class="msr" style="font-size:12px">theaters</span> ' + esc(lm.text);
@@ -3903,7 +4080,16 @@ function renderStream(){
       ? (imgHidden(cur, msg)
           ? '<div class="imgstub"><span class="msr">lock</span>Photo — tap to show</div>'
           : '<img class="mimg" src="' + msg.img + '">')
-      : '') + fmtBody(msg.text) +
+      : '') +
+      (msg.link
+        ? '<a class="lcard" href="' + esc(msg.link.url) + '" target="_blank" rel="noopener">' +
+            (msg.link.img ? '<img src="' + esc(msg.link.img) + '" alt="" onerror="this.remove()">' : '') +
+            '<span class="lc-t">' + esc(msg.link.title) + '</span>' +
+            '<span class="lc-s"><span class="msr">public</span>' + esc(msg.link.site || "link") + '</span></a>'
+        : '') +
+      (msg.web && msg.img ? '<span class="wsrc">' + esc(String(msg.imgd || "").replace(/ \(a real picture from .*\)$/, "")) +
+          ' · from the web</span>' : '') +
+      fmtBody(msg.text) +
       '<span class="mt">'+storyClock(msgStory(msg))+(out?' <span class="tick msr' + (msg.rd ? '' : ' sent') + '">' +
         (msg.rd ? 'done_all' : 'check') + '</span>':'')+'</span>' +
       (msg.react?'<span class="react"><span class="msr fill">'+esc(msg.react)+'</span></span>':'');

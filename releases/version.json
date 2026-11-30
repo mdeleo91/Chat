@@ -1,6 +1,6 @@
 {
-  "versionCode": 191,
-  "versionName": "0.88.0",
+  "versionCode": 192,
+  "versionName": "0.89.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters can look things up. Ask about news, a score, the weather, a price or a fact they'd need to check, and instead of guessing they search the web (Z.ai's web search, on your existing key), then answer in their own words — “ok just checked, they won 112-104”. Small talk never triggers a search, so ordinary chat costs nothing extra. The typing bubble says “looking it up…” while it runs, each search is in the logs under search, and it can be switched off under Settings → Engines & keys → Text & replies."
+  "notes": "Characters can send you things they find online. After looking something up they can share the page itself as a link card (title, site and its preview picture; tap to open), and when a real picture says it better — “what does a Shiba Inu look like?” — they send an actual photo from the web instead of a painted one. Add a Brave Search API key under Settings → Engines & keys → Text & replies for pictures from anywhere on the web (SafeSearch strict); without one they come from Wikipedia and Wikimedia Commons. Explicit pictures are never searched for, and their own photos and selfies still come from Grok."
 }
