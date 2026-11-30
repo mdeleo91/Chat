@@ -1,6 +1,6 @@
 {
-  "versionCode": 199,
-  "versionName": "0.90.1",
+  "versionCode": 200,
+  "versionName": "0.90.2",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Moved the line between front and photo: \"send me the food you're eating\" or \"a picture of your manicure\" were falling to photo — a step-back, composed shot — when they're really a front-camera moment, phone held close to show something on or near her. The instructions now give one concrete test: would showing it mean holding the phone close to herself, or stepping back to compose a picture? Food, nails, shoes, a tattoo, anything held or worn now reads as front; photo is left with the room, a view across it, and anything that doesn't need the phone held close."
+  "notes": "The front-camera style note only asked about photographic qualities — lighting, grain, lens — which misses the point entirely for an animated or illustrated character. It now first asks what medium the reference picture even is (a real photograph, 2D/anime illustration, painting, or 3D render), then asks about that medium's own qualities: a photo's lighting and grain, or an illustration's art style, linework and colour palette. A front-camera shot of an anime character's coffee now renders as the same anime style as her selfies, not a stray photorealistic image inside an otherwise drawn world — still without describing her face or identity to get there."
 }

@@ -1588,20 +1588,23 @@ var NUDE_RE = new RegExp("\\b(nude|nudity|naked|topless|bottomless|nipples?|areo
   "without (?:a )?(?:bra|top|panties|underwear) on|no (?:bra|panties|underwear) on|" +
   "(?:bra|top|panties|underwear) (?:off|removed|pulled (?:down|aside|up)))\\b", "i");
 function showsNudity(desc){ return NUDE_RE.test(String(desc || "")); }
-/* a front-camera shot should feel like it came from the same phone as her
-   selfies, without handing the generator her face as a reference the way a
-   selfie does — this picture isn't about her. The only other way to carry
-   a "feel" across is in words: one read of a single reference photo, asked
-   about the PHOTOGRAPH only — lighting, grain, colour, lens character —
-   never the person in it. Read once per character and cached; a failed or
-   refused read just means the shot goes out with no style note that time,
-   never something the picture is held up for. */
-var STYLE_PROMPT = "This is a reference photo of a person, used only to judge the PHOTOGRAPH " +
-  "itself, never the person. In one short phrase, describe only its photographic qualities — " +
-  "lighting, colour grading, graininess or sharpness, any phone-camera or lens character (e.g. " +
-  "slight wide-angle distortion, warm flash colour, soft natural light). Do not mention the " +
-  "person at all: no appearance, pose, clothing or identity. If you can't separate the photo's " +
-  "qualities from the person, reply with exactly NONE.";
+/* a front-camera shot should feel like it came from the same camera, and
+   match the same art style, as her selfies — a photoreal character's shot
+   should look photographic, an animated or illustrated character's should
+   look drawn or rendered the same way — without handing the generator her
+   face as a reference the way a selfie does, since this picture isn't
+   about her. The only other way to carry that across is in words: one
+   read of a single reference photo, asked about its STYLE AND MEDIUM
+   only — never the character in it. Read once per character and cached;
+   a failed or refused read just means the shot goes out with no style
+   note that time, never something the picture is held up for. */
+var STYLE_PROMPT = "This is a reference picture of a character, used only to judge how it is " +
+  "drawn or shot, never who the character is. In one or two short phrases: is it a real " +
+  "photograph, a 2D/anime illustration, a painting, or a 3D render? Then describe its visual " +
+  "qualities for that medium — a photo's lighting, colour grading, graininess, phone-camera or " +
+  "lens character; an illustration or render's art style, linework or shading technique, colour " +
+  "palette. Do not describe the character at all: no face, features, expression, pose, clothing " +
+  "or identity. If you can't separate the style from the character, reply with exactly NONE.";
 function refStyleNote(ch, cb){
   if (ch.refStyle !== undefined) { cb(ch.refStyle); return; }
   if (!xaiReady() || !(ch.refimgs || []).length) { cb(""); return; }
@@ -1621,7 +1624,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid){
     var frontCue = isFront
       ? "Front-facing phone camera, held up at arm's length, the slightly wide-angle, casual " +
         "framing of a phone's own selfie camera" +
-        (styleNote ? " — same photographic feel as her other photos: " + styleNote : "") + ": "
+        (styleNote ? " — same art style and visual feel as her other pictures: " + styleNote : "") + ": "
       : "";
     var scene = frontCue + (isMature ? adultDesc(desc, ch) : desc) + (bars ? "\n\n" + GROK_CENSOR : "");
     var withRefs = "The same person as in the reference photo" + (refs.length > 1 ? "s" : "") +
