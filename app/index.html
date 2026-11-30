@@ -261,9 +261,42 @@
     border-radius:12px;border:1px dashed var(--line);background:rgba(128,128,128,.08);
     color:var(--mist);font-size:13px;cursor:pointer;user-select:none}
   .msg .imgstub .msr{font-size:18px}
+  /* carousel on a photo: the nav arrows and the retry/failure status both
+     live directly on the image, since that's the thing actually changing —
+     not at the bottom of the chat, where a retry that lands after the user
+     has scrolled away or moved on is easy to miss entirely */
+  .msg .imgwrap{position:relative;display:block;margin:2px 0 6px}
+  .msg .imgwrap .mimg{display:block;margin:0}
+  .imgnav{position:absolute;top:50%;transform:translateY(-50%);width:26px;height:26px;
+    border-radius:50%;border:none;background:rgba(0,0,0,.45);color:#fff;
+    display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+  .imgnav .msr{font-size:15px}
+  .imgnav.iprev{left:6px}
+  .imgnav.inext{right:6px}
+  .imgnav:disabled{display:none}
+  .imgcount{position:absolute;bottom:8px;right:8px;background:rgba(0,0,0,.55);color:#fff;
+    font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px}
+  .imgov{position:absolute;inset:0;border-radius:12px;background:rgba(10,10,10,.6);
+    display:none;align-items:center;justify-content:center;gap:5px;flex-direction:column;
+    color:#fff;text-align:center;padding:10px}
+  .imgov.on{display:flex}
+  .imgov i{width:6px;height:6px;border-radius:50%;background:#fff;opacity:.4;
+    animation:breathe 1.2s infinite}
+  .imgov i:nth-child(2){animation-delay:.2s}.imgov i:nth-child(3){animation-delay:.4s}
+  .imgov .imgovlab{font-size:11.5px;font-weight:600;max-width:85%}
+  .imgov.fail{cursor:pointer}
+  .imgov.fail .msr{font-size:22px}
   .msg .mt{float:right;font-size:10px;color:var(--mist);margin:8px -4px 0 8px}
   .msg .mt .tick{color:var(--acc-deep);font-size:12px}
   .msg .mt .tick.sent{color:var(--mist)}
+  /* text-reply carousel: same idea, scaled down to fit inline with the
+     timestamp since there's no photo to anchor it to */
+  .msg .mt .altnav{display:inline-flex;align-items:center;justify-content:center;
+    border:none;background:none;color:inherit;padding:0 1px;cursor:pointer;
+    vertical-align:middle}
+  .msg .mt .altnav .msr{font-size:12px}
+  .msg .mt .altnav:disabled{opacity:.3;cursor:default}
+  .msg .mt .altcount{opacity:.7;margin:0 1px}
   .mread{text-align:right;font-size:11px;color:var(--mist);padding:0 14px 4px;margin-top:-2px}
   .msg .react{position:absolute;bottom:-12px;right:8px;background:var(--surface);
     box-shadow:var(--shadow);border-radius:999px;font-size:13px;padding:3px 7px;color:var(--acc-deep)}
@@ -3911,6 +3944,12 @@ var editId = null;   // character being edited
    to that conversation. A photo retry has no such hop: it edits the same
    message object in place, so it carries its own history directly. */
 var PENDING_ALTS = {};
+/* in-flight / failed state for a photo retry, keyed by the message's ts
+   (stable across index shifts) rather than its index — read declaratively
+   by renderStream/patchMsgBubble so the status survives a full re-render
+   (e.g. another message arriving) that would otherwise wipe a DOM-only
+   "loading" flag. Values: "working" | "failed" | absent (idle). */
+var IMGRETRY = {};
 function msgSnapshot(m){
   return {text: m.text, img: m.img, imgd: m.imgd, sf: m.sf, fr: m.fr, mat: m.mat,
           web: m.web, link: m.link};
@@ -3927,7 +3966,25 @@ function cycleMsg(idx, dir){
   if (ni < 0 || ni >= m.alts.length) return;
   m.altIdx = ni;
   applySnapshot(m, m.alts[ni]);
-  save(); renderStream();
+  save(); patchMsg(m);
+}
+/* patches one message bubble in place rather than calling renderStream(),
+   which always jumps the stream to the bottom (st.scrollTop = st.scrollHeight)
+   — fine for a new incoming message, but wrong for stepping through a
+   carousel on a photo or reply that may be scrolled well above the bottom. */
+function patchMsg(m){
+  var arr = S.msgs[cur] || []; var idx = arr.indexOf(m);
+  if (idx >= 0) patchMsgBubble(idx);
+}
+function patchMsgBubble(idx){
+  var c = getConvo(cur); if (!c) return;
+  var arr = S.msgs[cur] || []; var msg = arr[idx]; if (!msg) return;
+  var st = $("stream"); if (!st) return;
+  var rw = st.querySelector('.mrow[data-idx="' + idx + '"]');
+  var b = rw && rw.querySelector(".msg");
+  if (!b) { renderStream(); return; }   // layout changed underneath us — fall back
+  b.innerHTML = msgInnerHTML(msg, idx, msg.who === "me", c);
+  wireMsgBubble(b, msg, idx);
 }
 function $(id){ return document.getElementById(id); }
 function getChar(id){ for (var i=0;i<S.chars.length;i++) if (S.chars[i].id===id) return S.chars[i]; return null; }
@@ -4154,6 +4211,83 @@ function attachPress(el, idx, action){
   el.addEventListener("mouseleave", function(){ clearTimeout(t); });
   el.addEventListener("contextmenu", function(e){ e.preventDefault(); clearTimeout(t); fire(); });
 }
+/* the part of a message bubble that can change after it was first drawn
+   (image + its carousel/retry status, text, the reply carousel) — shared
+   between the initial render and patchMsgBubble's in-place update so the
+   two never drift apart. */
+function msgInnerHTML(msg, idx, out, c){
+  var inner = "";
+  if (!out && c.grp) {
+    var by = getChar(msg.by);
+    inner += '<span class="who" style="color:'+(by?by.ring:"var(--mist)")+'">'+
+      esc(by ? by.name : "Someone")+'</span>';
+  }
+  var ov = IMGRETRY[msg.ts];
+  inner += (msg.img
+    ? (imgHidden(cur, msg)
+        ? '<div class="imgstub"><span class="msr">lock</span>Photo — tap to show</div>'
+        : '<div class="imgwrap">' +
+            '<img class="mimg" src="' + msg.img + '">' +
+            (ov ? '<div class="imgov' + (ov === "failed" ? " fail" : "") + ' on">' +
+                (ov === "failed"
+                  ? '<span class="msr">refresh</span><span class="imgovlab">Retry failed — tap to try again</span>'
+                  : '<i></i><i></i><i></i><span class="imgovlab">Retrying photo…</span>') +
+              '</div>' : '') +
+            (msg.alts && msg.alts.length > 1
+              ? '<button type="button" class="imgnav iprev"' + (msg.altIdx <= 0 ? " disabled" : "") +
+                  '><span class="msr">arrow_back_ios_new</span></button>' +
+                '<button type="button" class="imgnav inext"' + (msg.altIdx >= msg.alts.length - 1 ? " disabled" : "") +
+                  '><span class="msr">chevron_right</span></button>' +
+                '<span class="imgcount">' + (msg.altIdx + 1) + '/' + msg.alts.length + '</span>'
+              : '') +
+          '</div>')
+    : '') +
+    (msg.link
+      ? '<a class="lcard" href="' + esc(msg.link.url) + '" target="_blank" rel="noopener">' +
+          (msg.link.img ? '<img src="' + esc(msg.link.img) + '" alt="" onerror="this.remove()">' : '') +
+          '<span class="lc-t">' + esc(msg.link.title) + '</span>' +
+          '<span class="lc-s"><span class="msr">public</span>' + esc(msg.link.site || "link") + '</span></a>'
+      : '') +
+    (msg.web && msg.img ? '<span class="wsrc">' + esc(String(msg.imgd || "").replace(/ \(a real picture from .*\)$/, "")) +
+        ' · from the web</span>' : '') +
+    fmtBody(msg.text) +
+    '<span class="mt">'+storyClock(msgStory(msg)) +
+      /* a photo already carries its own carousel on the image itself —
+         this one is only for a text-only reply that's been regenerated */
+      (msg.alts && msg.alts.length > 1 && !msg.img
+        ? ' <button type="button" class="altnav altp"' + (msg.altIdx <= 0 ? " disabled" : "") +
+            '><span class="msr">arrow_back_ios_new</span></button>' +
+          '<span class="altcount">' + (msg.altIdx + 1) + '/' + msg.alts.length + '</span>' +
+          '<button type="button" class="altnav altn"' + (msg.altIdx >= msg.alts.length - 1 ? " disabled" : "") +
+            '><span class="msr">chevron_right</span></button>'
+        : '') +
+      (out?' <span class="tick msr' + (msg.rd ? '' : ' sent') + '">' +
+      (msg.rd ? 'done_all' : 'check') + '</span>':'')+'</span>' +
+    (msg.react?'<span class="react"><span class="msr fill">'+esc(msg.react)+'</span></span>':'');
+  return inner;
+}
+function wireMsgBubble(b, msg, idx){
+  var wrap = b.querySelector(".imgwrap");
+  if (wrap) {
+    var ov = wrap.querySelector(".imgov");
+    if (ov && ov.classList.contains("fail"))
+      ov.onclick = function(e){ e.stopPropagation(); msgAction("retryimg", idx); };
+    var iprev = wrap.querySelector(".iprev"), inext = wrap.querySelector(".inext");
+    if (iprev) iprev.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, -1); };
+    if (inext) inext.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, 1); };
+    var shot = wrap.querySelector(".mimg");
+    if (shot) wirePhoto(shot, msg);
+  } else {
+    var stub = b.querySelector(".imgstub");
+    if (stub) stub.onclick = function(){
+      (IMGSHOWN[cur] = IMGSHOWN[cur] || {})[msg.ts] = true;
+      patchMsgBubble(idx);
+    };
+  }
+  var altp = b.querySelector(".altp"), altn = b.querySelector(".altn");
+  if (altp) altp.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, -1); };
+  if (altn) altn.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, 1); };
+}
 function renderStream(){
   var st = $("stream"); var c = getConvo(cur);
   st.innerHTML = '<div class="day"><span class="msr" style="font-size:12px">cloud</span> ' +
@@ -4170,64 +4304,22 @@ function renderStream(){
     var out = msg.who === "me";
     var rw = document.createElement("div");
     rw.className = "mrow " + (out?"out":"in") + (msg.react?" reacted":"");
-    var inner = "";
+    rw.setAttribute("data-idx", idx);
     if (!out && c.grp) {
       /* the author may have been deleted since — say so plainly rather than
          rendering a question mark where a person used to be */
-      var by = getChar(msg.by);
-      rw.innerHTML = avatarEl(by || {name:"Someone"}, "xs");
-      inner += '<span class="who" style="color:'+(by?by.ring:"var(--mist)")+'">'+
-        esc(by ? by.name : "Someone")+'</span>';
+      var by0 = getChar(msg.by);
+      rw.innerHTML = avatarEl(by0 || {name:"Someone"}, "xs");
     }
-    inner += (msg.img
-      ? (imgHidden(cur, msg)
-          ? '<div class="imgstub"><span class="msr">lock</span>Photo — tap to show</div>'
-          : '<img class="mimg" src="' + msg.img + '">')
-      : '') +
-      (msg.link
-        ? '<a class="lcard" href="' + esc(msg.link.url) + '" target="_blank" rel="noopener">' +
-            (msg.link.img ? '<img src="' + esc(msg.link.img) + '" alt="" onerror="this.remove()">' : '') +
-            '<span class="lc-t">' + esc(msg.link.title) + '</span>' +
-            '<span class="lc-s"><span class="msr">public</span>' + esc(msg.link.site || "link") + '</span></a>'
-        : '') +
-      (msg.web && msg.img ? '<span class="wsrc">' + esc(String(msg.imgd || "").replace(/ \(a real picture from .*\)$/, "")) +
-          ' · from the web</span>' : '') +
-      fmtBody(msg.text) +
-      '<span class="mt">'+storyClock(msgStory(msg)) +
-        (msg.alts && msg.alts.length > 1
-          ? ' <span class="altp" style="cursor:pointer;padding:0 3px;' +
-              (msg.altIdx <= 0 ? "opacity:.3" : "") + '">‹</span>' +
-            '<span style="opacity:.7">' + (msg.altIdx + 1) + '/' + msg.alts.length + '</span>' +
-            '<span class="altn" style="cursor:pointer;padding:0 3px;' +
-              (msg.altIdx >= msg.alts.length - 1 ? "opacity:.3" : "") + '">›</span>'
-          : '') +
-        (out?' <span class="tick msr' + (msg.rd ? '' : ' sent') + '">' +
-        (msg.rd ? 'done_all' : 'check') + '</span>':'')+'</span>' +
-      (msg.react?'<span class="react"><span class="msr fill">'+esc(msg.react)+'</span></span>':'');
-    var b = document.createElement("div"); b.className = "msg"; b.innerHTML = inner;
+    var b = document.createElement("div"); b.className = "msg";
+    b.innerHTML = msgInnerHTML(msg, idx, out, c);
     rw.appendChild(b); st.appendChild(rw);
-    var altp = b.querySelector(".altp"), altn = b.querySelector(".altn");
-    if (altp) altp.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, -1); };
-    if (altn) altn.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, 1); };
+    wireMsgBubble(b, msg, idx);
     if (idx === lastMe && msg.rd && msg.md !== "person") {
       var rd = document.createElement("div"); rd.className = "mread";
       rd.textContent = "Read " + storyClock(msg.rd);
       st.appendChild(rd);
     }
-    /* swap the one stub rather than re-rendering the thread — a full
-       re-render would jump the scroll back to the bottom */
-    var stub = b.querySelector(".imgstub");
-    if (stub) (function(stub, m){
-      stub.onclick = function(){
-        (IMGSHOWN[cur] = IMGSHOWN[cur] || {})[m.ts] = true;
-        var im = document.createElement("img");
-        im.className = "mimg"; im.src = m.img;
-        wirePhoto(im, m);
-        stub.parentNode.replaceChild(im, stub);
-      };
-    })(stub, msg);
-    var shot = b.querySelector(".mimg");
-    if (shot) wirePhoto(shot, msg);
     attachPress(rw, idx);
   });
   var ty = document.createElement("div"); ty.className="typing"; ty.id="ty";
@@ -5115,16 +5207,25 @@ function msgAction(act, idx){
     if (!m.img) { toast("Nothing to retry"); return; }
     var convoId = cur;   // this retry is async — cur may point elsewhere by the time it lands
     var carried = (m.alts && m.alts.length) ? m.alts.slice() : [msgSnapshot(m)];
-    var ty = $("ty"); if (cur === convoId && ty) ty.classList.add("on");
+    /* status lives on the photo itself (IMGRETRY, read by msgInnerHTML),
+       not the bottom-of-chat typing indicator — that one's easy to miss if
+       the photo being retried is scrolled out of view, and gave no sign at
+       all once it disappeared, success or failure alike */
+    IMGRETRY[m.ts] = "working";
+    if (cur === convoId) patchMsg(m);
     var finish = function(url, isWeb){
-      var ty2 = (cur === convoId) ? $("ty") : null; if (ty2) ty2.classList.remove("on");
-      if (!url) { if (cur === convoId) toast("Retry failed — nothing came back"); return; }
+      delete IMGRETRY[m.ts];
+      if (!url) {
+        IMGRETRY[m.ts] = "failed";
+        if (cur === convoId) patchMsg(m);
+        return;
+      }
       m.img = url;
       if (isWeb !== undefined) m.web = isWeb;
       m.alts = carried.concat([msgSnapshot(m)]);
       m.altIdx = m.alts.length - 1;
       save();
-      if (cur === convoId) renderStream();
+      if (cur === convoId) patchMsg(m);
       else { var cv = getConvo(convoId); if (cv) { cv.unread = (cv.unread||0)+1; save(); } }
       renderHome();
     };
@@ -5135,7 +5236,7 @@ function msgAction(act, idx){
       webImage(m.imgd || "").then(function(hit){ finish(hit && hit.src, true); });
     } else {
       var rch = c.grp ? getChar(m.by) : c;
-      if (!rch || !m.imgd) { toast("Nothing to retry — no stored description"); return; }
+      if (!rch || !m.imgd) { delete IMGRETRY[m.ts]; toast("Nothing to retry — no stored description"); return; }
       grokImage(m.imgd, rch, !!m.sf, !!m.fr, !!m.mat, function(url){ finish(url, false); }, c.id);
     }
   }

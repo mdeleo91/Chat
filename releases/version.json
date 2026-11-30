@@ -1,6 +1,6 @@
 {
-  "versionCode": 202,
-  "versionName": "0.91.0",
+  "versionCode": 203,
+  "versionName": "0.92.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Added a photo retry option, and a history you can cycle through for both regenerated replies and retried photos. Long-press a photo and pick \"Retry photo\" to ask for a new one in place — a generated shot regenerates with the same selfie/front/photo tag, a web-found picture searches again. Long-press a text reply and \"Regenerate reply\" now keeps the old version instead of discarding it. Either way, once a message has more than one version, small ‹ N/total › arrows appear next to its timestamp to step back and forth and pick the one you like best; it stays on whichever version you leave it on."
+  "notes": "Fixed two problems with last build's photo retry: a retry gave no feedback where you could actually see it (a typing indicator at the bottom of the chat, invisible if the photo was scrolled out of view or you'd moved on) and failures vanished silently. Now the status lives right on the photo itself — a \"Retrying…\" overlay while it works, and on failure an overlay that says so and stays up, tap it to try again. Also turned the version-cycling from build 202 into a real carousel: a photo with more than one version gets ‹ › arrow buttons on the image itself plus a 2/3-style counter; a text-only reply gets the same arrows next to its timestamp. Cycling or retrying no longer jumps the chat to the bottom — only the one message bubble updates in place, wherever you're scrolled."
 }
