@@ -1,6 +1,6 @@
 {
-  "versionCode": 210,
-  "versionName": "0.97.0",
+  "versionCode": 211,
+  "versionName": "0.98.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Fixed a real continuity bug: \"in person\" mode is a flag you set per-conversation, and nothing ever reverted it automatically — move a scene to a group chat, come back hours later to the private chat, and it was still flatly telling the model \"you are physically together right now,\" which also fully silenced the routine/time-awareness system (it was skipped outright whenever that flag was set). Now, past 60 real minutes of silence across every room a character is in, in-person mode is treated as expired for generation purposes only — the stored setting itself isn't touched, so the mode pill and Where/When sheet still show what you actually set. The character is told plainly that real time has passed and they're probably not in the same place anymore, and the routine system kicks back in. An ongoing scene with regular back-and-forth is completely unaffected."
+  "notes": "The routine system only ever said when the current thing ends (\"until about 5:00 PM\") — never what came next, and nothing nudged a character to actually act on an approaching change. Now it also states what's next on their routine, and within 20 minutes of a transition, it's told explicitly: this is when you'd start wrapping up, say you need to get going, or head out and get ready — rather than carrying on as if there's all the time in the world. One caveat worth knowing: this only bites if the story clock actually reaches the transition. In the default \"story time\" clock mode, time only advances about 10 seconds per message, so a long real conversation won't cross an hour-away boundary on its own — \"real time\" clock mode (Where/When sheet) is what makes story time track real time while you chat."
 }

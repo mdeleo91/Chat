@@ -2988,6 +2988,31 @@ function routineNow(ch, t){
   }
   return out;
 }
+/* how many minutes are left in the current stretch — wrap-safe, since the
+   stretch itself may run past midnight even though r.until is a plain
+   0-1439 minute-of-day */
+function minsUntilBlockEnd(r, t){
+  if (!r || r.until === null) return null;
+  var d = new Date(t === undefined ? storyNow() : t);
+  var diff = r.until - (d.getHours() * 60 + d.getMinutes());
+  return diff < 0 ? diff + 1440 : diff;
+}
+/* what's on the routine right after the current stretch ends — found by
+   asking routineNow what's true one minute past this stretch's own end,
+   so the same day/wraparound handling it already does is reused rather
+   than duplicated. null if the routine doesn't say (or the "next" stretch
+   somehow comes back around to this same one). */
+function nextRoutineBlock(ch, t){
+  var cur = routineNow(ch, t);
+  if (cur.until === null) return null;
+  var d = new Date(t === undefined ? storyNow() : t);
+  var nowMins = d.getHours() * 60 + d.getMinutes();
+  var end = new Date(d.getFullYear(), d.getMonth(), d.getDate(),
+    Math.floor(cur.until / 60), cur.until % 60, 0, 0);
+  if (cur.until <= nowMins) end.setDate(end.getDate() + 1);   // this stretch wraps past midnight
+  var nxt = routineNow(ch, end.getTime() + 60000);
+  return (nxt.doing && nxt.key !== cur.key) ? nxt : null;
+}
 /* ---- what they actually do with a stretch of their week ----
    The routine is only the shape of a week. Once per stretch the model
    decides what really happens in it:
@@ -3001,6 +3026,7 @@ function routineNow(ch, t){
    them at the same thing. Sometimes it's with someone else in the app;
    then both of them are at it, and both can say so. */
 var FREEWAIT = {}, SKIP_CHANCE = 0.15;
+var ROUTINE_SOON_MINS = 20;   // inside this window, nudge toward actually leaving/wrapping up
 function freeCandidates(ch, t){
   return S.chars.filter(function(o){
     if (o.id === ch.id) return false;
@@ -3157,6 +3183,21 @@ function routineBlock(ch, convo){
     r.doing + (mate ? ", with " + mate.name : "") +
     (r.until !== null ? " (until about " + minsClock(r.until) + ")" : "") + ". ";
   if (mate) p += mate.name + " is right there with you and knows what you're both doing. ";
+  /* the routine only ever said WHEN the current stretch ends, never what
+     comes after it or that ending soon means doing something about it —
+     so nothing nudged a character to actually wrap up and leave for work
+     as the time for it arrived, even mid-conversation */
+  if (r.state !== "asleep") {
+    var untilMins = minsUntilBlockEnd(r), nxt = nextRoutineBlock(ch);
+    if (nxt && nxt.doing) {
+      p += "Next on your routine: " + nxt.doing + " (starting about " + minsClock(r.until) + "). ";
+      if (untilMins !== null && untilMins <= ROUTINE_SOON_MINS)
+        p += "That's coming up soon (about " + untilMins + " minute" + (untilMins === 1 ? "" : "s") +
+          " left) — if it fits the conversation, this is when you'd actually start wrapping up, " +
+          "say you need to get going, or head out and get ready for it, rather than carrying on " +
+          "as if you had all the time in the world. ";
+    }
+  }
   if (r.mood === "absorbed")
     p += "You're into it and only half paying attention to your phone — replies come a little " +
       "slower and more distracted, and you might mention what you're in the middle of. ";
