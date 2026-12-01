@@ -1,6 +1,6 @@
 {
-  "versionCode": 208,
-  "versionName": "0.96.1",
+  "versionCode": 209,
+  "versionName": "0.96.2",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Memory scan can now read a conversation a character was never actually in. If a new character was introduced inside someone else's chat before they had a profile of their own, Memory Scan on that character now offers \"Read a conversation they wasn't in\" — pick the other chat, and it's read back on the new character's behalf, with the model told plainly they weren't actually there, so what it writes down is framed as things they've learned or that are true of them, not things they personally said or did. Memories added this way are labeled with which conversation they actually came from. The ordinary scan (a character's own chats) works exactly as before."
+  "notes": "Bigger profile pictures in chat: the avatar at the top of a conversation is now 40px (was 34px), and the small sender avatars next to each message in a group chat are now 28px (was 24px). Avatars elsewhere — group member lists, the character-pairing screen, contacts, home — are unchanged."
 }
