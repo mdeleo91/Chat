@@ -2298,7 +2298,7 @@ function sysPrompt(ch, convo){
           "of this story — is never a photo tag; that's [image:] above instead."
         : "") +
       " At most one per message; don't also describe sending it in your text.\n" +
-      (convo && chatMode(convo.id) === "person"
+      (convo && effectiveMode(convo, ch) === "person"
         ? "Since you are together in person, pictures work differently: the tag paints what the " +
           "user SEES with their own eyes at this moment — you and the scene from where they stand, " +
           "you seen from the outside as they see you. Always use [photo: …], never [selfie: …] or " +
@@ -2321,7 +2321,7 @@ function sysPrompt(ch, convo){
           "Ordinary pictures during flirty conversation stay untagged — " +
           "reserve 18+ for pictures that are themselves mature.\n"
         : "");
-  if (convo && chatMode(convo.id) === "person")
+  if (convo && effectiveMode(convo, ch) === "person")
     p += "You are physically together with the user right now — in the same room, not texting. " +
       "Write the moment as it happens: put actions, gestures, touch, expressions and what is " +
       "around you in *asterisks*, and spoken words as plain text outside them. Weave the two " +
@@ -2409,10 +2409,20 @@ function roomModeWord(msgs){
 }
 function timelineBlock(ch, convo){
   if (!ch || !convo) return "";
+  var raw = chatMode(convo.id), eff = effectiveMode(convo, ch);
   var p = "Right now, in the story, it is " + storyStampFull() + ". You and " + userName() +
-    " are " + (chatMode(convo.id) === "person" ? "together in person" : "texting") + ". " +
+    " are " + (eff === "person" ? "together in person" : "texting") + ". " +
     "That is the real time where you are: if you look at a clock, say how late it is, or " +
     "work out how long something has taken, it has to agree with it.\n";
+  /* raw !== eff only happens one way: it was left set to "person" but
+     nothing has happened anywhere for this character in over an hour —
+     say so plainly, rather than silently snapping to texting with no
+     explanation for why you're no longer together */
+  if (raw === "person" && eff !== "person")
+    p += "You were together in person earlier, but it's been over an hour since anything was " +
+      "said or done between you — enough real time that you're almost certainly not in the same " +
+      "place anymore, even though nobody announced leaving. Go with that unless the conversation " +
+      "itself says otherwise.\n";
   var arr = S.msgs[convo.id] || [];
   if (arr.length)
     p += "The last thing said in this conversation was " + storyWhen(msgStory(arr[arr.length - 1])) + ".\n";
@@ -2638,7 +2648,7 @@ function buildMessages(ch, convo, nudge){
      switching a chat to texting leaves the whole in-person history sitting
      there in *asterisks* as a worked example of the thing being forbidden.
      So both are said again, last, and the history is disowned outright. */
-  var len = chatLen(convo.id), person = chatMode(convo.id) === "person", last = "";
+  var len = chatLen(convo.id), person = effectiveMode(convo, ch) === "person", last = "";
   /* and the same for where the character is coming *from*: when the newest
      thing that happened to them was in another room, the last thing said in
      this one is not the thread to pick up */
@@ -3123,7 +3133,7 @@ function minsClock(m){
 /* the line under their name: what they're up to, in their own week */
 function presence(ch){
   var convo = getConvo(ch.id);
-  if (convo && chatMode(convo.id) === "person") return {cls: "on", word: "with you", what: S.scenes[ch.id] || ""};
+  if (convo && effectiveMode(convo, ch) === "person") return {cls: "on", word: "with you", what: S.scenes[ch.id] || ""};
   var r = routineNow(ch);
   if (!r.doing) return {cls: "on", word: "online", what: fill(ch.status, ch)};
   if (r.state === "asleep" && stayingUp(ch, convo)) return {cls: "on", word: "online", what: "still up"};
@@ -3134,7 +3144,7 @@ function presence(ch){
 }
 /* told to the character with every text reply */
 function routineBlock(ch, convo){
-  if (!ch || (convo && chatMode(convo.id) === "person")) return "";
+  if (!ch || (convo && effectiveMode(convo, ch) === "person")) return "";
   var r = routineNow(ch);
   if (!r.doing) return "";
   if (r.state === "asleep" && !r.mood && stayingUp(ch, convo))
@@ -3244,7 +3254,7 @@ function markRead(convo){
 }
 async function runGeneration(convo, ch, nudge, done){
   var liveEl = null, txt = "", tStart = Date.now();
-  var texting = chatMode(convo.id) !== "person";
+  var texting = effectiveMode(convo, ch) !== "person";
   if (texting) markRead(convo);
   ensureRoutine(ch);
   function ensureLive(){
@@ -3283,7 +3293,7 @@ async function runGeneration(convo, ch, nudge, done){
     if (texting) return;             // texting: the dots stay up until it's "sent"
     var shown = hidePhotoTag(visible(txt));
     if (convo.grp) shown = stripOtherVoices(shown, convo, ch);
-    if (chatMode(convo.id) !== "person")
+    if (effectiveMode(convo, ch) !== "person")
       /* mid-stream an action is still half-typed, so the unterminated tail
          goes too — otherwise it appears, then vanishes when it closes */
       shown = stripActions(shown.replace(/\*[^*\n]*$/, ""));
@@ -3363,7 +3373,7 @@ async function runGeneration(convo, ch, nudge, done){
     /* in person there are no selfies or front-camera shots — every picture
        is the user's own view of the scene, so reference-photo edits of a
        phone-in-hand shot must not touch it */
-    if (photoDesc && (isSelfie || isFront) && chatMode(convo.id) === "person") { isSelfie = false; isFront = false; }
+    if (photoDesc && (isSelfie || isFront) && effectiveMode(convo, ch) === "person") { isSelfie = false; isFront = false; }
     /* models over-tag selfies ("your classroom" → selfie), and the identity
        prefix then paints the person instead of the scene. If the description
        contains no self-reference at all, it isn't a selfie — demote it to a
@@ -3382,7 +3392,7 @@ async function runGeneration(convo, ch, nudge, done){
         txt = kept;
       }
     }
-    if (txt && chatMode(convo.id) !== "person") {
+    if (txt && texting) {
       var typed = stripActions(txt);
       if (typed !== txt) {
         /* a reply that was nothing but narration leaves nothing to send — a
@@ -4589,6 +4599,35 @@ function seedGroupChat(g){
 }
 /* ================= scene ================= */
 function chatMode(cid){ return S.modes[cid] === "person" ? "person" : "text"; }
+/* "in person" is a flag the user sets and nothing ever un-sets on its own:
+   move the scene to another room, come back hours later, and the private
+   chat still flatly asserts "you are physically together right now" —
+   nothing here tracked how much real time had actually gone by. This is
+   the one place that does. The stored setting itself is left untouched (so
+   the mode pill, the describe-an-action button, the Where/When sheet all
+   still show exactly what the user set) — only what gets told to the
+   model, and how a reply is shaped, falls back to texting once a
+   character has gone quiet everywhere for this long. A fresh message in
+   ANY of their rooms resets the clock, so an ongoing scene with regular
+   back-and-forth is never affected. */
+var MODE_STALE_MS = 60 * 60 * 1000;   // 60 real minutes of total silence
+function lastActiveAt(ch){
+  var latest = 0;
+  (convosWith(ch) || []).forEach(function(c){
+    var m = lastMsg(c.id);
+    if (m && m.ts > latest) latest = m.ts;
+  });
+  return latest;
+}
+/* "person" only when the stored setting says so AND it hasn't gone stale;
+   otherwise texting — this is the one check every generation-affecting
+   spot below should use instead of reading chatMode() directly */
+function effectiveMode(convo, ch){
+  var raw = convo ? chatMode(convo.id) : "text";
+  if (raw !== "person" || !ch) return raw;
+  var last = lastActiveAt(ch);
+  return (last && Date.now() - last > MODE_STALE_MS) ? "text" : "person";
+}
 /* How long a reply should run, per conversation. The instruction and the
    token ceiling have to move together: asking for a paragraph while capping
    at 140 tokens just cuts it off mid-sentence, and a generous cap with no

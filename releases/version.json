@@ -1,6 +1,6 @@
 {
-  "versionCode": 209,
-  "versionName": "0.96.2",
+  "versionCode": 210,
+  "versionName": "0.97.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Bigger profile pictures in chat: the avatar at the top of a conversation is now 40px (was 34px), and the small sender avatars next to each message in a group chat are now 28px (was 24px). Avatars elsewhere — group member lists, the character-pairing screen, contacts, home — are unchanged."
+  "notes": "Fixed a real continuity bug: \"in person\" mode is a flag you set per-conversation, and nothing ever reverted it automatically — move a scene to a group chat, come back hours later to the private chat, and it was still flatly telling the model \"you are physically together right now,\" which also fully silenced the routine/time-awareness system (it was skipped outright whenever that flag was set). Now, past 60 real minutes of silence across every room a character is in, in-person mode is treated as expired for generation purposes only — the stored setting itself isn't touched, so the mode pill and Where/When sheet still show what you actually set. The character is told plainly that real time has passed and they're probably not in the same place anymore, and the routine system kicks back in. An ongoing scene with regular back-and-forth is completely unaffected."
 }
