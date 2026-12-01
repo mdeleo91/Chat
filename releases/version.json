@@ -1,6 +1,6 @@
 {
-  "versionCode": 204,
-  "versionName": "0.93.0",
+  "versionCode": 205,
+  "versionName": "0.94.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Retrying a generated photo now shows the exact prompt about to go to Grok and lets you edit it first — tap \"Retry photo\", wait for the prompt to load (it needs one cached style lookup), tweak the wording if you want, then hit Retry to send that edited text verbatim. Cancel backs out without touching anything. A web-found picture skips this (there's no generation prompt for a search) and still retries immediately. Also fixed a real bug this surfaced: the art-style matching added a few builds ago only ever applied to [front:] shots — a plain, non-selfie [photo:] (an apple on the counter, her manicure, anything not through the front camera) got no style guidance at all and came back photoreal even for a fully animated character. It now applies to every non-selfie photo, generated or retried."
+  "notes": "You can now send a video, not just photos — \"Choose photo or video\" in the attach menu accepts either. A video is sampled into up to 8 frames adaptively (always the first and last, with the rest spent wherever the picture actually changes, not wasted on near-duplicate frames through a static stretch), sent to Grok as one sequence so it reads the motion between frames as a single clip rather than unrelated photos, and the resulting description is what the character actually responds to — same as a photo. The raw video and its frames are never kept once described; only a thumbnail (marked with a small ▶) and the description stick around, so this doesn't bloat storage. Taking a photo with the camera is unchanged; video only comes in from the gallery picker, since there's no in-app video recording."
 }

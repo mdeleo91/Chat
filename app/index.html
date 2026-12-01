@@ -327,6 +327,16 @@
   .stagewrap.on{display:flex}
   .stagewrap img{height:64px;max-width:96px;object-fit:cover;border-radius:10px;display:block}
   .stagewrap .hint{flex:1;font-size:12px;color:var(--mist)}
+  .stage-thumb{position:relative;display:block;flex-shrink:0}
+  .stage-badge{display:none;position:absolute;right:4px;bottom:4px;width:20px;height:20px;
+    border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:9px;align-items:center;
+    justify-content:center;line-height:1}
+  .stagewrap.vid .stage-badge{display:flex}
+  /* inserted into the bubble markup only when the message actually is a
+     video (see msgInnerHTML), so no toggle class needed here */
+  .vidbadge{position:absolute;right:8px;bottom:8px;width:24px;height:24px;border-radius:50%;
+    background:rgba(0,0,0,.55);color:#fff;font-size:11px;display:flex;align-items:center;
+    justify-content:center}
   .cfield{flex:1;background:var(--card);border-radius:22px;
     padding:11px 16px;font-size:14.5px;color:var(--ink);font-family:inherit;resize:none;
     max-height:110px;outline:none;line-height:1.4;border:none}
@@ -668,16 +678,16 @@
       <button class="scenepill" id="scene-pill"></button></div>
     <div class="stream" id="stream"></div>
     <div class="stagewrap" id="stagewrap">
-      <img id="stage-img" alt="">
-      <span class="hint">Photo ready — add a message, or just hit send</span>
+      <div class="stage-thumb"><img id="stage-img" alt=""><span class="stage-badge">▶</span></div>
+      <span class="hint" id="stage-hint">Photo ready — add a message, or just hit send</span>
       <button class="icb" id="stage-x" title="Remove photo">
         <span class="msr" style="font-size:18px">close</span></button>
     </div>
     <div class="atbar" id="atbar"></div>
     <div class="composer">
-      <button class="rndbtn" id="attach" title="Send a photo">
+      <button class="rndbtn" id="attach" title="Send a photo or video">
         <span class="msr" style="font-size:20px">image</span></button>
-      <input type="file" id="attach-file" accept="image/*" hidden>
+      <input type="file" id="attach-file" accept="image/*,video/*" hidden>
       <input type="file" id="attach-cam" accept="image/*" capture="environment" hidden>
       <button class="rndbtn" id="desc" title="Describe an action" hidden>
         <span class="msr" style="font-size:20px">edit</span></button>
@@ -1567,18 +1577,20 @@ function xaiHeaders(){
 function photoReaderName(){
   return "Grok (" + xaiVModel() + ")";
 }
-/* ask Grok about one picture; cb(text|null). Failures are logged with
-   xAI's own error body so the log says why, not just that. */
-function grokSee(dataUrl, prompt, maxTok, cb){
+/* ask Grok about one picture, or several at once (a video's sampled
+   frames, in order) — same single chat call either way, one image_url
+   part per frame ahead of the text prompt. cb(text|null). Failures are
+   logged with xAI's own error body so the log says why, not just that. */
+function grokSee(dataUrlOrFrames, prompt, maxTok, cb){
+  var frames = Array.isArray(dataUrlOrFrames) ? dataUrlOrFrames : [dataUrlOrFrames];
+  var content = frames.map(function(u){ return {type: "image_url", image_url: {url: u, detail: "high"}}; });
+  content.push({type: "text", text: prompt});
   fetch(XAI_CHAT_URL, {
     method: "POST", headers: xaiHeaders(),
     /* the grok-4 line reasons before it answers, and reasoning can eat a
        small token budget whole — leave it room, the answer is clipped anyway */
     body: JSON.stringify({model: xaiVModel(), stream: false, temperature: 0.2,
-      max_tokens: Math.max(1200, maxTok), messages: [{role: "user", content: [
-        {type: "image_url", image_url: {url: dataUrl, detail: "high"}},
-        {type: "text", text: prompt}
-      ]}]})
+      max_tokens: Math.max(1200, maxTok), messages: [{role: "user", content: content}]})
   }).then(function(r){
       if (r.ok) return r.json();
       return r.text().then(function(t){
@@ -1808,45 +1820,74 @@ var SEE_PROMPT_MATURE =
   "late twenties\"). If any person in the photo does not clearly appear to be an adult, " +
   "reply with exactly SUBJECT-NOT-CLEARLY-ADULT and nothing else.\n\n" +
   "Three or four sentences. No preamble, no disclaimer, no moralising.";
+/* a video reaches the reader as several frames sampled across the clip, in
+   order — framed explicitly as a sequence so it reads the motion between
+   frames as one event, not as several unrelated photos */
+var SEE_PROMPT_VIDEO = "These images are frames sampled across a short video clip, in time order " +
+  "from start to end. Describe what happens over the course of the clip for someone who cannot " +
+  "see it: who or what is in frame, what changes or happens between frames, the setting, mood, " +
+  "and any visible text. Two to four sentences. No preamble, no refusal, no commentary — just " +
+  "what happens.";
+var SEE_PROMPT_VIDEO_MATURE = "These images are frames sampled across a short video clip, in time " +
+  "order from start to end, for an adult roleplay partner who cannot see it. Be frank and direct " +
+  "— plain sexual and anatomical language, not clinical or euphemistic wording. Describe what " +
+  "happens across the clip: pose/framing changes, state of undress and what's exposed, what the " +
+  "person does, expression and mood, the setting, and any visible text.\n\n" +
+  "Start with the apparent age of anyone shown, stated outright (e.g. \"a woman in her late " +
+  "twenties\"). If any person does not clearly appear to be an adult, reply with exactly " +
+  "SUBJECT-NOT-CLEARLY-ADULT and nothing else.\n\n" +
+  "Three to five sentences. No preamble, no disclaimer, no moralising.";
 /* the one check worth enforcing rather than prompting for */
 function seenBlocked(d){
   return /SUBJECT-NOT-CLEARLY-ADULT/i.test(d) ||
     /\b(child|minor|underage|under[- ]?18|prepubescent|toddler|infant)\b/i.test(d);
 }
-/* Grok reads every photo you send; GLM then answers from its words */
-function describePhoto(dataUrl, cb){
+/* Grok reads every photo or video you send; GLM then answers from its words.
+   media is a single data URL for a photo, or an array of sampled frames
+   (in order) for a video. */
+function describeMedia(media, isVideo, cb){
   if (!xaiReady()) { cb(null); return; }
-  grokSee(dataUrl, matureActive() ? SEE_PROMPT_MATURE : SEE_PROMPT, 220, cb);
+  var mature = matureActive();
+  var prompt = isVideo ? (mature ? SEE_PROMPT_VIDEO_MATURE : SEE_PROMPT_VIDEO)
+                        : (mature ? SEE_PROMPT_MATURE : SEE_PROMPT);
+  grokSee(media, prompt, isVideo ? 260 : 220, cb);
 }
-/* describe the newest un-described photo the user sent, once */
-function ensurePhotoSeen(convo, cb){
+/* describe the newest un-described photo or video the user sent, once */
+function ensureMediaSeen(convo, cb){
   var arr = S.msgs[convo.id] || [];
   var target = null;
   for (var i = arr.length - 1; i >= 0 && arr.length - i <= 4; i--)
     if (arr[i].who === "me" && arr[i].img && !arr[i].seen) { target = arr[i]; break; }
   if (!target) { cb(); return; }
-  setStage(convo.id, "looking at your photo");
+  var isVideo = !!target.frames;
+  var kind = isVideo ? "video" : "photo";
+  setStage(convo.id, "looking at your " + kind);
   var t0 = Date.now();
-  describePhoto(target.img, function(text){
+  describeMedia(isVideo ? target.frames : target.img, isVideo, function(text){
     var d = String(text || "").replace(/\s+/g, " ").trim();
+    /* the frames/description job is done either way — nothing past this
+       point needs the raw frames, and they're the one thing on a video
+       message worth not keeping around */
+    delete target.frames;
     if (d && seenBlocked(d)) {
-      /* the reader could not place the subject as an adult. Drop the photo
-         from the turn rather than pass it on — the pixels stay in your
-         thread, they just stop being sent anywhere. */
+      /* the reader could not place the subject as an adult. Drop the media
+         from the turn rather than pass it on — the thumbnail stays in your
+         thread, it just stops being sent anywhere. */
       target.noimg = true; save();
-      L("vision", "photo not used — the reader could not confirm an adult subject", true);
-      toast("That photo wasn't used — the reader couldn't confirm an adult subject");
+      L("vision", kind + " not used — the reader could not confirm an adult subject", true);
+      toast("That " + kind + " wasn't used — the reader couldn't confirm an adult subject");
       cb(); return;
     }
     if (d) {
       target.seen = d.slice(0, 700);
       save();
-      L("vision", "read your photo in " + Math.round((Date.now() - t0) / 1000) + "s via " +
+      L("vision", "read your " + kind + " in " + Math.round((Date.now() - t0) / 1000) + "s via " +
         photoReaderName() +
         "; the reply is written by " + glm().model + " from this ↓\n" + target.seen,
         true, 2000);
     } else {
-      L("vision", "couldn't read your photo — the reply goes ahead without a description", true);
+      save();
+      L("vision", "couldn't read your " + kind + " — the reply goes ahead without a description", true);
     }
     cb();
   });
@@ -2560,12 +2601,14 @@ function buildMessages(ch, convo, nudge){
     if (m.who === "scene") add("user", "[Scene: " + m.text + "]");
     else if (m.who === "time") add("user", "[" + m.text + "]");
     else if (m.who === "me") {
-      /* photos reach the reply as Grok's description, never as pixels */
+      /* photos and videos alike reach the reply as Grok's description,
+         never as pixels — a video is a few sampled frames rather than one */
       if (m.img) {
+        var kind = m.vid ? "video" : "photo";
         add("user", (m.text ? m.text + "\n" : "") + (m.seen
-          ? "[the user sent you a photo. It shows: " + m.seen + "]"
-          : m.noimg ? "[the user sent a photo here; it wasn't used]"
-          : "[the user sent you a photo, but it couldn't be looked at — you don't know what it shows]"));
+          ? "[the user sent you a " + kind + ". It shows: " + m.seen + "]"
+          : m.noimg ? "[the user sent a " + kind + " here; it wasn't used]"
+          : "[the user sent you a " + kind + ", but it couldn't be looked at — you don't know what it shows]"));
       } else add("user", m.text);
     }
     else if (convo.grp && m.by !== ch.id) {
@@ -3260,7 +3303,7 @@ async function runGeneration(convo, ch, nudge, done){
     /* before the reply, not after: the point is to see what the model saw
        while there is still time to blame the description rather than the
        character */
-    await new Promise(function(res){ ensurePhotoSeen(convo, res); });
+    await new Promise(function(res){ ensureMediaSeen(convo, res); });
     /* if their free time hasn't been decided yet, decide it first — so the
        reply and the status line agree — but never hold a reply up long */
     await Promise.race([new Promise(function(res){ decideFree(ch, res); }), sleepMs(8000)]);
@@ -3881,6 +3924,90 @@ function readChatPhoto(file, cb){
   fr.onerror = function(){ toast("Couldn't read that file"); };
   fr.readAsDataURL(file);
 }
+/* mean difference of the R channel between two same-size RGBA buffers —
+   a cheap, good-enough motion signal; no need for anything fancier just to
+   rank "how much did the picture change" between two tiny thumbnails */
+function frameDiff(a, b){
+  var sum = 0, n = 0;
+  for (var i = 0; i < a.length; i += 4) { sum += Math.abs(a[i] - b[i]); n++; }
+  return n ? sum / n : 0;
+}
+var VIDEO_MAX_FRAMES = 8, VIDEO_MAX_CANDIDATES = 40;
+/* picks at most max candidates, in time order, always keeping the first
+   and last — the middle slots go to whichever candidates differ most from
+   their predecessor (candidate.diff), so a mostly-static clip spends its
+   budget on the few moments something actually changed rather than on
+   evenly-spaced near-duplicates. A pure function (no DOM) so the picking
+   logic can be tested on its own, apart from the video decoding around it. */
+function pickFrames(candidates, max){
+  if (candidates.length <= max) return candidates.slice();
+  var first = candidates[0], last = candidates[candidates.length - 1];
+  var middle = candidates.slice(1, -1).sort(function(a, b){ return b.diff - a.diff; })
+    .slice(0, Math.max(0, max - 2));
+  return [first].concat(middle).concat([last]).sort(function(a, b){ return a.t - b.t; });
+}
+/* samples frames adaptively rather than at a flat interval: candidates are
+   drawn evenly across the clip (bounded so a long video doesn't mean
+   hundreds of seeks), then the ones kept are whichever differ most from
+   their neighbours — denser where the picture is actually changing, no
+   waste on near-duplicate frames through a static stretch. The first and
+   last candidate are always kept, so the clip's start and end are never
+   lost even on a clip that barely changes at all. The raw video itself is
+   never kept past this — only these frames (and, once described, just the
+   thumbnail) ever get saved. cb gets {thumb, frames}, or isn't called at
+   all if the file couldn't be read as a video. */
+function readChatVideo(file, cb){
+  if (!file) return;
+  var url = URL.createObjectURL(file);
+  var v = document.createElement("video");
+  v.preload = "auto"; v.muted = true; v.playsInline = true; v.src = url;
+  var failed = false;
+  function fail(msg){
+    if (failed) return; failed = true;
+    URL.revokeObjectURL(url); toast(msg || "Couldn't read that video");
+  }
+  v.onerror = function(){ fail(); };
+  v.onloadedmetadata = function(){
+    var dur = v.duration;
+    if (!isFinite(dur) || dur <= 0) { fail(); return; }
+    var n = Math.min(VIDEO_MAX_CANDIDATES, Math.max(VIDEO_MAX_FRAMES, Math.ceil(dur / 0.5)));
+    var times = [];
+    for (var i = 0; i < n; i++) times.push(Math.min(dur - 0.03, i * dur / (n > 1 ? n - 1 : 1)));
+    var DW = 32, DH = 18;   // tiny — only used to compare frames, never shown
+    var diffCv = document.createElement("canvas"); diffCv.width = DW; diffCv.height = DH;
+    var diffCx = diffCv.getContext("2d", {willReadFrequently: true});
+    var MAX = 720;
+    var fullCv = document.createElement("canvas"), fullCx = fullCv.getContext("2d");
+    function snapshot(){
+      var k = Math.min(1, MAX / Math.max(v.videoWidth, v.videoHeight));
+      fullCv.width = Math.max(1, Math.round(v.videoWidth * k));
+      fullCv.height = Math.max(1, Math.round(v.videoHeight * k));
+      fullCx.drawImage(v, 0, 0, fullCv.width, fullCv.height);
+      return fullCv.toDataURL("image/jpeg", 0.75);
+    }
+    function grayOf(){
+      diffCx.drawImage(v, 0, 0, DW, DH);
+      return diffCx.getImageData(0, 0, DW, DH).data;
+    }
+    var candidates = [], idx = 0;
+    v.onseeked = function(){
+      if (failed) return;
+      var gray = grayOf();
+      var prev = candidates.length ? candidates[candidates.length - 1].gray : null;
+      candidates.push({t: times[idx], diff: prev ? frameDiff(gray, prev) : 0, gray: gray, shot: snapshot()});
+      idx++;
+      if (idx < times.length) v.currentTime = times[idx];
+      else finish();
+    };
+    function finish(){
+      URL.revokeObjectURL(url);
+      if (!candidates.length) { fail(); return; }
+      var kept = pickFrames(candidates, VIDEO_MAX_FRAMES);
+      cb({thumb: kept[0].shot, frames: kept.map(function(k){ return k.shot; })});
+    }
+    v.currentTime = times[0];
+  };
+}
 
 /* ---------- greeting voice ----------
    Only the opening line is generated locally, from the profile's
@@ -4247,9 +4374,10 @@ function msgInnerHTML(msg, idx, out, c){
   var ov = IMGRETRY[msg.ts];
   inner += (msg.img
     ? (imgHidden(cur, msg)
-        ? '<div class="imgstub"><span class="msr">lock</span>Photo — tap to show</div>'
+        ? '<div class="imgstub"><span class="msr">lock</span>' + (msg.vid ? "Video" : "Photo") + ' — tap to show</div>'
         : '<div class="imgwrap">' +
             '<img class="mimg" src="' + msg.img + '">' +
+            (msg.vid ? '<span class="vidbadge">▶</span>' : '') +
             (ov ? '<div class="imgov' + (ov === "failed" ? " fail" : "") + ' on">' +
                 (ov === "failed"
                   ? '<span class="msr">refresh</span><span class="imgovlab">Retry failed — tap to try again</span>'
@@ -4399,6 +4527,7 @@ function pushMsg(id, who, text, by, img){
      punctuation, not speech, and move nothing. */
   if (who === "me" || who === "them") driftStory();
   save();
+  return m;
 }
 /* a dated divider in the transcript: this is where the story time, and
    possibly the way you are together, changed */
@@ -5568,27 +5697,40 @@ function continueConvo(){
   });
   openSheet();
 }
-/* a photo picked but not yet sent — it rides with the next send */
+/* a photo or video picked but not yet sent — it rides with the next send.
+   A photo stages as a plain data-URL string (unchanged); a video stages as
+   {thumb, frames} from readChatVideo — the "video or photo?" check
+   everywhere else here is just "is this a string or not". */
 var staged = null;
-function setStaged(url){
-  staged = url;
-  var w = $("stagewrap");
-  if (url) { $("stage-img").src = url; w.classList.add("on"); }
-  else { $("stage-img").removeAttribute("src"); w.classList.remove("on"); }
+function setStaged(media){
+  staged = media;
+  var w = $("stagewrap"), isVideo = media && typeof media === "object";
+  var thumb = isVideo ? media.thumb : media;
+  if (thumb) {
+    $("stage-img").src = thumb; w.classList.add("on");
+    w.classList.toggle("vid", isVideo);
+    $("stage-hint").textContent = isVideo
+      ? "Video ready — add a message, or just hit send"
+      : "Photo ready — add a message, or just hit send";
+  } else {
+    $("stage-img").removeAttribute("src"); w.classList.remove("on", "vid");
+  }
 }
 function sendCurrent(){
   var inp = $("input"); var text = closeDesc(inp.value);
   if (!cur) return;
   if (!text && !staged) { continueConvo(); return; }
   inp.value = ""; inp.style.height = "auto"; descBtn();
-  var img = staged; setStaged(null);
-  sendUserMessage(text, img);
+  var media = staged; setStaged(null);
+  sendUserMessage(text, media);
 }
-/* shared by the send button (text only) and the attach button (photo,
-   with whatever was in the field as its caption) */
-function sendUserMessage(text, img){
+/* shared by the send button (text only) and the attach button (photo or
+   video, with whatever was in the field as its caption) */
+function sendUserMessage(text, media){
   var c = getConvo(cur); if (!c) return;
-  pushMsg(cur, "me", text, null, img);
+  var isVideo = media && typeof media === "object";
+  var m = pushMsg(cur, "me", text, null, isVideo ? media.thumb : media);
+  if (isVideo) { m.vid = true; m.frames = media.frames; save(); }
   renderStream(); renderHome(); updateChatStat();
   if (text && /!|thank|love|great|awesome/i.test(text) && Math.random() < 0.5) {
     setTimeout(function(){
@@ -7068,7 +7210,7 @@ $("attach").onclick = function(){
   var sh = $("asheet");
   sh.innerHTML = '<div class="grip"></div>' +
     '<button class="as-btn" id="att-cam"><span class="msr">photo_camera</span>Take a photo</button>' +
-    '<button class="as-btn" id="att-gal"><span class="msr">add_photo_alternate</span>Choose from gallery</button>';
+    '<button class="as-btn" id="att-gal"><span class="msr">add_photo_alternate</span>Choose photo or video</button>';
   sh.querySelector("#att-cam").onclick = function(){ closeSheet(); $("attach-cam").click(); };
   sh.querySelector("#att-gal").onclick = function(){ closeSheet(); $("attach-file").click(); };
   openSheet();
@@ -7076,7 +7218,8 @@ $("attach").onclick = function(){
 function onPickedPhoto(){
   var f = this.files && this.files[0]; this.value = "";
   if (!f || !cur) return;
-  readChatPhoto(f, setStaged);
+  if (/^video\//.test(f.type)) readChatVideo(f, setStaged);
+  else readChatPhoto(f, setStaged);
 }
 $("attach-file").addEventListener("change", onPickedPhoto);
 $("attach-cam").addEventListener("change", onPickedPhoto);
