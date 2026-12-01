@@ -1872,15 +1872,6 @@ function ensureMediaSeen(convo, cb){
        point needs the raw frames, and they're the one thing on a video
        message worth not keeping around */
     delete target.frames;
-    if (d && seenBlocked(d)) {
-      /* the reader could not place the subject as an adult. Drop the media
-         from the turn rather than pass it on — the thumbnail stays in your
-         thread, it just stops being sent anywhere. */
-      target.noimg = true; save();
-      L("vision", kind + " not used — the reader could not confirm an adult subject", true);
-      toast("That " + kind + " wasn't used — the reader couldn't confirm an adult subject");
-      cb(); return;
-    }
     if (d) {
       target.seen = d.slice(0, 700);
       save();
