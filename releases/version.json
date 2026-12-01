@@ -1,6 +1,6 @@
 {
-  "versionCode": 206,
-  "versionName": "0.95.0",
+  "versionCode": 207,
+  "versionName": "0.96.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Videos you send are now actually playable in chat, not just a still thumbnail — tap play and it plays right there in the bubble with normal video controls. Under the hood: a video up to 25MB is kept as its own file (going through the same on-device picture/video store already used for photos, so it doesn't bloat the in-app save file), while the frame-sampling added last build still runs to get a description for the character. A clip over that size still gets described and shown as a thumbnail — you're told why — it just won't be replayable, same as before this build. Nothing changes for photos."
+  "notes": "Memory scan can now read a conversation a character was never actually in. If a new character was introduced inside someone else's chat before they had a profile of their own, Memory Scan on that character now offers \"Read a conversation they wasn't in\" — pick the other chat, and it's read back on the new character's behalf, with the model told plainly they weren't actually there, so what it writes down is framed as things they've learned or that are true of them, not things they personally said or did. Memories added this way are labeled with which conversation they actually came from. The ordinary scan (a character's own chats) works exactly as before."
 }

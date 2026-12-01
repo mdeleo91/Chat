@@ -6249,14 +6249,16 @@ function openScanPick(){
 function openScan(id){
   var ch = getChar(id); if (!ch) return;
   if (!useLLM()) { toast("Add your Z.ai key in Settings first"); return; }
-  var chunks = scanChunks(ch), dropped = 0;
-  if (!chunks.length) { toast("No conversations to read yet"); return; }
+  var chunks = scanChunks(ch), dropped = 0, hasNative = !!chunks.length;
   if (chunks.length > SCAN_MAX) {          // most recent first — never silently
     dropped = chunks.length - SCAN_MAX;
     chunks = chunks.slice(-SCAN_MAX);
   }
   var rooms = convosWith(ch).length, sh = $("asheet");
   sh.innerHTML = '<div class="grip"></div>' +
+    (!hasNative ? '<div class="as-msg full">' + esc(ch.name) + " hasn't been in a conversation " +
+      "yet, so there's nothing of their own to scan.</div>" +
+      '<button class="btn ghost" id="sc-no" style="width:100%">Close</button>' :
     '<div class="as-msg full">Scan ' +
       (rooms === 1 ? "your conversation" : "all " + rooms + " conversations") + " with " +
       esc(ch.name) + " and write down anything worth remembering that is not " +
@@ -6269,12 +6271,87 @@ function openScan(id){
     '</div>' +
     '<div style="display:flex;gap:8px;padding-top:8px">' +
     '<button class="btn" id="sc-go" style="flex:1">Start scan</button>' +
+    '<button class="btn ghost" id="sc-no" style="flex:1">Cancel</button></div>') +
+    '<button class="as-btn" id="sc-other" style="margin-top:' + (hasNative ? "12" : "4") + 'px">' +
+      '<span class="msr">history_edu</span>Read a conversation ' + esc(ch.name) + " wasn't in" +
+      '<span class="hint">catch them up on what happened before they existed</span></button>';
+  $("sc-no").onclick = closeSheet;
+  if (hasNative) $("sc-go").onclick = function(){
+    SCAN = {id: id, chunks: chunks, i: 0, added: 0, stop: false};
+    L("mem", "scanning " + chunks.length + " chunks of history for " + ch.name +
+      (dropped ? " (" + dropped + " older chunks skipped)" : ""), true);
+    scanPaint(); scanStep();
+  };
+  $("sc-other").onclick = function(){ closeSheet(); openBorrowPick(id); };
+  openSheet();
+}
+/* ---- reading a conversation the character wasn't actually in ----
+   For a character who was met inside someone else's conversation before
+   they had a profile of their own: convosWith/scanChunks only ever look at
+   rooms the character is a member of, so that conversation — the one
+   place they were actually introduced — is invisible to the ordinary scan
+   above. This is the deliberate exception: pick any other room, scan it on
+   this character's behalf anyway, with a prompt that says plainly they
+   were not part of it. */
+function borrowChunks(convo){
+  var out = [];
+  var arr = (S.msgs[convo.id] || []).filter(function(m){ return m.text || m.img; });
+  for (var i = 0; i < arr.length; i += SCAN_CHUNK)
+    out.push({c: convo, msgs: arr.slice(i, i + SCAN_CHUNK), borrowed: true});
+  return out;
+}
+function openBorrowPick(id){
+  var ch = getChar(id); if (!ch) return;
+  var cands = [];
+  (S.chars || []).forEach(function(c){
+    if (c.id !== id && (S.msgs[c.id] || []).length)
+      cands.push({id: c.id, name: c.name, n: (S.msgs[c.id] || []).length});
+  });
+  (S.groups || []).forEach(function(g){
+    if ((S.msgs[g.id] || []).length) cands.push({id: g.id, name: g.name, n: (S.msgs[g.id] || []).length});
+  });
+  if (!cands.length) { toast("No other conversations to read"); return; }
+  var sh = $("asheet");
+  sh.innerHTML = '<div class="grip"></div>' +
+    '<div class="as-msg full">Which conversation should ' + esc(ch.name) + ' read back through? ' +
+      "Whatever is relevant to " + esc(ch.name) + " — how they were introduced, what was " +
+      "said about them, what happened with them — gets added to their memory, even though " +
+      "they weren't the one in that chat.</div>" +
+    cands.map(function(c){
+      return '<button class="as-btn" data-id="' + c.id + '"><span class="msr">chat_bubble</span>' +
+        esc(c.name) + '<span class="hint">' + c.n + (c.n === 1 ? " message" : " messages") + '</span></button>';
+    }).join("");
+  sh.querySelectorAll("[data-id]").forEach(function(b){
+    b.onclick = function(){ closeSheet(); openBorrowScan(id, b.getAttribute("data-id")); };
+  });
+  openSheet();
+}
+function openBorrowScan(id, sourceId){
+  var ch = getChar(id), src = getConvo(sourceId);
+  if (!ch || !src) return;
+  var chunks = borrowChunks(src), dropped = 0;
+  if (!chunks.length) { toast("Nothing to read there"); return; }
+  if (chunks.length > SCAN_MAX) {
+    dropped = chunks.length - SCAN_MAX;
+    chunks = chunks.slice(-SCAN_MAX);
+  }
+  var sh = $("asheet");
+  sh.innerHTML = '<div class="grip"></div>' +
+    '<div class="as-msg full">Read ' + esc(src.name) + "'s conversation and write down anything " +
+      esc(ch.name) + " should remember — even though they weren't part of it.<br><br>That " +
+      "is <b>" + chunks.length + (chunks.length === 1 ? " request" : " requests") + "</b> to " +
+      "Z.ai, billed to your key. Nothing already saved is changed or removed." +
+      (dropped ? "<br><br>That history is longer than one pass can cover — the " + dropped +
+        " oldest " + (dropped === 1 ? "chunk" : "chunks") +
+        " will be skipped, so run it again to reach further back." : "") +
+    '</div>' +
+    '<div style="display:flex;gap:8px;padding-top:8px">' +
+    '<button class="btn" id="sc-go" style="flex:1">Start scan</button>' +
     '<button class="btn ghost" id="sc-no" style="flex:1">Cancel</button></div>';
   $("sc-no").onclick = closeSheet;
   $("sc-go").onclick = function(){
     SCAN = {id: id, chunks: chunks, i: 0, added: 0, stop: false};
-    L("mem", "scanning " + chunks.length + " chunks of history for " + ch.name +
-      (dropped ? " (" + dropped + " older chunks skipped)" : ""), true);
+    L("mem", "scanning " + chunks.length + " borrowed chunk(s) of " + src.name + "'s history for " + ch.name, true);
     scanPaint(); scanStep();
   };
   openSheet();
@@ -6313,14 +6390,28 @@ function scanStep(){
   }).filter(Boolean).join("\n");
   if (!tail) { s.i++; scanPaint(); scanStep(); return; }
   var known = (S.mems[ch.id] || []).slice(-60).map(function(m){ return "- " + m.text; }).join("\n");
+  /* a borrowed chunk needs the model told plainly that ch was never in this
+     room \u2014 otherwise it writes memories in ch's voice about things ch
+     never witnessed, phrased as if they lived it ("We agreed to...") when
+     really they're hearing about it secondhand through this scan */
+  var context = part.borrowed
+    ? "This is part of " + (part.c.grp ? "a group conversation (" + part.c.name + ")" :
+        "a private conversation with " + part.c.name) + " that " + ch.name + " was NOT part of " +
+      "\u2014 you are reading someone else's conversation on " + ch.name + "'s behalf because it " +
+      "mentions or involves them (they may have been introduced, met, or discussed partway " +
+      "through). Pull out only what " + ch.name + " would plausibly know of or what is true about " +
+      "them \u2014 skip anything private between " + userName() + " and " + part.c.name +
+      " that has nothing to do with " + ch.name + ". Write facts as things " + ch.name +
+      " has learned or that are true of them, not as things they personally did or said."
+    : "This is part of " + (part.c.grp ? "a group conversation (" + part.c.name + ")" :
+        "a private conversation") + " that " + ch.name + " was present for.";
   enqueue(function(done){
     completeOnce(REMOTE, [{role: "user", content:
       "You keep the long-term memory for " + ch.name + ", a character in a private chat app.\n\n" +
-      "This is part of " + (part.c.grp ? "a group conversation (" + part.c.name + ")" :
-        "a private conversation") + " that " + ch.name + " was present for. List what is worth " +
-      "still knowing months from now: facts about " + userName() + " (their life, work, health, " +
-      "people, history, tastes, plans), and things the two of them did, decided, promised or went " +
-      "through together.\n\n" +
+      context + " List what is worth still knowing months from now: facts about " + userName() +
+      " (their life, work, health, people, history, tastes, plans) and about " + ch.name +
+      " themself, and things that happened, were decided, promised or gone through, as it bears " +
+      "on " + ch.name + ".\n\n" +
       "Rules: one short sentence each, written from " + ch.name + "'s side (\"They\" for " +
       userName() + "). Only things that stay true \u2014 skip passing moods, small talk, and " +
       "anything already in the list below. Nothing worth keeping is a perfectly good answer.\n\n" +
@@ -6339,7 +6430,8 @@ function scanStep(){
           var facts = JSON.parse(mm ? mm[0] : text);
           if (Array.isArray(facts) && facts.length) {
             var first = part.msgs[0].ts, last = part.msgs[part.msgs.length - 1].ts;
-            s.added += rememberMany(ch, facts, "memory scan", {c: part.c.id, a: first, b: last});
+            var srcLabel = part.borrowed ? "memory scan, from " + part.c.name + "'s chat" : "memory scan";
+            s.added += rememberMany(ch, facts, srcLabel, {c: part.c.id, a: first, b: last});
           }
         } catch (e) {
           L("mem", "scan chunk " + (s.i + 1) + " returned nothing usable", true);
