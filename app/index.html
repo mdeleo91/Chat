@@ -267,6 +267,7 @@
      has scrolled away or moved on is easy to miss entirely */
   .msg .imgwrap{position:relative;display:block;margin:2px 0 6px}
   .msg .imgwrap .mimg{display:block;margin:0}
+  .msg .imgwrap video.mimg{background:#000}
   .imgnav{position:absolute;top:50%;transform:translateY(-50%);width:26px;height:26px;
     border-radius:50%;border:none;background:rgba(0,0,0,.45);color:#fff;
     display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
@@ -1206,7 +1207,9 @@ var IDB_NAME = "pocketai", IDB_STORE = "img";
 var IDB = null, IDB_OK = null;          // null: not tried yet; false: not available here
 var IMGID = new Map();                  // data URL → id, for every picture already stored
 var IMGPEND = {};                       // id → true while its write is in flight
-var IMG_RE = /^data:image\//;
+/* also matches a stored chat video (m.vidSrc) — same store, same sweep,
+   same inline-until-written safety; nothing below needs to know which */
+var IMG_RE = /^data:(image|video)\//;
 function isPic(v){ return typeof v === "string" && v.length > 1024 && IMG_RE.test(v); }
 function slimJSON(){
   var fresh = [], used = {};
@@ -3952,10 +3955,14 @@ function pickFrames(candidates, max){
    their neighbours — denser where the picture is actually changing, no
    waste on near-duplicate frames through a static stretch. The first and
    last candidate are always kept, so the clip's start and end are never
-   lost even on a clip that barely changes at all. The raw video itself is
-   never kept past this — only these frames (and, once described, just the
-   thumbnail) ever get saved. cb gets {thumb, frames}, or isn't called at
-   all if the file couldn't be read as a video. */
+   lost even on a clip that barely changes at all. cb gets {thumb, frames,
+   src?} — src is the original file as a data URL, kept only when the file
+   is small enough (VIDEO_KEEP_MAX_BYTES) to be worth replaying in chat; a
+   bigger file still gets described normally, it just won't be playable
+   later (ensureMediaSeen drops frames either way once it's described, but
+   never touches src). cb isn't called at all if the file couldn't be read
+   as a video. */
+var VIDEO_KEEP_MAX_BYTES = 25 * 1024 * 1024;
 function readChatVideo(file, cb){
   if (!file) return;
   var url = URL.createObjectURL(file);
@@ -4003,7 +4010,16 @@ function readChatVideo(file, cb){
       URL.revokeObjectURL(url);
       if (!candidates.length) { fail(); return; }
       var kept = pickFrames(candidates, VIDEO_MAX_FRAMES);
-      cb({thumb: kept[0].shot, frames: kept.map(function(k){ return k.shot; })});
+      var result = {thumb: kept[0].shot, frames: kept.map(function(k){ return k.shot; })};
+      if (file.size > VIDEO_KEEP_MAX_BYTES) {
+        toast("That video is large — it'll be described, but won't be replayable in chat");
+        cb(result);
+        return;
+      }
+      var fr = new FileReader();
+      fr.onload = function(){ result.src = fr.result; cb(result); };
+      fr.onerror = function(){ cb(result); };   // still described and shown, just not replayable
+      fr.readAsDataURL(file);
     }
     v.currentTime = times[0];
   };
@@ -4372,12 +4388,16 @@ function msgInnerHTML(msg, idx, out, c){
       esc(by ? by.name : "Someone")+'</span>';
   }
   var ov = IMGRETRY[msg.ts];
+  var playable = msg.vid && msg.vidSrc;
   inner += (msg.img
     ? (imgHidden(cur, msg)
         ? '<div class="imgstub"><span class="msr">lock</span>' + (msg.vid ? "Video" : "Photo") + ' — tap to show</div>'
         : '<div class="imgwrap">' +
-            '<img class="mimg" src="' + msg.img + '">' +
-            (msg.vid ? '<span class="vidbadge">▶</span>' : '') +
+            (playable
+              ? '<video class="mimg" controls playsinline preload="metadata" poster="' + msg.img +
+                  '" src="' + msg.vidSrc + '"></video>'
+              : '<img class="mimg" src="' + msg.img + '">') +
+            (msg.vid && !playable ? '<span class="vidbadge">▶</span>' : '') +
             (ov ? '<div class="imgov' + (ov === "failed" ? " fail" : "") + ' on">' +
                 (ov === "failed"
                   ? '<span class="msr">refresh</span><span class="imgovlab">Retry failed — tap to try again</span>'
@@ -4426,7 +4446,9 @@ function wireMsgBubble(b, msg, idx){
     if (iprev) iprev.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, -1); };
     if (inext) inext.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, 1); };
     var shot = wrap.querySelector(".mimg");
-    if (shot) wirePhoto(shot, msg);
+    /* a real <video> already has its own controls (play, scrub, fullscreen)
+       — wirePhoto's click-to-open-lightbox is for the still-image case only */
+    if (shot && shot.tagName === "IMG") wirePhoto(shot, msg);
   } else {
     var stub = b.querySelector(".imgstub");
     if (stub) stub.onclick = function(){
@@ -5730,7 +5752,11 @@ function sendUserMessage(text, media){
   var c = getConvo(cur); if (!c) return;
   var isVideo = media && typeof media === "object";
   var m = pushMsg(cur, "me", text, null, isVideo ? media.thumb : media);
-  if (isVideo) { m.vid = true; m.frames = media.frames; save(); }
+  if (isVideo) {
+    m.vid = true; m.frames = media.frames;
+    if (media.src) m.vidSrc = media.src;
+    save();
+  }
   renderStream(); renderHome(); updateChatStat();
   if (text && /!|thank|love|great|awesome/i.test(text) && Math.random() < 0.5) {
     setTimeout(function(){

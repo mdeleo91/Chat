@@ -1,6 +1,6 @@
 {
-  "versionCode": 205,
-  "versionName": "0.94.0",
+  "versionCode": 206,
+  "versionName": "0.95.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "You can now send a video, not just photos — \"Choose photo or video\" in the attach menu accepts either. A video is sampled into up to 8 frames adaptively (always the first and last, with the rest spent wherever the picture actually changes, not wasted on near-duplicate frames through a static stretch), sent to Grok as one sequence so it reads the motion between frames as a single clip rather than unrelated photos, and the resulting description is what the character actually responds to — same as a photo. The raw video and its frames are never kept once described; only a thumbnail (marked with a small ▶) and the description stick around, so this doesn't bloat storage. Taking a photo with the camera is unchanged; video only comes in from the gallery picker, since there's no in-app video recording."
+  "notes": "Videos you send are now actually playable in chat, not just a still thumbnail — tap play and it plays right there in the bubble with normal video controls. Under the hood: a video up to 25MB is kept as its own file (going through the same on-device picture/video store already used for photos, so it doesn't bloat the in-app save file), while the frame-sampling added last build still runs to get a description for the character. A clip over that size still gets described and shown as a thumbnail — you're told why — it just won't be replayable, same as before this build. Nothing changes for photos."
 }
