@@ -1,6 +1,6 @@
 {
-  "versionCode": 213,
-  "versionName": "0.98.2",
+  "versionCode": 214,
+  "versionName": "0.98.3",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "When a photo fails to generate, the troubleshooting log now records why: one entry lists each attempt's failure reason (xAI's own error, a moderation block, or an empty response) along with the exact prompt that was sent. A cancelled photo is logged the same way."
+  "notes": "Bigger profile pictures in group chats: the avatar beside each character's message went from 28px to 44px, so you can tell who's talking at a glance."
 }
