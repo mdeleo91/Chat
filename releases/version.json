@@ -1,6 +1,6 @@
 {
-  "versionCode": 212,
-  "versionName": "0.98.1",
+  "versionCode": 213,
+  "versionName": "0.98.2",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Widened how much of another conversation carries over when a character checks in from elsewhere: the tail read from another room went from 14 messages to 30, each line's cutoff from 300 to 400 characters, and the shared budget across multiple other rooms from 2600 to 4000 characters. A longer group scene — several characters chiming in after the narratively important moment — was liable to push that moment out of a 14-message window entirely by the time it carried over. The single most recent other room still always gets its full tail regardless of length (the budget only ever constrained a second or third active room), so this mainly means deeper, more reliable coverage of whichever conversation a character is actually coming from, at the cost of a somewhat larger prompt on every reply."
+  "notes": "When a photo fails to generate, the troubleshooting log now records why: one entry lists each attempt's failure reason (xAI's own error, a moderation block, or an empty response) along with the exact prompt that was sent. A cancelled photo is logged the same way."
 }
