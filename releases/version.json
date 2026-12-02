@@ -1,6 +1,6 @@
 {
-  "versionCode": 211,
-  "versionName": "0.98.0",
+  "versionCode": 212,
+  "versionName": "0.98.1",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "The routine system only ever said when the current thing ends (\"until about 5:00 PM\") — never what came next, and nothing nudged a character to actually act on an approaching change. Now it also states what's next on their routine, and within 20 minutes of a transition, it's told explicitly: this is when you'd start wrapping up, say you need to get going, or head out and get ready — rather than carrying on as if there's all the time in the world. One caveat worth knowing: this only bites if the story clock actually reaches the transition. In the default \"story time\" clock mode, time only advances about 10 seconds per message, so a long real conversation won't cross an hour-away boundary on its own — \"real time\" clock mode (Where/When sheet) is what makes story time track real time while you chat."
+  "notes": "Widened how much of another conversation carries over when a character checks in from elsewhere: the tail read from another room went from 14 messages to 30, each line's cutoff from 300 to 400 characters, and the shared budget across multiple other rooms from 2600 to 4000 characters. A longer group scene — several characters chiming in after the narratively important moment — was liable to push that moment out of a 14-message window entirely by the time it carried over. The single most recent other room still always gets its full tail regardless of length (the budget only ever constrained a second or third active room), so this mainly means deeper, more reliable coverage of whichever conversation a character is actually coming from, at the cost of a somewhat larger prompt on every reply."
 }
