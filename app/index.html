@@ -1676,10 +1676,10 @@ var GROK_CENSOR = "Censored image: solid, fully opaque black rectangular censor 
    the scene, what they're wearing. For a selfie the reference photos carry
    the likeness, so nothing describes what the person looks like. 18+
    pictures add the adult line and the censor bars.
-   Up to GROK_TRIES attempts: a refusal, an empty answer or an image xAI's
-   moderation flags simply asks again, and the typing bubble says which
-   attempt is running. A selfie's last attempt drops the references, in case
-   a reference is what it won't take. */
+   GROK_TRIES attempts, all sent at once: a refusal, an empty answer or an
+   image xAI's moderation flags just means one fewer in the carousel. A
+   selfie's last attempt drops the references, in case a reference is what
+   it won't take. */
 var GROK_TRIES = 3;
 /* Bars are for nudity, not for "18+". A character tags anything risqué as
    18+ — lingerie, a towel, a suggestive pose — and barring those painted
@@ -1773,42 +1773,58 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     /* why each attempt failed, and the last prompt actually sent — so a photo
        that never arrives leaves one entry saying why and what was asked,
        instead of a bare "gave up" far below the prompt it was about */
-    var reasons = [], lastPrompt = "";
-    function notGenerated(why){
-      L("img", kind + " NOT generated — " + why +
-        (reasons.length ? "\nreasons:\n" + reasons.join("\n") : "") +
-        "\nprompt used ↓\n" + (lastPrompt || scene), true, 6000);
-      cb(null);
-    }
-    function attempt(n){
+    /* all GROK_TRIES go out at once rather than one after another — a
+       moderated or refused one no longer costs a whole extra round trip
+       before the next is even asked. Every one that comes back is kept:
+       cb(first, all) — the caller puts them all in the photo's carousel.
+       A selfie's last one still goes without the references, in case a
+       reference is what Grok won't take. Why each failed, and the prompts
+       sent, are logged together if none come through. */
+    var reasons = [], urls = [], left = GROK_TRIES, ta = Date.now(), sent = {};
+    function settle(){
+      if (--left > 0) return;
       if (cid && CANCELREQ[cid]) {
-        notGenerated("cancelled before attempt " + n + " of " + GROK_TRIES);
-        return;
+        L("img", kind + " NOT generated — cancelled while " + GROK_TRIES + " attempts were running", true);
+        cb(null); return;
       }
-      if (cid) setStage(cid, "painting the photo · attempt " + n + " of " + GROK_TRIES);
+      if (!urls.length) {
+        L("img", kind + " NOT generated — all " + GROK_TRIES + " parallel attempts failed" +
+          "\nreasons:\n" + reasons.join("\n") +
+          "\nprompt" + (Object.keys(sent).length > 1 ? "s" : "") + " used ↓\n" +
+          Object.keys(sent).join("\n— and without the references —\n"), true, 6000);
+        cb(null); return;
+      }
+      urls.sort(function(a, b){ return a.n - b.n; });
+      L("img", kind + ": " + urls.length + " of " + GROK_TRIES + " came through in " + secs(Date.now() - ta) +
+        (reasons.length ? "\nthe rest:\n" + reasons.join("\n") : ""), true, 2000);
+      var all = urls.map(function(x){ return x.u; });
+      cb(all[0], all);
+    }
+    if (cid) setStage(cid, "painting " + GROK_TRIES + " versions at once");
+    for (var n = 1; n <= GROK_TRIES; n++) (function(n){
       var useRefs = refs.length && n < GROK_TRIES;
-      var ta = Date.now();
-      var ok = function(u){ L("img", kind + " took " + secs(Date.now() - ta) + " on attempt " + n, true); cb(u); };
-      var next = function(why){
-        reasons.push("  attempt " + n + (useRefs ? " (with references)" : "") + ": " + (why || "unknown error"));
-        if (n < GROK_TRIES) { attempt(n + 1); return; }
-        notGenerated("grok gave up after " + GROK_TRIES + " attempts");
-      };
       var prompt = useRefs ? withRefs : scene;
-      lastPrompt = prompt;
       var body = {model: xaiIModel(), prompt: prompt, n: 1, response_format: "b64_json", aspect_ratio: "3:4"};
       if (useRefs) {
         if (refs.length === 1) body.image = {url: refs[0], type: "image_url"};
         else body.images = refs.map(function(u){ return {url: u, type: "image_url"}; });
       }
-      L("img", "grok " + kind + " attempt " + n + "/" + GROK_TRIES +
-        (useRefs ? " with " + refs.length + " reference photo" + (refs.length > 1 ? "s" : "") : "") +
-        " ↓\n" + prompt, true, 4000);
+      /* the same prompt three times is one log entry, not three 4KB ones */
+      if (!sent[prompt]) {
+        sent[prompt] = true;
+        L("img", "grok " + kind + " ×" + (useRefs ? GROK_TRIES - 1 : refs.length ? 1 : GROK_TRIES) +
+          (useRefs ? " with " + refs.length + " reference photo" + (refs.length > 1 ? "s" : "") : "") +
+          " ↓\n" + prompt, true, 4000);
+      }
       imgResponse(fetch(useRefs ? XAI_EDIT_URL : XAI_GEN_URL,
           {method: "POST", headers: xaiHeaders(), body: JSON.stringify(body)}),
-        kind + " (" + xaiIModel() + ", attempt " + n + "/" + GROK_TRIES + ")", ok, next);
-    }
-    attempt(1);
+        kind + " (" + xaiIModel() + ", attempt " + n + "/" + GROK_TRIES + ")",
+        function(u){ if (u) urls.push({n: n, u: u}); else reasons.push("  attempt " + n + ": image couldn't be read"); settle(); },
+        function(why){
+          reasons.push("  attempt " + n + (useRefs ? " (with references)" : "") + ": " + (why || "unknown error"));
+          settle();
+        });
+    })(n);
   }
   if (promptOverride != null) run(""); else if (!isSelfie) refStyleNote(ch, run); else run("");
 }
@@ -3856,7 +3872,7 @@ function deliverPhoto(convo, ch, desc, isSelfie, isFront, isMature){
   var ty = $("ty");
   if (cur === convo.id && ty){ ty.classList.add("on"); $("stream").scrollTop = 1e9; }
   var t0 = Date.now();
-  var onDone = function(url){
+  var onDone = function(url, all){
     L("img", "timing: " + (url ? "photo arrived" : "photo failed") + " " + secs(Date.now() - t0) +
       " after " + ch.name + " asked for it", true);
     endGen(convo.id);
@@ -3868,6 +3884,12 @@ function deliverPhoto(convo, ch, desc, isSelfie, isFront, isMature){
     pushMsg(convo.id, "them", "", ch.id, url);
     var arr = S.msgs[convo.id], pm = arr[arr.length - 1];
     pm.imgd = desc; if (isSelfie) pm.sf = true; if (isFront) pm.fr = true; if (isMature) pm.mat = true;
+    /* the other versions that came back alongside it go in its carousel */
+    if (all && all.length > 1) {
+      var snap = msgSnapshot(pm);
+      pm.alts = all.map(function(u){ var x = JSON.parse(JSON.stringify(snap)); x.img = u; return x; });
+      pm.altIdx = 0;
+    }
     save();
     if (cur === convo.id) renderStream();
     else { convo.unread = (convo.unread||0)+1; save(); }
@@ -5729,7 +5751,7 @@ function runImgRetry(m, c, promptOverride){
      once it disappeared, success or failure alike */
   IMGRETRY[m.ts] = "working";
   if (cur === convoId) patchMsg(m);
-  var finish = function(url, isWeb){
+  var finish = function(url, isWeb, all){
     delete IMGRETRY[m.ts];
     if (!url) {
       IMGRETRY[m.ts] = "failed";
@@ -5738,8 +5760,13 @@ function runImgRetry(m, c, promptOverride){
     }
     m.img = url;
     if (isWeb !== undefined) m.web = isWeb;
-    m.alts = carried.concat([msgSnapshot(m)]);
-    m.altIdx = m.alts.length - 1;
+    /* every version this retry brought back joins the carousel, and the
+       first of them is what's showing */
+    var snap = msgSnapshot(m);
+    m.alts = carried.concat((all && all.length ? all : [url]).map(function(u){
+      var x = JSON.parse(JSON.stringify(snap)); x.img = u; return x;
+    }));
+    m.altIdx = carried.length;
     save();
     if (cur === convoId) patchMsg(m);
     else { var cv = getConvo(convoId); if (cv) { cv.unread = (cv.unread||0)+1; save(); } }
@@ -5750,7 +5777,7 @@ function runImgRetry(m, c, promptOverride){
   } else {
     var rch = c.grp ? getChar(m.by) : c;
     if (!rch || !m.imgd) { delete IMGRETRY[m.ts]; toast("Nothing to retry — no stored description"); return; }
-    grokImage(m.imgd, rch, !!m.sf, !!m.fr, !!m.mat, function(url){ finish(url, false); }, c.id, promptOverride);
+    grokImage(m.imgd, rch, !!m.sf, !!m.fr, !!m.mat, function(url, all){ finish(url, false, all); }, c.id, promptOverride);
   }
 }
 /* shows the prompt a retry is about to send and lets it be edited before

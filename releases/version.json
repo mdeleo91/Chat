@@ -1,6 +1,6 @@
 {
-  "versionCode": 217,
-  "versionName": "0.99.2",
+  "versionCode": 218,
+  "versionName": "0.99.3",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Fixed the chat jumping back up to a video or photo whenever a new message arrived. The chat was scrolling to the bottom before videos and pictures had loaded; when they finished loading they grew and pushed the newest messages out of view. Now each picture and video remembers its size so its space is reserved straight away, and while you're at the bottom of the chat anything that finishes loading keeps you at the bottom. If you've scrolled up to read, you stay where you are."
+  "notes": "Photos are faster: Grok now paints three versions at the same time instead of trying one after another, so a moderated or refused attempt no longer adds a whole extra wait. Every version that comes through lands in the photo's carousel — swipe with the arrows on the photo, the same as a retried picture — and retrying a photo adds its new versions to the same carousel. If none come through, the log lists why each attempt failed and the prompt that was used."
 }
