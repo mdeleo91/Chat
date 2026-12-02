@@ -1,6 +1,6 @@
 {
-  "versionCode": 216,
-  "versionName": "0.99.1",
+  "versionCode": 217,
+  "versionName": "0.99.2",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Write with AI now plans a character's year as well as their week: from the profile (and the routine it just wrote) it fills in their calendar — their birthday, family birthdays, holidays they keep, term dates and exams for a student, deadlines and busy seasons for a worker, trips and events tied to their interests. The Calendar section has its own Write with AI button too. Rewriting replaces only the AI-written dates; anything you added yourself stays. A character with an empty calendar gets one written automatically the first time you chat. Also includes the new routine editor, calendar and life events, and bigger group-chat profile pictures."
+  "notes": "Fixed the chat jumping back up to a video or photo whenever a new message arrived. The chat was scrolling to the bottom before videos and pictures had loaded; when they finished loading they grew and pushed the newest messages out of view. Now each picture and video remembers its size so its space is reserved straight away, and while you're at the bottom of the chat anything that finishes loading keeps you at the bottom. If you've scrolled up to read, you stay where you are."
 }

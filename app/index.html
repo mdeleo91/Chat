@@ -242,7 +242,7 @@
   .mrow.out .msg::after{content:"";position:absolute;top:0;right:-8px;width:9px;height:14px;
     background:var(--bub-out);clip-path:polygon(0 0,0 100%,100% 0)}
   .msg .who{display:block;font-size:11.5px;font-weight:800;margin-bottom:2px}
-  .msg .mimg{display:block;max-width:100%;border-radius:12px;margin:2px 0 6px}
+  .msg .mimg{display:block;max-width:100%;height:auto;border-radius:12px;margin:2px 0 6px}
   .lcard{display:block;width:240px;max-width:100%;border-radius:12px;overflow:hidden;background:var(--card);
     border:1px solid var(--line);text-decoration:none;color:var(--ink);margin:2px 0 4px}
   .lcard img{display:block;width:100%;max-height:150px;object-fit:cover}
@@ -4729,9 +4729,9 @@ function msgInnerHTML(msg, idx, out, c){
         ? '<div class="imgstub"><span class="msr">lock</span>' + (msg.vid ? "Video" : "Photo") + ' — tap to show</div>'
         : '<div class="imgwrap">' +
             (playable
-              ? '<video class="mimg" controls playsinline preload="metadata" poster="' + msg.img +
-                  '" src="' + msg.vidSrc + '"></video>'
-              : '<img class="mimg" src="' + msg.img + '">') +
+              ? '<video class="mimg" controls playsinline preload="metadata"' + mediaDimAttrs(msg) +
+                  ' poster="' + msg.img + '" src="' + msg.vidSrc + '"></video>'
+              : '<img class="mimg"' + mediaDimAttrs(msg) + ' src="' + msg.img + '">') +
             (msg.vid && !playable ? '<span class="vidbadge">▶</span>' : '') +
             (ov ? '<div class="imgov' + (ov === "failed" ? " fail" : "") + ' on">' +
                 (ov === "failed"
@@ -4781,6 +4781,7 @@ function wireMsgBubble(b, msg, idx){
     if (iprev) iprev.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, -1); };
     if (inext) inext.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, 1); };
     var shot = wrap.querySelector(".mimg");
+    if (shot) watchMediaSize(shot, msg);
     /* a real <video> already has its own controls (play, scrub, fullscreen)
        — wirePhoto's click-to-open-lightbox is for the still-image case only */
     if (shot && shot.tagName === "IMG") wirePhoto(shot, msg);
@@ -4795,6 +4796,68 @@ function wireMsgBubble(b, msg, idx){
   if (altp) altp.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, -1); };
   if (altn) altn.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, 1); };
 }
+/* ---- photos and videos without the jump ----
+   renderStream rebuilds the whole transcript and scrolls to the bottom at
+   once — before any picture or video has loaded, while each is still a
+   zero-height (or 300x150) box. When they load they grow, everything after
+   them is pushed down, and the view is left sitting on the video instead of
+   the newest message. Two fixes: the size a picture or video turns out to
+   be is kept on the message, so every later render reserves exactly that
+   box up front; and while you're at the bottom of the chat, anything that
+   still finishes loading keeps you pinned there. Scroll up to read and you
+   stay where you are. */
+var STREAM_STICK = true, STREAM_AUTO_TOP = -1;
+/* the app's own scroll to the bottom — remembered, so the scroll event it
+   causes (or one from content growing beneath it) isn't read as you
+   scrolling up to read */
+function stickToBottom(st){
+  st.scrollTop = st.scrollHeight;
+  STREAM_AUTO_TOP = st.scrollTop; STREAM_STICK = true;
+}
+var MEDIA_RO = window.ResizeObserver ? new ResizeObserver(function(){
+  var st = $("stream");
+  if (STREAM_STICK && st) stickToBottom(st);
+}) : null;
+function mediaKey(msg){
+  var src = String((msg.vid && msg.vidSrc) || msg.img || "");
+  return src.length + ":" + src.slice(-32);
+}
+function mediaDimAttrs(msg){
+  var d = msg.idim;
+  return (d && d.k === mediaKey(msg) && d.w > 0 && d.h > 0)
+    ? ' width="' + d.w + '" height="' + d.h + '"' : "";
+}
+function watchMediaSize(el, msg){
+  var video = el.tagName === "VIDEO";
+  var done = function(){
+    var w = video ? el.videoWidth : el.naturalWidth, h = video ? el.videoHeight : el.naturalHeight;
+    if (w > 0 && h > 0) {
+      var k = mediaKey(msg);
+      if (!msg.idim || msg.idim.k !== k || msg.idim.w !== w || msg.idim.h !== h) {
+        msg.idim = {k: k, w: w, h: h}; save();
+      }
+    }
+    var st = $("stream");
+    if (STREAM_STICK && st && st.contains(el)) stickToBottom(st);
+  };
+  /* a failed load changes the box too (broken image, empty player), and a
+     video's poster can resize it with no event at all — so the box itself
+     is watched, and any change while you're at the bottom keeps you there */
+  el.addEventListener("error", done, {once: true});
+  if (MEDIA_RO) MEDIA_RO.observe(el);
+  if (video) {
+    if (el.readyState >= 1) done(); else el.addEventListener("loadedmetadata", done, {once: true});
+  } else {
+    if (el.complete && el.naturalWidth) done(); else el.addEventListener("load", done, {once: true});
+  }
+}
+(function(){
+  var st = $("stream");
+  if (st) st.addEventListener("scroll", function(){
+    if (Math.abs(st.scrollTop - STREAM_AUTO_TOP) < 2) return;   // ours, not yours
+    STREAM_STICK = st.scrollHeight - st.scrollTop - st.clientHeight < 80;
+  }, {passive: true});
+})();
 function renderStream(){
   var st = $("stream"); var c = getConvo(cur);
   st.innerHTML = '<div class="day"><span class="msr" style="font-size:12px">cloud</span> ' +
@@ -4840,7 +4903,7 @@ function renderStream(){
   /* a generation may still be running for this conversation — re-light */
   var p = PENDING[cur];
   if (p) { ty.classList.add("on"); $("ty-lab").textContent = tyLabel(p); renderTyBar(p); }
-  st.scrollTop = st.scrollHeight;
+  stickToBottom(st);
 }
 /* *actions* read as actions. Escaped first, so the only markup that can
    reach the DOM is the italics this puts there. Applies in both modes — a
