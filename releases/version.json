@@ -1,6 +1,6 @@
 {
-  "versionCode": 214,
-  "versionName": "0.98.3",
+  "versionCode": 215,
+  "versionName": "0.99.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Bigger profile pictures in group chats: the avatar beside each character's message went from 28px to 44px, so you can tell who's talking at a glance."
+  "notes": "Richer character routines. The routine editor is now a list of blocks — tap the days, pick the times, say what they're doing and whether that's free, busy or asleep — instead of one text box. New Calendar section: dated events like an exam or a trip (a timed one takes over their routine while it's on) and yearly ones like a birthday; anything from two days ago to two weeks ahead is on their mind in conversation. New Life events section: things going on in their life, like a cold or a rotten day, that colour how they talk; some, like being sick, keep them home instead of at work. Random life events happen now and then on their own (about one story day in eight), and can be switched off per character. Also includes bigger profile pictures in group chats."
 }
