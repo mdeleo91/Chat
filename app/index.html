@@ -870,7 +870,7 @@
           <button class="btn ghost" id="rt-add"><span class="msr" style="font-size:16px;vertical-align:-3px">add</span> Add block</button>
           <button class="btn ghost" id="nc-routine-ai"><span class="msr" style="font-size:16px;vertical-align:-3px">auto_awesome</span> Write with AI</button>
         </div>
-        <div class="phint" style="padding-top:6px">Write with AI reads the profile above — including changes you haven't saved yet — and fills in blocks you can edit before saving.</div></div>
+        <div class="phint" style="padding-top:6px">Write with AI reads the profile above — including changes you haven't saved yet — and fills in their week and their calendar for the year, all of it editable before saving.</div></div>
       <div class="field"><label>CALENDAR</label>
         <div class="phint">Dated things in their life — an exam, a trip, a date, their birthday. Everything
           from two days ago to two weeks ahead is on their mind in conversation. An event with a start
@@ -879,7 +879,11 @@
         <div class="rtbtns">
           <button class="btn ghost" id="ev-add"><span class="msr" style="font-size:16px;vertical-align:-3px">calendar_month</span> Add event</button>
           <button class="btn ghost" id="ev-bday"><span class="msr" style="font-size:16px;vertical-align:-3px">add</span> Add birthday</button>
-        </div></div>
+          <button class="btn ghost" id="ev-ai"><span class="msr" style="font-size:16px;vertical-align:-3px">auto_awesome</span> Write with AI</button>
+        </div>
+        <div class="phint" style="padding-top:6px">Write with AI works out their year from the profile and routine —
+          birthdays, holidays, exams, deadlines, trips. It replaces only what AI wrote before; your own events stay.
+          Leave the calendar empty and one is written for them.</div></div>
       <div class="field"><label>LIFE EVENTS</label>
         <div class="phint">Things that happen to them — a cold, a rotten day, some good news. While one is
           going on it colours how they feel and what they talk about; some, like being sick, keep them
@@ -3457,6 +3461,97 @@ function ensureRoutine(ch){
     });
   });
 }
+/* ---- their year, written from the profile ----
+   The calendar's counterpart to writeRoutine: one call reads who they are
+   (and their weekly routine, so a student gets exams and a nurse gets night
+   rotations) and comes back with the dates that would really be on their
+   year — their own birthday, the people around them, holidays they keep,
+   term dates and exams, work deadlines, trips. Yearly ones repeat; one-offs
+   land in the next twelve months of story time. Every event written this
+   way is marked ai, so writing it again replaces only those and never
+   anything the user put in by hand. */
+function calProfileText(p){
+  return "Name: " + p.name + "\n" +
+    (p.tag ? "Role: " + fill(p.tag, p) + "\n" : "") +
+    (p.age ? "Age: " + p.age + "\n" : "") +
+    (p.rel ? "They are the user's " + p.rel + "\n" : "") +
+    (p.kin ? "Family: " + fill(p.kin, p) + "\n" : "") +
+    (p.pers ? "Personality: " + fill(p.pers, p) + "\n" : "") +
+    (p.back ? "Description: " + fill(p.back, p) + "\n" : "") +
+    (p.ints ? "Interests: " + fill(p.ints, p) + "\n" : "") +
+    (p.scene ? "Scenario: " + fill(p.scene, p) + "\n" : "") +
+    ((p.routine || "").trim() ? "Their weekly routine:\n" + p.routine.trim() + "\n" : "");
+}
+function parseCalendarLines(text, now){
+  var d0 = new Date(now), today = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()).getTime();
+  var out = [];
+  String(text || "").split("\n").forEach(function(line, i){
+    var m = line.trim().replace(/^[-•*\s]+/, "").match(
+      /^(\d{4}-)?(\d{1,2})-(\d{1,2})\s*\|\s*(all day|\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2})\s*\|\s*([^|]+?)\s*\|\s*(busy|free)\s*\|\s*(yearly|once)\s*$/i);
+    if (!m) return;
+    var mo = +m[2], dy = +m[3];
+    if (mo < 1 || mo > 12 || dy < 1 || dy > 31) return;
+    var yearly = /yearly/i.test(m[7]);
+    var y = m[1] ? +m[1].slice(0, 4) : d0.getFullYear();
+    if (!yearly) {
+      /* a one-off must land in the coming year; a model that wrote the
+         wrong year for "next March" gets moved to the right one */
+      var t = new Date(y, mo - 1, dy).getTime();
+      if (t < today) t = new Date(d0.getFullYear() + (new Date(d0.getFullYear(), mo - 1, dy).getTime() < today ? 1 : 0), mo - 1, dy).getTime();
+      if (t < today || t > today + 400 * 864e5) return;
+      y = new Date(t).getFullYear();
+    }
+    var times = /all day/i.test(m[4]) ? ["", ""] : m[4].split(/\s*-\s*/);
+    if (times[0] && (hhmm(times[0]) === null || hhmm(times[1]) === null)) return;
+    out.push({id: "e" + Date.now() + "_" + i, title: m[5].slice(0, 80),
+      date: y + "-" + ("0" + mo).slice(-2) + "-" + ("0" + dy).slice(-2),
+      from: times[0] ? minsHHMM(hhmm(times[0])) : "", to: times[1] ? minsHHMM(hhmm(times[1])) : "",
+      state: m[6].toLowerCase(), yearly: yearly, ai: true});
+  });
+  return out;
+}
+function writeCalendar(p, cb){
+  var now = storyNow();
+  completeOnce(REMOTE, [{role: "user", content:
+    "Write the calendar of the year ahead for this character — the dates that would really be " +
+    "in their life. Infer it from who they are.\n\n" + calProfileText(p) +
+    "\nToday, in their story, is " + storyStampFull(now) + ".\n\n" +
+    "Include, as fits them: their own birthday (choose a date if none is given); birthdays of " +
+    "family or close people named above; holidays and occasions they'd actually keep; for a " +
+    "student, term start and end, exams and breaks; for a worker, things like reviews, " +
+    "deadlines, conferences or busy seasons; appointments, trips, events tied to their " +
+    "interests. Specific to them, not generic.\n\n" +
+    "One event per line, exactly in this form:\n" +
+    "MM-DD | all day | birthday | free | yearly\n" +
+    "YYYY-MM-DD | 09:00-11:00 | chemistry final exam | busy | once\n" +
+    "Yearly events use MM-DD and repeat every year. One-off events use the full date and fall " +
+    "within the next 12 months from today. Times are 24-hour, or \"all day\". The title is a few " +
+    "plain words, without their name (\"birthday\", \"mum's birthday\", \"flight to Lisbon\"). " +
+    "busy = it takes up that time; free = an occasion that doesn't. 8 to 20 lines. " +
+    "Reply with the lines only."}], 900, function(err, text){
+    if (err) { cb(err); return; }
+    var t = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+    var evs = parseCalendarLines(t, now);
+    if (evs.length < 3) { cb(new Error("unreadable reply: " + t.slice(0, 120))); return; }
+    cb(null, evs);
+  });
+}
+/* written once, the first time a character is needed — like the routine.
+   calWritten keeps it from coming back after the user clears it. */
+var CALBUSY = {};
+function ensureCalendar(ch){
+  if (!ch || ch.calWritten || (ch.events || []).length || CALBUSY[ch.id] || !useLLM()) return;
+  CALBUSY[ch.id] = true;
+  enqueue(function(done){
+    writeCalendar(ch, function(err, evs){
+      if (!err) {
+        ch.events = (ch.events || []).concat(evs); ch.calWritten = true; save();
+        L("gen", "wrote " + ch.name + "'s calendar (" + evs.length + " events)", true);
+      } else L("gen", "couldn't write " + ch.name + "'s calendar: " + (err.message || err), true);
+      CALBUSY[ch.id] = false; done();
+    });
+  });
+}
 /* ---- texting like a person ----
    A reply arrives the way a text does: typing dots for about as long as it
    would take to type, then the message — and a few short lines arrive as a
@@ -3491,6 +3586,7 @@ async function runGeneration(convo, ch, nudge, done){
   var texting = effectiveMode(convo, ch) !== "person";
   if (texting) markRead(convo);
   ensureRoutine(ch);
+  ensureCalendar(ch);
   rollLife(ch);
   function ensureLive(){
     if (liveEl || cur !== convo.id) return;
@@ -4588,8 +4684,8 @@ function openChat(id, hideImages){
   $("chat-call").style.display = c.grp ? "none" : "flex";
   setStaged(null);
   renderStream(); scenePill(); modePill(); descBtn(); show("v-chat"); updateChatStat();
-  if (c.grp) (c.members || []).forEach(function(m){ ensureRoutine(getChar(m)); rollLife(getChar(m)); });
-  else { ensureRoutine(c); rollLife(c); decideFree(c); }
+  if (c.grp) (c.members || []).forEach(function(m){ ensureRoutine(getChar(m)); ensureCalendar(getChar(m)); rollLife(getChar(m)); });
+  else { ensureRoutine(c); ensureCalendar(c); rollLife(c); decideFree(c); }
   if (!(S.msgs[id] && S.msgs[id].length)) {
     if (c.grp) seedGroupChat(c);
     else setTimeout(function(){ deliver(c, greetingOf(c)); }, 600);
@@ -7004,6 +7100,7 @@ function saveChar(){
     ch.tag=tag; ch.status=status; ch.scene=scene;
     if (routine) ch.routine = routine; else delete ch.routine;   // blank: written afresh
     var lv = lifeEditorValues();
+    if ((ch.events || []).length || editCalWritten) ch.calWritten = true;
     ch.events = lv.events; ch.life = lv.life; ch.lifeOn = lv.lifeOn;
     ch.family=family; ch.rel=rel; ch.age=age; ch.kin=kin;
     ch.greeting=greet; ch.example=example;
@@ -7019,6 +7116,7 @@ function saveChar(){
     id:id, name:name, photo:pickedPhoto || null, ring:pickedRing, tag:tag, status:status, custom:true,
     pers:pers, style:style, back:back, ints:ints, scene:scene, routine:routine || undefined,
     events: lifeEditorValues().events, life: lifeEditorValues().life, lifeOn: $("lf-on").checked,
+    calWritten: editCalWritten || undefined,
     family:family, rel:rel, age:age, kin:kin,
     refimgs: editRefs.length ? editRefs.slice() : undefined,
     greeting:greet, example:example,
@@ -7469,6 +7567,7 @@ else {
       if (ch.life) merged.life = ch.life;
       if (ch.lifeOn !== undefined) merged.lifeOn = ch.lifeOn;
       if (ch.lifeDay) merged.lifeDay = ch.lifeDay;
+      if (ch.calWritten) merged.calWritten = true;
       if (ch.refimgs) merged.refimgs = ch.refimgs;
       return merged;
     }
@@ -7721,7 +7820,7 @@ $("nc-refs").addEventListener("click", function(e){
    (weekdays 09:00-17:30 | at work | busy); the rows here are just a way
    to build them, written back into the hidden #nc-routine on every change
    so saving, and the Write-with-AI button, work on the same text. */
-var editRt = [], editEv = [], editLife = [];
+var editRt = [], editEv = [], editLife = [], editCalWritten = false;
 var DCHIP = [["mon","M"],["tue","T"],["wed","W"],["thu","T"],["fri","F"],["sat","S"],["sun","S"]];
 function pad2(n){ return ("0" + n).slice(-2); }
 function minsHHMM(m){ return pad2(Math.floor(m / 60)) + ":" + pad2(m % 60); }
@@ -7825,6 +7924,7 @@ function renderLifeRows(){
 function loadLifeEditors(ch){
   loadRoutineRows(ch ? (ch.routine || "") : "");
   editEv = ch ? JSON.parse(JSON.stringify(ch.events || [])) : [];
+  editCalWritten = false;
   editLife = ch ? JSON.parse(JSON.stringify(ch.life || [])) : [];
   $("lf-on").checked = !ch || ch.lifeOn !== false;
   $("lf-text").value = ""; $("lf-days").value = "2"; $("lf-rep").checked = false;
@@ -7837,7 +7937,7 @@ function lifeEditorValues(){
       .map(function(ev){
         return {id: ev.id || ("e" + Date.now() + Math.floor(Math.random() * 1e4)), title: ev.title.trim().slice(0, 80),
                 date: ev.date, from: ev.from || "", to: ev.from ? (ev.to || "") : "",
-                state: ev.state || "busy", yearly: !!ev.yearly};
+                state: ev.state || "busy", yearly: !!ev.yearly, ai: !!ev.ai};
       }),
     life: editLife.slice(),
     lifeOn: $("lf-on").checked
@@ -7882,21 +7982,58 @@ $("lf-rand").onclick = function(){
 };
 /* the editor's routine button: whatever the form says right now goes in,
    a routine comes back into the box, and nothing is saved until Save */
+/* the profile as the form has it right now, saved or not */
+function formProfile(){
+  return {name: $("nc-name").value.trim(), tag: $("nc-tag").value.trim(), age: $("nc-age").value.trim(),
+          rel: $("nc-rel").value.trim(), pers: $("nc-pers").value.trim(), back: $("nc-back").value.trim(),
+          ints: $("nc-int").value.trim(), scene: $("nc-scene").value.trim(), kin: $("nc-kin").value.trim(),
+          routine: $("nc-routine").value};
+}
+/* AI-written events replace the AI-written ones already there; anything
+   the user added by hand stays */
+function fillCalendarFromAI(p, b, cb){
+  var label = b.innerHTML;
+  b.disabled = true; b.textContent = "Writing calendar…";
+  writeCalendar(p, function(err, evs){
+    b.disabled = false; b.innerHTML = label;
+    if (err) { L("gen", "calendar button: " + (err.message || err), true); cb(err); return; }
+    editEv = editEv.filter(function(ev){ return !ev.ai; }).concat(evs);
+    editCalWritten = true;
+    renderEventRows();
+    cb(null, evs);
+  });
+}
+/* the routine button writes the week, then the year — the calendar is
+   written knowing the routine it has to fit around */
 $("nc-routine-ai").onclick = function(){
-  var b = $("nc-routine-ai"), ta = $("nc-routine");
-  var p = {name: $("nc-name").value.trim(), tag: $("nc-tag").value.trim(), age: $("nc-age").value.trim(),
-           rel: $("nc-rel").value.trim(), pers: $("nc-pers").value.trim(), back: $("nc-back").value.trim(),
-           ints: $("nc-int").value.trim(), scene: $("nc-scene").value.trim()};
+  var b = $("nc-routine-ai"), ta = $("nc-routine"), p = formProfile();
   if (!p.name) { toast("Give them a name first"); return; }
   if (!useLLM()) { toast("Add your Z.ai key in Settings first"); return; }
-  if (ta.value.trim() && !confirm("Replace the routine that's there with a new one?")) return;
+  var hasAiCal = editEv.some(function(ev){ return ev.ai; });
+  if ((ta.value.trim() || hasAiCal) &&
+      !confirm("Write a new routine and calendar? This replaces the routine and the AI-written calendar " +
+               "events — events you added yourself stay.")) return;
   var label = b.innerHTML;
-  b.disabled = true; b.textContent = "Writing…";
+  b.disabled = true; b.textContent = "Writing routine…";
   writeRoutine(p, function(err, text){
     b.disabled = false; b.innerHTML = label;
     if (err) { toast("Couldn't write a routine — try again"); L("gen", "routine button: " + (err.message || err), true); return; }
     loadRoutineRows(text);
-    toast("Routine written — edit it, then Save");
+    p.routine = text;
+    fillCalendarFromAI(p, b, function(err2, evs){
+      toast(err2 ? "Routine written — the calendar didn't come through, try its own button"
+                 : "Routine and " + evs.length + " calendar dates written — edit them, then Save");
+    });
+  });
+};
+$("ev-ai").onclick = function(){
+  var p = formProfile();
+  if (!p.name) { toast("Give them a name first"); return; }
+  if (!useLLM()) { toast("Add your Z.ai key in Settings first"); return; }
+  if (editEv.some(function(ev){ return ev.ai; }) &&
+      !confirm("Replace the AI-written calendar events? Events you added yourself stay.")) return;
+  fillCalendarFromAI(p, $("ev-ai"), function(err, evs){
+    toast(err ? "Couldn't write a calendar — try again" : evs.length + " dates written — edit them, then Save");
   });
 };
 $("nc-ref-file").onchange = function(){
