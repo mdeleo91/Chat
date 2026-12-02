@@ -1520,8 +1520,9 @@ function imgResponse(p, tag, cb, onFail){
     if (d.b64_json) shrinkImage("data:image/png;base64," + d.b64_json, cb);
     else shrinkImage(d.url, cb);
   }).catch(function(e){
-    L("img", tag + " failed: " + String(e && e.message || e).slice(0, 360), true);
-    if (onFail) onFail(); else cb(null);
+    var why = String(e && e.message || e).slice(0, 360);
+    L("img", tag + " failed: " + why, true);
+    if (onFail) onFail(why); else cb(null);
   });
 }
 
@@ -1716,18 +1717,32 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, bars, styleNote);
     var withRefs = "The same person as in the reference photo" + (refs.length > 1 ? "s" : "") +
       ", in this pose and scene: " + scene;
+    /* why each attempt failed, and the last prompt actually sent — so a photo
+       that never arrives leaves one entry saying why and what was asked,
+       instead of a bare "gave up" far below the prompt it was about */
+    var reasons = [], lastPrompt = "";
+    function notGenerated(why){
+      L("img", kind + " NOT generated — " + why +
+        (reasons.length ? "\nreasons:\n" + reasons.join("\n") : "") +
+        "\nprompt used ↓\n" + (lastPrompt || scene), true, 6000);
+      cb(null);
+    }
     function attempt(n){
-      if (cid && CANCELREQ[cid]) { cb(null); return; }
+      if (cid && CANCELREQ[cid]) {
+        notGenerated("cancelled before attempt " + n + " of " + GROK_TRIES);
+        return;
+      }
       if (cid) setStage(cid, "painting the photo · attempt " + n + " of " + GROK_TRIES);
       var useRefs = refs.length && n < GROK_TRIES;
       var ta = Date.now();
       var ok = function(u){ L("img", kind + " took " + secs(Date.now() - ta) + " on attempt " + n, true); cb(u); };
-      var next = function(){
+      var next = function(why){
+        reasons.push("  attempt " + n + (useRefs ? " (with references)" : "") + ": " + (why || "unknown error"));
         if (n < GROK_TRIES) { attempt(n + 1); return; }
-        L("img", "grok gave up after " + GROK_TRIES + " attempts", true);
-        cb(null);
+        notGenerated("grok gave up after " + GROK_TRIES + " attempts");
       };
       var prompt = useRefs ? withRefs : scene;
+      lastPrompt = prompt;
       var body = {model: xaiIModel(), prompt: prompt, n: 1, response_format: "b64_json", aspect_ratio: "3:4"};
       if (useRefs) {
         if (refs.length === 1) body.image = {url: refs[0], type: "image_url"};
