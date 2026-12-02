@@ -5818,6 +5818,12 @@ function openMsgSheet(idx){
     (mine ? '<button class="as-btn" data-act="edit"><span class="msr">edit</span>Edit message</button>'
           : (m.text ? '<button class="as-btn" data-act="regen"><span class="msr">refresh</span>Regenerate reply</button>' : "") +
             (m.img ? '<button class="as-btn" data-act="retryimg"><span class="msr">refresh</span>Retry photo</button>' : "") +
+            "") +
+    (m.img ? '<button class="as-btn" data-act="savephone"><span class="msr">download</span>Save to phone' +
+        '<span class="hint">' + (m.vid && m.vidSrc ? "video" : "photo") + ' to your gallery</span></button>' +
+      '<button class="as-btn" data-act="sharemedia"><span class="msr">send</span>Share…' +
+        '<span class="hint">Google Photos, Drive, Files…</span></button>' : "") +
+    (mine ? "" : 
             (m.text ? '<button class="as-btn" data-act="teach"><span class="msr">history_edu</span>Correct this reply' +
               '<span class="hint">teaches them</span></button>' : '')) +
     '<button class="as-btn" data-act="rewind"><span class="msr">fast_rewind</span>Rewind to here' +
@@ -5832,6 +5838,13 @@ function openMsgSheet(idx){
 function msgAction(act, idx){
   var arr = S.msgs[cur] || []; var m = arr[idx]; if (!m) { closeSheet(); return; }
   var c = getConvo(cur);
+  if (act === "savephone" || act === "sharemedia") {
+    closeSheet();
+    var mby = getChar(m.by) || (c && !c.grp ? c : null), msrc = (m.vid && m.vidSrc) || m.img;
+    if (!msrc) return;
+    if (act === "savephone") saveMediaToPhone(msrc, mby && mby.name); else shareMedia(msrc, mby && mby.name);
+    return;
+  }
   if (act === "copy") {
     var done = function(ok){ toast(ok ? "Copied" : "Copy failed"); };
     if (navigator.clipboard && navigator.clipboard.writeText)
@@ -6470,6 +6483,72 @@ function addGalleryPhotos(files){
     });
   });
 }
+/* ---- getting a picture or video out of the app ----
+   "Save to phone" puts it in the phone's own gallery (Pictures/PocketAI or
+   Movies/PocketAI on Android — so Google Photos sees it); "Share…" opens
+   the system share sheet, which reaches Google Photos, Drive, Files,
+   messaging apps, anything. On the web build, save is a download and share
+   is the browser's share sheet where it has one. Everything stored here is
+   a data: URL; anything still on a remote URL is fetched into one first. */
+function mediaDataUrl(src, cb){
+  if (/^data:/.test(src)) { cb(src); return; }
+  fetch(src).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+    .then(function(b){
+      var fr = new FileReader();
+      fr.onload = function(){ cb(fr.result); };
+      fr.onerror = function(){ cb(null); };
+      fr.readAsDataURL(b);
+    }).catch(function(e){ L("img", "couldn't fetch media to save: " + (e.message || e), true); cb(null); });
+}
+function mediaFileName(dataUrl, who){
+  var mime = (String(dataUrl).match(/^data:([^;,]+)/) || [])[1] || "image/jpeg";
+  var ext = {"image/png": "png", "image/webp": "webp", "image/gif": "gif", "video/mp4": "mp4",
+             "video/webm": "webm", "video/quicktime": "mov"}[mime] || (/^video/.test(mime) ? "mp4" : "jpg");
+  var d = new Date(), n = function(x){ return ("0" + x).slice(-2); };
+  var tag = String(who || "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  return "PocketAI_" + (tag ? tag + "_" : "") + d.getFullYear() + n(d.getMonth() + 1) + n(d.getDate()) +
+    "_" + n(d.getHours()) + n(d.getMinutes()) + n(d.getSeconds()) + "." + ext;
+}
+function dataUrlToBlob(u){
+  var m = u.match(/^data:([^;,]*)(;base64)?,(.*)$/);
+  var raw = m[2] ? atob(m[3]) : decodeURIComponent(m[3]), a = new Uint8Array(raw.length);
+  for (var i = 0; i < raw.length; i++) a[i] = raw.charCodeAt(i);
+  return new Blob([a], {type: m[1] || "application/octet-stream"});
+}
+function saveMediaToPhone(src, who){
+  toast("Saving…");
+  mediaDataUrl(src, function(u){
+    if (!u) { toast("Couldn't get the file to save"); return; }
+    var name = mediaFileName(u, who);
+    if (window.PocketShell && PocketShell.saveMedia) {
+      var r = String(PocketShell.saveMedia(u, name));
+      if (r === "ok") toast(/^data:video/.test(u) ? "Saved to your phone's videos" : "Saved to your phone's photos");
+      else if (r === "perm") toast("Allow storage access, then tap Save to phone again");
+      else { toast("Couldn't save it to the phone"); L("img", "save to phone failed: " + r, true); }
+      return;
+    }
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(dataUrlToBlob(u)); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+    toast("Downloaded " + name);
+  });
+}
+function shareMedia(src, who){
+  mediaDataUrl(src, function(u){
+    if (!u) { toast("Couldn't get the file to share"); return; }
+    var name = mediaFileName(u, who);
+    if (window.PocketShell && PocketShell.shareMedia) {
+      var r = String(PocketShell.shareMedia(u, name));
+      if (r !== "ok") { toast("Couldn't open the share sheet"); L("img", "share failed: " + r, true); }
+      return;
+    }
+    var file = new File([dataUrlToBlob(u)], name, {type: dataUrlToBlob(u).type});
+    if (navigator.canShare && navigator.canShare({files: [file]}))
+      navigator.share({files: [file]}).catch(function(){});
+    else saveMediaToPhone(u, who);     // no share sheet here — a download is the next best thing
+  });
+}
 /* ---- full-screen viewer, shared by the gallery, the sheet and chat ---- */
 var lbCtx = null;
 function openViewer(src, opts){
@@ -6483,11 +6562,13 @@ function openViewer(src, opts){
   if (!src) return;
   $("lb-img").src = src;
   var acts = $("lb-acts"), html = "";
+  html += '<button data-op="phone"><span class="msr" style="font-size:17px">download</span>Save to phone</button>' +
+    '<button data-op="share"><span class="msr" style="font-size:17px">send</span>Share…</button>';
   if (opts.owner) {
     html += '<button data-op="av"><span class="msr" style="font-size:17px">person</span>' +
       'Make this their picture</button>';
     if (opts.pid) html += '<button data-op="del"><span class="msr" style="font-size:17px">delete</span>Delete</button>';
-    else html += '<button data-op="keep"><span class="msr" style="font-size:17px">image</span>Save to photos</button>';
+    else html += '<button data-op="keep"><span class="msr" style="font-size:17px">image</span>Save to their photos</button>';
   }
   acts.innerHTML = html;
   acts.querySelectorAll("[data-op]").forEach(function(b){
@@ -6498,6 +6579,8 @@ function openViewer(src, opts){
 function closeViewer(){ $("lbox").classList.remove("on"); $("lb-img").src = ""; lbCtx = null; }
 function viewerAct(op, src){
   var o = lbCtx || {}, ch = getChar(o.owner);
+  if (op === "phone") { saveMediaToPhone(src, ch && ch.name); return; }
+  if (op === "share") { shareMedia(src, ch && ch.name); return; }
   if (!ch) return;
   if (op === "av") {
     /* the avatar is a 256px square crop, not the full picture */

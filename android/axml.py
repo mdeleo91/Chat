@@ -158,6 +158,9 @@ def build_manifest(package, version_code, version_name):
           Elem("uses-permission", [A("name", "android.permission.FOREGROUND_SERVICE")]),
           Elem("uses-permission", [A("name", "android.permission.WAKE_LOCK")]),
           Elem("uses-permission", [A("name", "android.permission.POST_NOTIFICATIONS")]),
+          # "Save to phone" on Android 9 and older (newer ones add to the
+          # gallery through MediaStore without it); asked for only on use
+          Elem("uses-permission", [A("name", "android.permission.WRITE_EXTERNAL_STORAGE")]),
           Elem("application",
             # cleartext: reach a LAN model server at http://192.168.x.x — targetSdk 28
             # blocks plain HTTP otherwise

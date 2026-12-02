@@ -2,16 +2,22 @@ package com.pocketai.app;
 
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.ViewGroup;
 
 import android.view.WindowManager;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import android.webkit.JavascriptInterface;
@@ -74,6 +80,120 @@ public class MainActivity extends Activity {
                 }
             });
         }
+
+        /**
+         * Saves a picture or video (a data: URL) into the phone's own gallery
+         * — Pictures/PocketAI or Movies/PocketAI — where Google Photos and
+         * every other gallery app picks it up. Returns "ok", "perm" (storage
+         * access was needed and has just been asked for — tap again once
+         * allowed) or "err:<why>".
+         */
+        @JavascriptInterface
+        public String saveMedia(String dataUrl, String name) {
+            try {
+                Decoded d = decode(dataUrl);
+                boolean video = d.mime.startsWith("video/");
+                ContentValues v = new ContentValues();
+                v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                v.put(MediaStore.MediaColumns.MIME_TYPE, d.mime);
+                // MediaStore.MediaColumns.RELATIVE_PATH / IS_PENDING by name:
+                // API 29 columns, newer than the API 16 stubs this compiles against
+                if (Build.VERSION.SDK_INT >= 29) {
+                    v.put("relative_path", (video ? "Movies" : "Pictures") + "/PocketAI");
+                    v.put("is_pending", 1);
+                }
+                ContentResolver cr = getContentResolver();
+                Uri coll = video ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                                 : MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                Uri item;
+                try {
+                    item = cr.insert(coll, v);
+                } catch (SecurityException se) {
+                    askStorage();
+                    return "perm";
+                }
+                if (item == null) return "err:the gallery refused the file";
+                OutputStream os = cr.openOutputStream(item);
+                try { os.write(d.bytes); } finally { os.close(); }
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues done = new ContentValues();
+                    done.put("is_pending", 0);
+                    cr.update(item, done, null, null);
+                }
+                return "ok";
+            } catch (SecurityException se) {
+                askStorage();
+                return "perm";
+            } catch (Throwable t) {
+                return "err:" + t.getClass().getSimpleName() + ": " + t.getMessage();
+            }
+        }
+
+        /**
+         * Opens the system share sheet with the picture or video, so it can go
+         * to Google Photos, Drive, Files, a messaging app — anything that
+         * takes one. The file is written to cache/share and served read-only
+         * by PhotoProvider for the app that's chosen.
+         */
+        @JavascriptInterface
+        public String shareMedia(String dataUrl, String name) {
+            try {
+                Decoded d = decode(dataUrl);
+                File f = PhotoProvider.shareFile(MainActivity.this, name);
+                FileOutputStream os = new FileOutputStream(f);
+                try { os.write(d.bytes); } finally { os.close(); }
+                final Uri u = Uri.parse("content://" + PhotoProvider.AUTHORITY + "/share/" + f.getName());
+                final Intent it = new Intent(Intent.ACTION_SEND);
+                it.setType(d.mime);
+                it.putExtra(Intent.EXTRA_STREAM, u);
+                it.setClipData(ClipData.newRawUri(name, u));
+                it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            Intent ch = Intent.createChooser(it, "Save or share");
+                            ch.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            startActivity(ch);
+                        } catch (Exception ignored) { }
+                    }
+                });
+                return "ok";
+            } catch (Throwable t) {
+                return "err:" + t.getClass().getSimpleName() + ": " + t.getMessage();
+            }
+        }
+    }
+
+    /** a data: URL split into its type and bytes */
+    private static class Decoded { String mime; byte[] bytes; }
+    private static Decoded decode(String dataUrl) {
+        int comma = dataUrl.indexOf(',');
+        if (!dataUrl.startsWith("data:") || comma < 0) throw new IllegalArgumentException("not a data URL");
+        String head = dataUrl.substring(5, comma);
+        Decoded d = new Decoded();
+        int semi = head.indexOf(';');
+        d.mime = (semi >= 0 ? head.substring(0, semi) : head);
+        if (d.mime.length() == 0) d.mime = "image/jpeg";
+        d.bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
+        return d;
+    }
+
+    /**
+     * Android 9 and older (and some 10s running this targetSdk-28 app in
+     * legacy storage mode) need storage permission to add to the gallery.
+     * requestPermissions is API 23, newer than the stubs — called by
+     * reflection; minSdk is 24 so it always exists at runtime.
+     */
+    private void askStorage() {
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                try {
+                    Activity.class.getMethod("requestPermissions", String[].class, int.class)
+                        .invoke(MainActivity.this,
+                            new String[]{"android.permission.WRITE_EXTERNAL_STORAGE"}, 9);
+                } catch (Throwable ignored) { }
+            }
+        });
     }
 
     @Override
