@@ -442,25 +442,70 @@
   .photocol{display:flex;flex-direction:column;gap:8px;align-items:flex-start;flex:1;min-width:0}
   .photocol .btn{padding:9px 16px;font-size:13.5px}
   .phint{font-size:11.5px;color:var(--mist);line-height:1.4}
-  /* routine blocks, calendar events and life events in the character editor */
-  .rt{border:1px solid var(--line);border-radius:12px;padding:8px 10px;margin-top:8px;
-    display:flex;flex-direction:column;gap:7px}
-  .rt .rl{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--mist)}
-  .field .rt input,.field .rt select,.field .rtin{width:auto;background:var(--surface);
-    border:1px solid var(--line);border-radius:8px;padding:6px 8px;font-size:13.5px;color:var(--ink);
-    font-family:inherit;outline:none}
-  .field .rt input.grow,.field .rtin.grow{flex:1;min-width:0;width:100%}
-  .dchip{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--surface);
-    color:var(--mist);font-size:11.5px;font-weight:700;cursor:pointer;padding:0;font-family:inherit}
+  /* routine, calendar and life events in the character editor: a compact
+     list per section (one line per item), edited in a bottom sheet */
+  .llist{margin-top:10px;border-radius:12px;background:var(--surface);overflow:hidden}
+  .lrow{display:flex;align-items:center;gap:12px;padding:10px 12px;border:none;
+    border-bottom:1px solid var(--line);background:none;width:100%;text-align:left;
+    font-family:inherit;color:var(--ink);cursor:pointer}
+  .lrow:last-child{border-bottom:none}
+  .lrow .lt{width:62px;flex-shrink:0;font-size:12.5px;font-weight:700;line-height:1.35;
+    font-variant-numeric:tabular-nums}
+  .lrow .lt span{display:block;color:var(--mist);font-weight:500}
+  .lrow .lm{flex:1;min-width:0}
+  .lrow .lm b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis}
+  .lrow .lm span{display:block;font-size:12px;color:var(--mist);margin-top:1px;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .lrow .lm span.msr{display:inline;font-size:12px;vertical-align:-1px;margin:0}
+  .lrow .lx{background:none;border:none;color:var(--mist);cursor:pointer;padding:4px;
+    display:flex;flex-shrink:0}
+  .lpill{font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;flex-shrink:0}
+  .lpill.free{background:var(--acc-soft);color:var(--acc-deep)}
+  .lpill.busy{background:rgba(245,158,11,.16);color:#D97706}
+  .lpill.asleep{background:rgba(99,102,241,.16);color:#6366F1}
+  .ldate{width:44px;flex-shrink:0;text-align:center;border-radius:10px;background:var(--card);
+    padding:4px 0 5px}
+  .ldate small{display:block;font-size:9.5px;font-weight:800;letter-spacing:.6px;color:var(--danger)}
+  .ldate b{display:block;font-size:17px;font-weight:800;line-height:1.1}
+  .lempty{padding:14px 12px;font-size:13px;color:var(--mist);text-align:center}
+  .lacts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .lact{display:inline-flex;align-items:center;gap:5px;border:none;background:var(--acc-soft);
+    color:var(--acc-deep);font-family:inherit;font-size:13px;font-weight:700;border-radius:999px;
+    padding:7px 13px 7px 10px;cursor:pointer}
+  .lact .msr{font-size:16px}
+  .lact:disabled{opacity:.6}
+  .lswrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;
+    font-size:14px;color:var(--ink)}
+  .field input.sw,input.sw{-webkit-appearance:none;appearance:none;width:42px;height:24px;
+    border-radius:12px;background:var(--line);position:relative;flex-shrink:0;cursor:pointer;
+    transition:background .2s;margin:0;border:none}
+  input.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .2s}
+  input.sw:checked{background:var(--acc)}
+  input.sw:checked::after{transform:translateX(18px)}
+  /* the edit sheet */
+  .esh-t{font-size:17px;font-weight:800;margin:0 2px 4px;color:var(--ink)}
+  .esh-l{font-size:11px;font-weight:800;letter-spacing:.6px;color:var(--mist);margin:14px 2px 6px}
+  .esh-in{width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:10px 12px;font-size:15px;color:var(--ink);font-family:inherit;outline:none;min-height:44px}
+  .esh-in:focus{border-color:var(--acc)}
+  .esh-row{display:flex;gap:8px;align-items:center}
+  .esh-row .esh-in{flex:1;min-width:0}
+  .esh-row .to{color:var(--mist);font-size:13px}
+  .seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px}
+  .seg button{flex:1;border:none;background:none;border-radius:9px;padding:8px 0;font-family:inherit;
+    font-size:13.5px;font-weight:700;color:var(--mist);cursor:pointer}
+  .seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+  .esh-sw{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;
+    font-size:14.5px;color:var(--ink)}
+  .esh-foot{display:flex;gap:10px;margin-top:20px}
+  .esh-foot .btn{flex:1;padding:12px}
+  .esh-foot .btn.ghost.danger{color:var(--danger)}
+  .dchips{display:flex;justify-content:space-between;gap:4px}
+  .dchip{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--card);
+    color:var(--mist);font-size:12.5px;font-weight:700;cursor:pointer;padding:0;font-family:inherit}
   .dchip.on{background:var(--acc);border-color:var(--acc);color:#fff}
-  .rt .rx2{margin-left:auto;background:none;border:none;color:var(--mist);cursor:pointer;padding:2px;
-    display:flex;align-items:center}
-  .rt .lftxt{flex:1;min-width:0;font-size:14px;color:var(--ink)}
-  .rtbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
-  .rtbtns .btn{padding:8px 14px;font-size:13px}
-  .field label.rtcheck{display:flex;gap:8px;align-items:center;font-size:13.5px;font-weight:600;
-    color:var(--ink);letter-spacing:0;margin:8px 0}
-  .field .rtcheck input{width:auto;margin:0}
   /* insert bar that rides above the keyboard while a profile field has focus */
   .macrobar{position:absolute;left:0;right:0;bottom:0;display:none;gap:8px;align-items:center;
     background:var(--surface);border-top:1px solid var(--line);z-index:6;
@@ -859,45 +904,29 @@
         Both shape replies right away — and word-for-word once a text engine is set under Settings → Engines &amp; keys.</div>
       <div class="field"><label>ROLE / TAGLINE</label><input id="nc-tag" placeholder="e.g. Film noir detective"></div>
       <div class="field"><label>STATUS MESSAGE</label><input id="nc-status" placeholder="e.g. it was a dark and stormy night…"></div>
-      <div class="field"><label>DAILY ROUTINE</label>
-        <div class="phint">Their usual week, matched against the story clock: what they're doing when you
-          text shapes how they answer and shows under their name. Add a block for each part of their
-          day — which days, from when to when, what they're doing, and whether that leaves them free,
-          busy or asleep. Leave it empty and one is written for them.</div>
-        <div id="rt-rows"></div>
+      <div class="field lfield"><label>DAILY ROUTINE</label>
+        <div class="phint">Their usual week. What they're doing when you text shapes how they reply.</div>
+        <div class="llist" id="rt-rows"></div>
         <textarea id="nc-routine" hidden></textarea>
-        <div class="rtbtns">
-          <button class="btn ghost" id="rt-add"><span class="msr" style="font-size:16px;vertical-align:-3px">add</span> Add block</button>
-          <button class="btn ghost" id="nc-routine-ai"><span class="msr" style="font-size:16px;vertical-align:-3px">auto_awesome</span> Write with AI</button>
-        </div>
-        <div class="phint" style="padding-top:6px">Write with AI reads the profile above — including changes you haven't saved yet — and fills in their week and their calendar for the year, all of it editable before saving.</div></div>
-      <div class="field"><label>CALENDAR</label>
-        <div class="phint">Dated things in their life — an exam, a trip, a date, their birthday. Everything
-          from two days ago to two weeks ahead is on their mind in conversation. An event with a start
-          time takes over their routine while it's on; leave the times empty for an all-day one.</div>
-        <div id="ev-rows"></div>
-        <div class="rtbtns">
-          <button class="btn ghost" id="ev-add"><span class="msr" style="font-size:16px;vertical-align:-3px">calendar_month</span> Add event</button>
-          <button class="btn ghost" id="ev-bday"><span class="msr" style="font-size:16px;vertical-align:-3px">add</span> Add birthday</button>
-          <button class="btn ghost" id="ev-ai"><span class="msr" style="font-size:16px;vertical-align:-3px">auto_awesome</span> Write with AI</button>
-        </div>
-        <div class="phint" style="padding-top:6px">Write with AI works out their year from the profile and routine —
-          birthdays, holidays, exams, deadlines, trips. It replaces only what AI wrote before; your own events stay.
-          Leave the calendar empty and one is written for them.</div></div>
-      <div class="field"><label>LIFE EVENTS</label>
-        <div class="phint">Things that happen to them — a cold, a rotten day, some good news. While one is
-          going on it colours how they feel and what they talk about; some, like being sick, keep them
-          home instead of at work or school.</div>
-        <label class="rtcheck"><input type="checkbox" id="lf-on"> Let random things happen to them now and then</label>
-        <div id="lf-rows"></div>
-        <div class="rt">
-          <input class="rtin grow" id="lf-text" maxlength="120" placeholder="Something going on, e.g. sick with a cold">
-          <div class="rl">lasts <input class="rtin" id="lf-days" type="number" min="1" max="30" value="2" style="width:62px"> days
-            <label class="rtcheck" style="margin:0 0 0 8px!important"><input type="checkbox" id="lf-rep"> keeps them home</label></div>
-        </div>
-        <div class="rtbtns">
-          <button class="btn ghost" id="lf-add"><span class="msr" style="font-size:16px;vertical-align:-3px">add</span> Add</button>
-          <button class="btn ghost" id="lf-rand"><span class="msr" style="font-size:16px;vertical-align:-3px">auto_awesome</span> Surprise me</button>
+        <div class="lacts">
+          <button class="lact" id="rt-add"><span class="msr">add</span>Add</button>
+          <button class="lact" id="nc-routine-ai"><span class="msr">auto_awesome</span>Write with AI</button>
+        </div></div>
+      <div class="field lfield"><label>CALENDAR</label>
+        <div class="phint">Exams, trips, birthdays — dates that are on their mind.</div>
+        <div class="llist" id="ev-rows"></div>
+        <div class="lacts">
+          <button class="lact" id="ev-add"><span class="msr">add</span>Add</button>
+          <button class="lact" id="ev-bday"><span class="msr">calendar_month</span>Birthday</button>
+          <button class="lact" id="ev-ai"><span class="msr">auto_awesome</span>Write with AI</button>
+        </div></div>
+      <div class="field lfield"><label>LIFE EVENTS</label>
+        <div class="phint">What's going on with them — a cold, a rotten day, good news.</div>
+        <div class="llist" id="lf-rows"></div>
+        <div class="lswrow"><span>Random things happen now and then</span><input type="checkbox" class="sw" id="lf-on"></div>
+        <div class="lacts">
+          <button class="lact" id="lf-add"><span class="msr">add</span>Add</button>
+          <button class="lact" id="lf-rand"><span class="msr">auto_awesome</span>Surprise me</button>
         </div></div>
       <div style="height:24px"></div>
     </div>
@@ -7989,20 +8018,21 @@ $("nc-refs").addEventListener("click", function(e){
   if (e.target.closest && e.target.closest(".refadd")) $("nc-ref-file").click();
 });
 /* ---- routine / calendar / life editors ----
-   The routine is still stored as the plain lines the engine reads
-   (weekdays 09:00-17:30 | at work | busy); the rows here are just a way
-   to build them, written back into the hidden #nc-routine on every change
-   so saving, and the Write-with-AI button, work on the same text. */
+   Each section is a compact list — one line per routine block, date or
+   life event — and tapping one (or Add) opens it in the bottom sheet. The
+   routine is still stored as the plain lines the engine reads (weekdays
+   09:00-17:30 | at work | busy); the list is written back into the hidden
+   #nc-routine on every change, so saving and Write with AI work on the same
+   text. */
 var editRt = [], editEv = [], editLife = [], editCalWritten = false;
 var DCHIP = [["mon","M"],["tue","T"],["wed","W"],["thu","T"],["fri","F"],["sat","S"],["sun","S"]];
+var DAYNAME = {mon:"Mon", tue:"Tue", wed:"Wed", thu:"Thu", fri:"Fri", sat:"Sat", sun:"Sun"};
+var MON3 = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
 function pad2(n){ return ("0" + n).slice(-2); }
 function minsHHMM(m){ return pad2(Math.floor(m / 60)) + ":" + pad2(m % 60); }
 function daysToSet(spec){
   var on = {};
-  DCHIP.forEach(function(d){
-    var i = DAY_KEYS.indexOf(d[0]);
-    on[d[0]] = dayMatches(spec, i);
-  });
+  DCHIP.forEach(function(d){ on[d[0]] = dayMatches(spec, DAY_KEYS.indexOf(d[0])); });
   return on;
 }
 function setToDays(on){
@@ -8012,6 +8042,14 @@ function setToDays(on){
   if (ks.join(",") === "sat,sun") return "weekends";
   return ks.join(",");
 }
+function daysLabel(on){
+  var spec = setToDays(on);
+  if (spec === "daily") return "Every day";
+  if (spec === "weekdays") return "Weekdays";
+  if (spec === "weekends") return "Weekends";
+  return spec ? spec.split(",").map(function(k){ return DAYNAME[k]; }).join(", ") : "No days";
+}
+function clockOf(hm){ var m = hhmm(hm || ""); return m === null ? "" : minsClock(m); }
 function loadRoutineRows(text){
   editRt = parseRoutine(text).map(function(b){
     return {on: daysToSet(b.days), from: minsHHMM(b.from), to: minsHHMM(b.to), doing: b.doing, state: b.state};
@@ -8025,82 +8063,85 @@ function syncRoutineText(){
     return days + " " + b.from + "-" + b.to + " | " + doing + " | " + b.state;
   }).filter(Boolean).join("\n");
 }
-function stateSelect(v, opts){
-  return '<select>' + opts.map(function(o){
-    return '<option value="' + o + '"' + (o === v ? " selected" : "") + '>' + o + '</option>';
-  }).join("") + '</select>';
-}
-var RX_BTN = '<button class="rx2" title="Remove"><span class="msr" style="font-size:18px">close</span></button>';
+var RX_ICON = '<span class="msr" style="font-size:18px">close</span>';
+function emptyRow(box, text){ box.innerHTML = '<div class="lempty">' + text + '</div>'; }
 function renderRoutineRows(){
   var box = $("rt-rows"); box.innerHTML = "";
-  editRt.forEach(function(b, i){
-    var row = document.createElement("div"); row.className = "rt";
-    row.innerHTML = '<div class="rl">' + DCHIP.map(function(d){
-        return '<button class="dchip' + (b.on[d[0]] ? " on" : "") + '" data-d="' + d[0] + '">' + d[1] + '</button>';
-      }).join("") + RX_BTN + '</div>' +
-      '<div class="rl"><input type="time" class="f"> to <input type="time" class="t">' +
-      stateSelect(b.state, ["free", "busy", "asleep"]) + '</div>' +
-      '<input class="grow d" maxlength="100" placeholder="What they\'re doing, e.g. at work at the bakery">';
-    row.querySelector(".f").value = b.from;
-    row.querySelector(".t").value = b.to;
-    row.querySelector(".d").value = b.doing;
-    row.querySelectorAll(".dchip").forEach(function(c){
-      c.onclick = function(){ b.on[c.dataset.d] = !b.on[c.dataset.d]; c.classList.toggle("on"); syncRoutineText(); };
-    });
-    row.querySelector(".f").onchange = function(){ b.from = this.value; syncRoutineText(); };
-    row.querySelector(".t").onchange = function(){ b.to = this.value; syncRoutineText(); };
-    row.querySelector("select").onchange = function(){ b.state = this.value; syncRoutineText(); };
-    row.querySelector(".d").oninput = function(){ b.doing = this.value; syncRoutineText(); };
-    row.querySelector(".rx2").onclick = function(){ editRt.splice(i, 1); renderRoutineRows(); };
-    box.appendChild(row);
-  });
   syncRoutineText();
+  if (!editRt.length) { emptyRow(box, "No routine yet — add a block, or let AI write their week."); return; }
+  /* shown in time order; stored order is kept (the first matching block wins) */
+  editRt.map(function(b, i){ return i; })
+    .sort(function(a, c){ return (hhmm(editRt[a].from) || 0) - (hhmm(editRt[c].from) || 0); })
+    .forEach(function(i){
+      var b = editRt[i], row = document.createElement("button");
+      row.type = "button"; row.className = "lrow";
+      row.innerHTML = '<div class="lt"></div><div class="lm"><b></b><span></span></div>' +
+        '<span class="lpill ' + b.state + '">' + b.state + '</span>';
+      row.querySelector(".lt").innerHTML = esc(clockOf(b.from)) + '<span>' + esc(clockOf(b.to)) + '</span>';
+      row.querySelector(".lm b").textContent = b.doing || "(nothing written)";
+      row.querySelector(".lm span").textContent = daysLabel(b.on);
+      row.onclick = function(){ openRoutineSheet(i); };
+      box.appendChild(row);
+    });
+}
+/* next time this date comes round (yearly ones roll forward), for ordering */
+function evNext(ev){
+  var d0 = new Date(storyNow()), today = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()).getTime();
+  var m = String(ev.date || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return Infinity;
+  var t = new Date(+m[1], +m[2] - 1, +m[3]).getTime();
+  if (ev.yearly) {
+    t = new Date(d0.getFullYear(), +m[2] - 1, +m[3]).getTime();
+    if (t < today) t = new Date(d0.getFullYear() + 1, +m[2] - 1, +m[3]).getTime();
+  }
+  return t < today ? 1e15 + t : t;      // past one-offs sink to the bottom
 }
 function renderEventRows(){
   var box = $("ev-rows"); box.innerHTML = "";
-  editEv.forEach(function(ev, i){
-    var row = document.createElement("div"); row.className = "rt";
-    row.innerHTML = '<div class="rl"><input class="grow ti" maxlength="80" placeholder="What it is, e.g. chemistry exam">' + RX_BTN + '</div>' +
-      '<div class="rl"><input type="date" class="dt"> <input type="time" class="f"> to <input type="time" class="t"></div>' +
-      '<div class="rl">' + stateSelect(ev.state || "busy", ["busy", "free"]) +
-      '<label class="rtcheck" style="margin:0 0 0 6px"><input type="checkbox" class="yr"> every year</label></div>';
-    row.querySelector(".ti").value = ev.title || "";
-    row.querySelector(".dt").value = ev.date || "";
-    row.querySelector(".f").value = ev.from || "";
-    row.querySelector(".t").value = ev.to || "";
-    row.querySelector(".yr").checked = !!ev.yearly;
-    row.querySelector(".ti").oninput = function(){ ev.title = this.value; };
-    row.querySelector(".dt").onchange = function(){ ev.date = this.value; };
-    row.querySelector(".f").onchange = function(){ ev.from = this.value; };
-    row.querySelector(".t").onchange = function(){ ev.to = this.value; };
-    row.querySelector("select").onchange = function(){ ev.state = this.value; };
-    row.querySelector(".yr").onchange = function(){ ev.yearly = this.checked; };
-    row.querySelector(".rx2").onclick = function(){ editEv.splice(i, 1); renderEventRows(); };
-    box.appendChild(row);
-  });
+  if (!editEv.length) { emptyRow(box, "Nothing on their calendar yet."); return; }
+  editEv.map(function(ev, i){ return i; })
+    .sort(function(a, c){ return evNext(editEv[a]) - evNext(editEv[c]); })
+    .forEach(function(i){
+      var ev = editEv[i], row = document.createElement("button");
+      var m = String(ev.date || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      row.type = "button"; row.className = "lrow";
+      row.innerHTML = '<div class="ldate"><small>' + (m ? MON3[+m[2] - 1] : "—") + '</small><b>' +
+        (m ? +m[3] : "?") + '</b></div><div class="lm"><b></b><span></span></div>';
+      row.querySelector(".lm b").textContent = ev.title || "(untitled)";
+      var sub = [];
+      if (ev.from) sub.push(clockOf(ev.from) + (ev.to ? " – " + clockOf(ev.to) : ""));
+      else sub.push("All day");
+      if (ev.yearly) sub.push("every year");
+      else if (m) sub.push(m[1]);
+      row.querySelector(".lm span").innerHTML = esc(sub.join(" · ")) +
+        (ev.ai ? ' · <span class="msr">auto_awesome</span>' : "");
+      row.onclick = function(){ openEventSheet(i); };
+      box.appendChild(row);
+    });
 }
 function renderLifeRows(){
   var box = $("lf-rows"), now = storyNow(); box.innerHTML = "";
-  editLife.filter(function(e){ return e.until > now; }).forEach(function(e){
-    var row = document.createElement("div"); row.className = "rt";
+  var live = editLife.filter(function(e){ return e.until > now; });
+  if (!live.length) { emptyRow(box, "Nothing going on right now."); return; }
+  live.forEach(function(e){
+    var row = document.createElement("div"); row.className = "lrow"; row.style.cursor = "default";
     var left = Math.max(1, Math.round((e.until - now) / 36e5));
-    row.innerHTML = '<div class="rl"><span class="lftxt"></span>' + RX_BTN + '</div>' +
-      '<div class="rl"></div>';
-    row.querySelector(".lftxt").textContent = e.text;
-    row.querySelectorAll(".rl")[1].textContent = (e.from > now ? "starts later · " : "going on now · ") +
-      (left < 36 ? "about " + left + " more hour" + (left === 1 ? "" : "s") : "about " + Math.round(left / 24) + " more days") +
+    row.innerHTML = '<div class="lm"><b></b><span></span></div>' +
+      '<button type="button" class="lx" title="Remove">' + RX_ICON + '</button>';
+    row.querySelector(".lm b").textContent = e.text;
+    row.querySelector(".lm span").textContent =
+      (left < 36 ? left + " more hour" + (left === 1 ? "" : "s") : Math.round(left / 24) + " more days") +
       (e.replace ? " · keeps them home" : "") + (e.rnd ? " · happened on its own" : "");
-    row.querySelector(".rx2").onclick = function(){ editLife.splice(editLife.indexOf(e), 1); renderLifeRows(); };
+    row.querySelector(".lx").onclick = function(){ editLife.splice(editLife.indexOf(e), 1); renderLifeRows(); };
     box.appendChild(row);
   });
 }
 function loadLifeEditors(ch){
   loadRoutineRows(ch ? (ch.routine || "") : "");
   editEv = ch ? JSON.parse(JSON.stringify(ch.events || [])) : [];
-  editCalWritten = false;
   editLife = ch ? JSON.parse(JSON.stringify(ch.life || [])) : [];
+  editCalWritten = false;
   $("lf-on").checked = !ch || ch.lifeOn !== false;
-  $("lf-text").value = ""; $("lf-days").value = "2"; $("lf-rep").checked = false;
   renderEventRows(); renderLifeRows();
 }
 /* what goes onto the character when the form is saved */
@@ -8116,34 +8157,148 @@ function lifeEditorValues(){
     lifeOn: $("lf-on").checked
   };
 }
-$("rt-add").onclick = function(){
-  editRt.push({on: daysToSet("weekdays"), from: "09:00", to: "17:00", doing: "", state: "busy"});
-  renderRoutineRows();
-  var ds = $("rt-rows").querySelectorAll(".d"); if (ds.length) ds[ds.length - 1].focus();
-};
-$("ev-add").onclick = function(){
-  editEv.push({id: "e" + Date.now(), title: "", date: ymd(new Date(storyNow())), from: "", to: "", state: "busy", yearly: false});
-  renderEventRows();
-  var ts = $("ev-rows").querySelectorAll(".ti"); if (ts.length) ts[ts.length - 1].focus();
-};
+/* ---- the edit sheet ----
+   Works on a copy; Done writes it back, Delete removes the original, and
+   tapping outside (or Cancel on a new one) leaves everything as it was. */
+function eshOpen(html, wire){
+  var sh = $("asheet");
+  sh.innerHTML = '<div class="grip"></div>' + html;
+  sh.style.maxHeight = "88%"; sh.style.overflowY = "auto";
+  wire(sh);
+  openSheet();
+}
+function segHTML(id, opts, val){
+  return '<div class="seg" id="' + id + '">' + opts.map(function(o){
+    return '<button type="button" data-v="' + o[0] + '"' + (o[0] === val ? ' class="on"' : '') + '>' + o[1] + '</button>';
+  }).join("") + '</div>';
+}
+function wireSeg(sh, id, cb){
+  var seg = sh.querySelector("#" + id);
+  seg.querySelectorAll("button").forEach(function(b){
+    b.onclick = function(){
+      seg.querySelectorAll("button").forEach(function(x){ x.classList.toggle("on", x === b); });
+      cb(b.dataset.v);
+    };
+  });
+}
+function footHTML(isNew){
+  return '<div class="esh-foot">' + (isNew ? '<button type="button" class="btn ghost" id="esh-cancel">Cancel</button>'
+    : '<button type="button" class="btn ghost danger" id="esh-del">Delete</button>') +
+    '<button type="button" class="btn" id="esh-done">' + (isNew ? "Add" : "Done") + '</button></div>';
+}
+function openRoutineSheet(i){
+  var isNew = i == null;
+  var d = isNew ? {on: daysToSet("weekdays"), from: "09:00", to: "17:00", doing: "", state: "busy"}
+                : JSON.parse(JSON.stringify(editRt[i]));
+  eshOpen('<div class="esh-t">' + (isNew ? "New routine block" : "Routine block") + '</div>' +
+    '<div class="esh-l">DAYS</div><div class="dchips">' + DCHIP.map(function(c){
+      return '<button type="button" class="dchip' + (d.on[c[0]] ? " on" : "") + '" data-d="' + c[0] + '">' + c[1] + '</button>';
+    }).join("") + '</div>' +
+    '<div class="esh-l">TIME</div><div class="esh-row"><input type="time" class="esh-in" id="esh-f">' +
+      '<span class="to">to</span><input type="time" class="esh-in" id="esh-to"></div>' +
+    '<div class="esh-l">WHAT THEY\'RE DOING</div>' +
+      '<input class="esh-in" id="esh-do" maxlength="100" placeholder="e.g. at work at the bakery">' +
+    '<div class="esh-l">THAT MAKES THEM</div>' +
+      segHTML("esh-st", [["free", "Free"], ["busy", "Busy"], ["asleep", "Asleep"]], d.state) +
+    footHTML(isNew), function(sh){
+    sh.querySelector("#esh-f").value = d.from; sh.querySelector("#esh-to").value = d.to;
+    sh.querySelector("#esh-do").value = d.doing;
+    sh.querySelectorAll(".dchip").forEach(function(c){
+      c.onclick = function(){ d.on[c.dataset.d] = !d.on[c.dataset.d]; c.classList.toggle("on"); };
+    });
+    wireSeg(sh, "esh-st", function(v){ d.state = v; });
+    var del = sh.querySelector("#esh-del"), cancel = sh.querySelector("#esh-cancel");
+    if (del) del.onclick = function(){ editRt.splice(i, 1); closeSheet(); renderRoutineRows(); };
+    if (cancel) cancel.onclick = closeSheet;
+    sh.querySelector("#esh-done").onclick = function(){
+      d.from = sh.querySelector("#esh-f").value; d.to = sh.querySelector("#esh-to").value;
+      d.doing = sh.querySelector("#esh-do").value.trim();
+      if (!d.doing) { sh.querySelector("#esh-do").focus(); toast("Say what they're doing"); return; }
+      if (!setToDays(d.on)) { toast("Pick at least one day"); return; }
+      if (hhmm(d.from) === null || hhmm(d.to) === null) { toast("Set both times"); return; }
+      if (isNew) editRt.push(d); else editRt[i] = d;
+      closeSheet(); renderRoutineRows();
+    };
+    if (isNew) setTimeout(function(){ sh.querySelector("#esh-do").focus(); }, 260);
+  });
+}
+function openEventSheet(i, preset){
+  var isNew = i == null;
+  var d = isNew ? (preset || {id: "e" + Date.now(), title: "", date: ymd(new Date(storyNow())), from: "", to: "",
+                              state: "busy", yearly: false})
+                : JSON.parse(JSON.stringify(editEv[i]));
+  var timed = !!d.from;
+  eshOpen('<div class="esh-t">' + (isNew ? "New date" : "Calendar date") + '</div>' +
+    '<div class="esh-l">WHAT IT IS</div>' +
+      '<input class="esh-in" id="esh-ti" maxlength="80" placeholder="e.g. chemistry exam">' +
+    '<div class="esh-l">DATE</div><input type="date" class="esh-in" id="esh-dt">' +
+    '<div class="esh-l">TIME</div>' + segHTML("esh-tm", [["all", "All day"], ["set", "Set a time"]], timed ? "set" : "all") +
+    '<div class="esh-row" id="esh-times" style="margin-top:8px' + (timed ? "" : ";display:none") + '">' +
+      '<input type="time" class="esh-in" id="esh-f"><span class="to">to</span>' +
+      '<input type="time" class="esh-in" id="esh-to"></div>' +
+    '<div class="esh-l">WHILE IT\'S ON THEY\'RE</div>' +
+      segHTML("esh-st", [["busy", "Busy"], ["free", "Free"]], d.state || "busy") +
+    '<div class="esh-sw"><span>Repeats every year</span><input type="checkbox" class="sw" id="esh-yr"></div>' +
+    footHTML(isNew), function(sh){
+    sh.querySelector("#esh-ti").value = d.title || "";
+    sh.querySelector("#esh-dt").value = d.date || "";
+    sh.querySelector("#esh-f").value = d.from || "09:00";
+    sh.querySelector("#esh-to").value = d.to || "";
+    sh.querySelector("#esh-yr").checked = !!d.yearly;
+    wireSeg(sh, "esh-tm", function(v){ timed = v === "set"; sh.querySelector("#esh-times").style.display = timed ? "" : "none"; });
+    wireSeg(sh, "esh-st", function(v){ d.state = v; });
+    var del = sh.querySelector("#esh-del"), cancel = sh.querySelector("#esh-cancel");
+    if (del) del.onclick = function(){ editEv.splice(i, 1); closeSheet(); renderEventRows(); };
+    if (cancel) cancel.onclick = closeSheet;
+    sh.querySelector("#esh-done").onclick = function(){
+      var t = sh.querySelector("#esh-ti").value.trim(), dt = sh.querySelector("#esh-dt").value;
+      if (!t) { sh.querySelector("#esh-ti").focus(); toast("Give it a name"); return; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dt)) { toast("Pick a date"); return; }
+      d.title = t; d.date = dt; d.yearly = sh.querySelector("#esh-yr").checked;
+      d.from = timed ? sh.querySelector("#esh-f").value : "";
+      d.to = timed ? sh.querySelector("#esh-to").value : "";
+      if (timed && hhmm(d.from) === null) { toast("Set a start time"); return; }
+      d.ai = false;                     // edited by hand: an AI rewrite leaves it alone
+      if (isNew) editEv.push(d); else editEv[i] = d;
+      closeSheet(); renderEventRows();
+    };
+    if (isNew && !d.title) setTimeout(function(){ sh.querySelector("#esh-ti").focus(); }, 260);
+  });
+}
+function openLifeSheet(){
+  var days = 2, home = false;
+  eshOpen('<div class="esh-t">Something going on</div>' +
+    '<div class="esh-l">WHAT\'S HAPPENING</div>' +
+      '<input class="esh-in" id="esh-lt" maxlength="120" placeholder="e.g. sick with a cold">' +
+    '<div class="esh-l">HOW LONG</div>' +
+      segHTML("esh-ld", [["1", "1 day"], ["2", "2 days"], ["4", "4 days"], ["7", "A week"]], "2") +
+    '<div class="esh-sw"><span>Keeps them home from work or school</span><input type="checkbox" class="sw" id="esh-lh"></div>' +
+    footHTML(true), function(sh){
+    wireSeg(sh, "esh-ld", function(v){ days = +v; });
+    sh.querySelector("#esh-cancel").onclick = closeSheet;
+    sh.querySelector("#esh-done").onclick = function(){
+      var t = sh.querySelector("#esh-lt").value.trim().replace(/\|/g, "/");
+      if (!t) { sh.querySelector("#esh-lt").focus(); toast("Say what's going on"); return; }
+      home = sh.querySelector("#esh-lh").checked;
+      var now = storyNow();
+      editLife.push({id: "l" + Date.now(), text: t.slice(0, 120), feel: "",
+                     replace: home ? "staying home — " + t.slice(0, 80) : "",
+                     from: now, until: now + days * 864e5});
+      closeSheet(); renderLifeRows();
+    };
+    setTimeout(function(){ sh.querySelector("#esh-lt").focus(); }, 260);
+  });
+}
+$("rt-add").onclick = function(){ openRoutineSheet(null); };
+$("ev-add").onclick = function(){ openEventSheet(null); };
 $("ev-bday").onclick = function(){
-  if (editEv.some(function(ev){ return /birthday/i.test(ev.title || "") && ev.yearly; })) {
-    toast("They already have a birthday on the calendar"); return;
-  }
-  editEv.push({id: "e" + Date.now(), title: "birthday", date: ymd(new Date(storyNow())), from: "", to: "", state: "free", yearly: true});
-  renderEventRows();
-  toast("Set the date — it repeats every year");
+  var have = editEv.map(function(ev, i){ return [ev, i]; })
+    .filter(function(x){ return /birthday/i.test(x[0].title || "") && x[0].yearly && !/'s birthday/i.test(x[0].title); })[0];
+  if (have) { openEventSheet(have[1]); return; }
+  openEventSheet(null, {id: "e" + Date.now(), title: "birthday", date: ymd(new Date(storyNow())),
+                        from: "", to: "", state: "free", yearly: true});
 };
-$("lf-add").onclick = function(){
-  var t = $("lf-text").value.trim().replace(/\|/g, "/");
-  if (!t) { $("lf-text").focus(); return; }
-  var days = Math.max(1, Math.min(30, parseInt($("lf-days").value, 10) || 1)), now = storyNow();
-  editLife.push({id: "l" + Date.now(), text: t.slice(0, 120), feel: "",
-                 replace: $("lf-rep").checked ? "staying home — " + t.slice(0, 80) : "",
-                 from: now, until: now + days * 864e5});
-  $("lf-text").value = ""; $("lf-rep").checked = false;
-  renderLifeRows();
-};
+$("lf-add").onclick = openLifeSheet;
 $("lf-rand").onclick = function(){
   var now = storyNow(), active = editLife.filter(function(e){ return e.until > now; }).map(function(e){ return e.text; });
   var pool = LIFE_POOL.filter(function(x){ return active.indexOf(x.text) < 0; });
@@ -8153,8 +8308,6 @@ $("lf-rand").onclick = function(){
   editLife.push(e); renderLifeRows();
   toast("Added: " + e.text + " — Save to keep it");
 };
-/* the editor's routine button: whatever the form says right now goes in,
-   a routine comes back into the box, and nothing is saved until Save */
 /* the profile as the form has it right now, saved or not */
 function formProfile(){
   return {name: $("nc-name").value.trim(), tag: $("nc-tag").value.trim(), age: $("nc-age").value.trim(),

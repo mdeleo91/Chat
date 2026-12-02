@@ -1,6 +1,6 @@
 {
-  "versionCode": 219,
-  "versionName": "0.99.4",
+  "versionCode": 220,
+  "versionName": "0.99.5",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Save pictures and videos out of the app. Open a photo full-screen, or long-press any photo or video in a chat, and you'll find Save to phone — it goes into your phone's gallery (a PocketAI album under Pictures, or Movies for videos), where Google Photos picks it up — and Share…, which opens Android's share sheet so you can send it to Google Photos, Drive, Files, a messaging app or anywhere else. On older Android versions the first save may ask for storage access. The old button that saves into a character's own photos is still there, now called Save to their photos."
+  "notes": "Cleaner routine, calendar and life-event editing. Each section in a character's profile is now a tidy list — one line per routine block (time, what they're doing, free/busy/asleep), one calendar-style tile per date, one line per thing going on — instead of rows of boxes and dropdowns. Tap any item, or Add, to edit it in a sheet from the bottom with day buttons, side-by-side times and Free / Busy / Asleep buttons. Shorter help text throughout."
 }
