@@ -1,6 +1,6 @@
 {
-  "versionCode": 220,
-  "versionName": "0.99.5",
+  "versionCode": 221,
+  "versionName": "0.99.6",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Cleaner routine, calendar and life-event editing. Each section in a character's profile is now a tidy list — one line per routine block (time, what they're doing, free/busy/asleep), one calendar-style tile per date, one line per thing going on — instead of rows of boxes and dropdowns. Tap any item, or Add, to edit it in a sheet from the bottom with day buttons, side-by-side times and Free / Busy / Asleep buttons. Shorter help text throughout."
+  "notes": "Characters remember more, and more reliably. They now keep track of what they've said about themselves (so their own details stay consistent), keep a short diary of notable days, track promises and open threads until they're done, and put dated plans you mention onto their calendar. Memories carry the date they were learned and get replaced when you correct them, instead of piling up contradictions. Sick spells and calendar dates that pass are written into their diary. Private diary entries and promises stay out of group chats. The log now shows how big each prompt is and what it's made of."
 }
