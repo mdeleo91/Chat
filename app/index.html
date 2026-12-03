@@ -3593,10 +3593,9 @@ function presence(ch){
   if (!r.doing) return {cls: "on", word: "online", what: fill(ch.status, ch)};
   if (r.state === "asleep" && stayingUp(ch, convo)) return {cls: "on", word: "online", what: "still up"};
   if (r.state === "asleep") return {cls: "off", word: "asleep", what: ""};
-  var mate = r.withId && getChar(r.withId);
+  var mate = r.withId && getChar(r.withId), wh = whereAt(ch);
   if (r.state === "busy" && !canText(ch, storyNow()))
-    return {cls: "off", word: "away", what: r.doing + (mate ? " \u00b7 with " + mate.name : "")};
-  var wh = whereAt(ch);
+    return {cls: "off", word: "away", what: r.doing + (mate ? " \u00b7 with " + mate.name : wh && wh.kind === "place" ? " \u00b7 " + wh.place.name : "")};
   return {cls: r.state === "busy" ? "busy" : "on", word: r.state === "busy" ? "busy" : "online",
           what: r.doing + (mate ? " · with " + mate.name : wh && wh.kind === "place" ? " · " + wh.place.name : "")};
 }
@@ -3670,6 +3669,7 @@ function writeRoutine(p, cb){
     "Write a believable weekly routine for this character, covering the full 24 hours. Infer it " +
     "from who they are: their job or school and its hours, how they sleep, what they do in the " +
     "evenings and at weekends.\n\n" + who +
+    (world().lat ? "They live in or around " + world().name + "; let the week fit that place.\n" : "") +
     "\nOne block per line, exactly in this form:\n" +
     "weekdays 07:00-08:00 | waking up, coffee, getting ready | free\n" +
     "Days: daily, weekdays, weekends, or a comma list like mon,wed,fri. 24-hour times; a block " +
@@ -7769,93 +7769,118 @@ function jsonIn(text){
   return mo ? JSON.parse(mo[0]) : null;
 }
 /* step(text) reports progress; cb(err, summary) */
-function setupWorld(ch, opts, step, cb){
+/* ---- where things happen ----
+   Nobody places a character. The routine, the calendar and what they decide
+   to do with their free time are the source of truth; this follows them.
+   Every activity gets a where — home, one of their real places, or out with
+   no fixed spot — remembered in ch.placeFor under the same key the phone
+   reachability check uses. Anything new that turns up (a rewritten routine,
+   a dentist appointment, tacos with a friend on a free evening) has no entry
+   yet, so the tick below notices and works it out. */
+function worldActivities(ch, t){
+  t = t === undefined ? storyNow() : t;
+  var out = [], seen = {}, asleep = {};
+  var add = function(x, st){
+    var k = reachKey(x); if (!k) return;
+    if (st === "asleep") asleep[k] = 1;
+    if (seen[k]) return; seen[k] = 1; out.push(x);
+  };
+  parseRoutine(ch && ch.routine).forEach(function(b){ if (b) add(b.doing, b.state); });
+  for (var i = 0; i < 7; i++) {
+    var d = new Date(t + i * 864e5);
+    (ch.events || []).forEach(function(ev){ if (evOnDay(ev, d) && evFrom(ev) !== null) add(ev.title, ev.state); });
+  }
+  var r = routineNow(ch, t);
+  if (r.doing && !r.because) add(r.doing, r.state);
+  return {list: out, asleep: asleep};
+}
+function worldMissing(ch, t){
+  var a = worldActivities(ch, t), pf = ch.placeFor || {};
+  return a.list.filter(function(x){ return pf[reachKey(x)] === undefined && !a.asleep[reachKey(x)]; });
+}
+function trackPlaces(ch, cb){
   var w = world();
-  if (!w.lat) { cb(new Error("Set the area first")); return; }
-  if (WORLDBUSY[ch.id]) { cb(new Error("Already working on " + ch.name)); return; }
+  if (!w.lat || WORLDBUSY[ch.id]) { cb(new Error("busy")); return; }
+  var first = !ch.home, area = areaOf(ch) || w;
+  var acts = worldActivities(ch), todo = worldMissing(ch).slice(0, 24);
+  ch.placeFor = ch.placeFor || {}; ch.places = ch.places || {};
+  Object.keys(acts.asleep).forEach(function(k){ if (ch.placeFor[k] === undefined) ch.placeFor[k] = "home"; });
+  var setHome = function(ar){
+    if (ch.home && ch.home.area === ar.name) return;
+    var ang = Math.random() * Math.PI * 2, r = (0.25 + Math.random() * 0.5) * ar.half;
+    ch.home = {lat: ar.lat + Math.sin(ang) * r, lon: ar.lon + Math.cos(ang) * r, area: ar.name};   // a point, never an address
+  };
+  if (!todo.length) { setHome(area); save(); cb(null, {added: 0}); return; }
   WORLDBUSY[ch.id] = true;
   var fin = function(err, sum){ WORLDBUSY[ch.id] = false; cb(err, sum); };
-  var keep = !opts.rewrite && (ch.routine || "").trim();
-  step("Working out " + ch.name + "’s week…");
+  var known = Object.keys(ch.places);
   completeOnce(REMOTE, [{role: "user", content:
-    "Place this character in a real area and say where their week happens.\n\n" + worldProfile(ch) +
-    "\nThey live in or around: " + w.name + ".\n\n" +
-    (keep ? "Their weekly routine is already written and must be kept exactly as it is:\n" + ch.routine + "\n\n"
-          : (ch.routine ? "Their current routine, for reference (rewrite it freely to fit the area):\n" + ch.routine + "\n\n" : "")) +
+    "Work out where each thing in this character's life happens.\n\n" + worldProfile(ch) +
+    "\nThey live in or around: " + area.name + ".\n\n" +
+    (known.length ? "Real places already in their life:\n" + known.map(function(k){
+      return "- " + k + ": " + ch.places[k].name + (ch.places[k].what ? " (" + ch.places[k].what + ")" : ""); }).join("\n") + "\n\n" : "") +
+    "Things they do:\n" + todo.map(function(x, i){ return (i + 1) + ". " + x; }).join("\n") + "\n\n" +
     "Reply with ONLY a JSON object:\n" +
-    "\"city\": empty, unless their description plainly says they live somewhere other than " + w.name +
-    " — then that place's name.\n" +
-    "\"venues\": the real-world places their week needs, 2 to 7 of them, each {\"id\": a short tag such as " +
-    "\"work\", \"school\", \"pool\", \"cafe\", \"gym\"; \"kind\": one of " + Object.keys(PLACE_KINDS).join(", ") +
-    "; \"search\": two or three words a map search would match for the specific sort of place (\"high school\", " +
-    "\"coffee shop\", \"law firm\", \"climbing gym\"); \"what\": what it is to them (\"where they work\")}. " +
-    "Only places a person goes OUT to. Never their home.\n" +
-    "\"routine\": " + (keep ? "the routine above, every line, unchanged, " : "a believable weekly routine covering the " +
-      "full 24 hours, 8 to 16 blocks, inferred from who they are and fitted to living in " + w.name + ", ") +
-    "as a list of {\"days\": \"daily\" | \"weekdays\" | \"weekends\" | a comma list like \"mon,wed,fri\"; \"from\": " +
-    "\"HH:MM\"; \"to\": \"HH:MM\" (24-hour, may run past midnight); \"doing\": a few plain words in the third " +
-    "person without their name; \"state\": \"free\" | \"busy\" | \"asleep\"; \"at\": \"home\", or the id of one of " +
-    "the venues, or \"out\" for somewhere not fixed (errands, commuting, out with friends)}.\n" +
-    "Every venue must be used by at least one block."}], 1700, function(err, text){
+    (first ? "\"city\": empty, unless their description plainly says they live somewhere other than " + area.name +
+      " — then that place's name.\n" : "") +
+    "\"where\": one entry per numbered line, in order. Each is \"home\", \"out\", or a place id.\n" +
+    "  home — done at home: getting up, meals in, winding down, gaming, chores, working from home.\n" +
+    "  a place id — anything that happens at a particular sort of place out in the world: work, school, " +
+    "practice, the gym, a cafe, a bar, a restaurant, shopping, an appointment, a class, a friend's regular spot. " +
+    "Use the id of a place already in their life when it is the same thing (the same job is the same " +
+    "building every time); otherwise make a new id and describe it under venues.\n" +
+    "  out — only for things with no fixed spot: commuting, driving, a walk, running errands around town.\n" +
+    "\"venues\": every NEW id used above, each {\"id\": a short tag such as \"work\", \"school\", \"pool\", " +
+    "\"cafe\", \"dentist\"; \"kind\": one of " + Object.keys(PLACE_KINDS).join(", ") + "; \"search\": two or three words " +
+    "a map search would match for that specific sort of place (\"high school\", \"coffee shop\", \"law firm\", " +
+    "\"taco restaurant\"); \"what\": what it is to them (\"where they work\")}. Never their home."}], 900,
+  function(err, text){
     if (err) { fin(err); return; }
     var plan = null;
     try { plan = jsonIn(text); } catch (e) { plan = null; }
-    var rows = plan && Array.isArray(plan.routine) ? plan.routine : [];
-    var lines = [], at = {};
-    rows.forEach(function(r){
-      if (!r || !r.doing) return;
-      var st = /^(free|busy|asleep)$/i.test(r.state || "") ? String(r.state).toLowerCase() : "free";
-      var line = String(r.days || "daily").toLowerCase() + " " + r.from + "-" + r.to + " | " +
-        String(r.doing).replace(/\|/g, "/").trim() + " | " + st;
-      var parsed = parseRoutine(line);
-      if (!parsed.length) return;
-      lines.push(line);
-      at[reachKey(parsed[0].doing)] = String(r.at || "home").toLowerCase().trim();
-    });
-    if (lines.length < 4) { fin(new Error("the plan came back unreadable")); return; }
-    var venues = (Array.isArray(plan.venues) ? plan.venues : []).filter(function(v){
-      return v && v.id && v.kind;
-    }).map(function(v){
+    var where = plan && Array.isArray(plan.where) ? plan.where : null;
+    if (!where || where.length !== todo.length) { fin(new Error("the answer came back unreadable")); return; }
+    where = where.map(function(x){ return String(x || "home").toLowerCase().trim().slice(0, 20); });
+    var venues = (Array.isArray(plan.venues) ? plan.venues : []).filter(function(v){ return v && v.id && v.kind; }).map(function(v){
       return {id: String(v.id).toLowerCase().trim().slice(0, 20), kind: PLACE_KINDS[v.kind] !== undefined ? v.kind : "other",
               search: String(v.search || v.kind).slice(0, 40), what: String(v.what || "").slice(0, 60)};
-    }).slice(0, 7);
-    var go = function(area){
+    }).filter(function(v){ return !ch.places[v.id] && where.indexOf(v.id) >= 0; }).slice(0, 7);
+    var go = function(ar){
       var lists = {};
       (function look(i){
-        if (i >= venues.length) { choose(area, lists); return; }
-        step("Looking for " + ch.name + "’s " + venues[i].id + " in " + area.name.split(",")[0] + "…");
-        findVenues(area, venues[i], function(e2, found){ lists[venues[i].id] = found || []; setTimeout(function(){ look(i + 1); }, 250); });
+        if (i >= venues.length) { choose(ar, lists); return; }
+        findVenues(ar, venues[i], function(e2, found){ lists[venues[i].id] = found || []; setTimeout(function(){ look(i + 1); }, 250); });
       })(0);
     };
-    var choose = function(area, lists){
+    var finish = function(ar, lists, picks){
+      var got = [], missing = [];
+      venues.forEach(function(v){
+        var l = lists[v.id] || [], n = parseInt(picks && picks[v.id], 10);
+        if (!l.length || (picks && n === 0)) { missing.push(v.id); return; }
+        var c = l[(n >= 1 && n <= l.length ? n : 1) - 1];
+        ch.places[v.id] = {id: v.id, kind: v.kind, what: v.what, name: c.name, addr: c.addr, lat: c.lat, lon: c.lon, osm: c.osm};
+        got.push(v.id + " → " + c.name);
+      });
+      /* a where that names nothing real falls back to "out", so it is settled
+         and not asked about again every tick */
+      todo.forEach(function(x, i){
+        var ref = where[i];
+        ch.placeFor[reachKey(x)] = ref === "home" || ref === "out" || ch.places[ref] ? ref : "out";
+      });
+      setHome(ar);
+      if (ar !== w && first) ch.area = ar;
+      worldPrune(ch);
+      save();
+      L("world", ch.name + ": " + todo.map(function(x){
+        var ref = ch.placeFor[reachKey(x)]; return x + " @ " + (ch.places[ref] ? ch.places[ref].name : ref); }).join(" · ") +
+        (missing.length ? " — nothing on the map for: " + missing.join(", ") : ""), true, 900);
+      fin(null, {added: got.length});
+    };
+    var choose = function(ar, lists){
       var have = venues.filter(function(v){ return lists[v.id].length; });
-      var done = function(picks){
-        var places = {};
-        have.forEach(function(v){
-          var n = parseInt(picks && picks[v.id], 10), c = lists[v.id][(n >= 1 && n <= lists[v.id].length ? n : 1) - 1];
-          if (picks && n === 0) return;
-          places[v.id] = {id: v.id, kind: v.kind, what: v.what, name: c.name, addr: c.addr, lat: c.lat, lon: c.lon, osm: c.osm};
-        });
-        /* home: a point in the area, never an address */
-        var ang = Math.random() * Math.PI * 2, r = (0.25 + Math.random() * 0.5) * area.half;
-        var home = ch.home && ch.home.area === area.name ? ch.home :
-          {lat: area.lat + Math.sin(ang) * r, lon: area.lon + Math.cos(ang) * r, area: area.name};
-        if (!keep) ch.routine = lines.join("\n").slice(0, 2400);
-        ch.places = places; ch.placeFor = at; ch.home = home;
-        if (area !== w) ch.area = area; else delete ch.area;
-        if (ch.custom || ch.edited) ch.edited = true;
-        save();
-        var missing = venues.filter(function(v){ return !places[v.id]; }).map(function(v){ return v.id; });
-        L("world", ch.name + " placed in " + area.name + ": " + (Object.keys(places).map(function(k){
-          return k + " → " + places[k].name; }).join(" · ") || "no places found") +
-          (missing.length ? " — nothing found for: " + missing.join(", ") : ""), true, 900);
-        ensureReach(ch);
-        fin(null, {places: Object.keys(places).length, missing: missing});
-      };
-      if (!have.length) { done(null); return; }
-      step("Choosing the places that suit " + ch.name + "…");
+      if (!have.length) { finish(ar, lists, null); return; }
       completeOnce(REMOTE, [{role: "user", content:
-        "Choose real places for this character from what a map search found in " + area.name + ".\n\n" + worldProfile(ch) + "\n" +
+        "Choose real places for this character from what a map search found in " + ar.name + ".\n\n" + worldProfile(ch) + "\n" +
         have.map(function(v){
           return v.id + " — " + (v.what || v.kind) + ":\n" + lists[v.id].map(function(c, i){
             return "  " + (i + 1) + ". " + c.name + (c.addr ? " (" + c.addr + ")" : ""); }).join("\n");
@@ -7866,14 +7891,47 @@ function setupWorld(ch, opts, step, cb){
       function(e3, t3){
         var picks = null;
         try { picks = e3 ? null : jsonIn(t3); } catch (e) { picks = null; }
-        done(picks);
+        finish(ar, lists, picks);
       });
     };
-    var city = plan && typeof plan.city === "string" ? plan.city.trim() : "";
+    var city = first && plan && typeof plan.city === "string" ? plan.city.trim() : "";
     if (city && city.toLowerCase() !== String(w.name).split(",")[0].toLowerCase() && city.length < 60)
-      geocodeArea(city, function(e1, a){ go(e1 || kmBetween(a, w) < 25 ? w : a); });
-    else go(w);
+      geocodeArea(city, function(e1, a){ go(e1 || kmBetween(a, w) < 25 ? area : a); });
+    else go(area);
   });
+}
+/* one-off things pile up; keep what the week and the coming days still use */
+function worldPrune(ch){
+  var live = {}; worldActivities(ch).list.forEach(function(x){ live[reachKey(x)] = 1; });
+  var keys = Object.keys(ch.placeFor || {});
+  if (keys.length > 70) keys.forEach(function(k, i){ if (!live[k] && i < keys.length - 40) delete ch.placeFor[k]; });
+  var used = {}; Object.keys(ch.placeFor).forEach(function(k){ used[ch.placeFor[k]] = 1; });
+  var ps = Object.keys(ch.places || {});
+  if (ps.length > 16) ps.forEach(function(k){ if (!used[k]) delete ch.places[k]; });
+}
+/* the follower: one character at a time, whoever has something unplaced */
+var WORLDTRY = {}, WORLDRUN = false;
+function worldTick(){
+  if (WORLDRUN || !world().lat || !useLLM() || document.hidden) return;
+  var now = Date.now();
+  var ch = S.chars.filter(function(c){
+    return (WORLDTRY[c.id] || 0) < now && (!c.home || worldMissing(c).length);
+  })[0];
+  if (!ch) return;
+  WORLDRUN = true; WORLDTRY[ch.id] = now + 60000;
+  trackPlaces(ch, function(err){
+    WORLDRUN = false;
+    if (err) { WORLDTRY[ch.id] = Date.now() + 600000; L("world", "couldn't work out " + ch.name + "'s places: " + (err.message || err), true); }
+    paintWorldVal();
+    if ($("v-map") && !$("v-map").classList.contains("right")) { renderMapList(); renderMapPins(false); }
+    setTimeout(worldTick, 1500);
+  });
+}
+setInterval(worldTick, 15000);
+setTimeout(worldTick, 4000);
+function worldReset(){
+  S.chars.forEach(function(c){ delete c.places; delete c.placeFor; delete c.home; delete c.area; });
+  WORLDTRY = {};
 }
 
 /* ---- where are they at story time t? ---- */
@@ -7881,13 +7939,19 @@ function whereAt(ch, t){
   if (!ch || !ch.home) return null;
   t = t === undefined ? storyNow() : t;
   if (Math.abs(storyNow() - t) < 6e4 && withUserNow(ch)) return {kind: "you", label: "with you"};
-  var r = routineNow(ch, t);
-  var ref = r.because ? "home" : r.doing ? (ch.placeFor || {})[reachKey(r.usual || r.doing)] : "home";
-  if (r.withId) ref = "out";
-  var pl = ref && ch.places && ch.places[ref];
+  var r = routineNow(ch, t), pf = ch.placeFor || {};
+  var ref = r.because || !r.doing ? "home" : pf[reachKey(r.doing)];
+  if (ref === undefined) ref = r.state === "asleep" ? "home" : "out";       // not worked out yet
+  var pl = ch.places && ch.places[ref];
+  /* together with someone: if this one's plan has no spot, they are wherever the other is */
+  if (!pl && ref !== "home" && r.withId) {
+    var o = getChar(r.withId), ro = o && o.home ? routineNow(o, t) : null;
+    var oref = ro && ro.doing ? (o.placeFor || {})[reachKey(ro.doing)] : null;
+    if (oref && o.places && o.places[oref]) pl = o.places[oref];
+  }
   if (pl) return {kind: "place", place: pl, label: pl.name, lat: pl.lat, lon: pl.lon, doing: r.doing};
-  if (ref === "out") return {kind: "out", label: "out and about", doing: r.doing};
-  return {kind: "home", label: "at home", lat: ch.home.lat, lon: ch.home.lon, doing: r.doing};
+  if (ref === "home") return {kind: "home", label: "at home", lat: ch.home.lat, lon: ch.home.lon, doing: r.doing};
+  return {kind: "out", label: "out and about", doing: r.doing};
 }
 /* told to the character: where they are standing, and the places they know */
 function placeBlock(ch, t){
@@ -7912,74 +7976,49 @@ function placeBlock(ch, t){
 function paintWorldVal(){
   var el = $("set-world-val"); if (!el) return;
   var w = world(), n = S.chars.filter(function(c){ return c.home; }).length;
-  el.textContent = w.lat ? String(w.name).split(",")[0] + " · " + n + " of " + S.chars.length + " placed" : "Not set";
+  el.textContent = w.lat ? String(w.name).split(",")[0] + (n < S.chars.length ? " · working out " + (S.chars.length - n) : "") : "Not set";
 }
 function openWorldSheet(){
-  var sh = $("asheet"), status = "", running = false, rewrite = true;
+  var sh = $("asheet"), status = "", timer = null;
   function paint(){
     var w = world();
     sh.innerHTML = '<div class="grip"></div>' +
-      '<div class="as-msg full">Where this profile’s world is. Each character gets real places there — ' +
-      'where they work, train, study, get coffee — and a schedule that fits, so the app always knows ' +
-      'where they are. Homes are only ever a rough area.</div>' +
+      '<div class="as-msg full">Where this profile’s world is. That is the only thing to set. From each ' +
+      'character’s routine, calendar and plans the app works out the real places their life happens in — ' +
+      'where they work, train, study, eat — and keeps following as those change. Homes are only ever a rough area.</div>' +
       '<div style="display:flex;gap:8px"><input class="srvinput" id="wd-area" style="flex:1;margin:0" ' +
         'placeholder="City or neighbourhood, e.g. Austin, Texas" value="' + esc(w.text || "") + '">' +
         '<button class="btn" id="wd-set" style="padding:10px 16px">Set</button></div>' +
       (w.lat ? '<div class="phint" style="padding:6px 4px 0">On the map as: ' + esc(w.name) + '</div>' : '') +
-      (w.lat ?
-        '<button class="as-btn" id="wd-rw" style="margin-top:12px"><span class="msr">calendar_month</span>' +
-          'Rewrite schedules to fit the area<span class="hint">' + (rewrite ? "on — replaces their current routine" : "off — keeps routines, only adds places") + '</span></button>' +
-        '<button class="as-btn" id="wd-all"><span class="msr">auto_awesome</span>Place everyone' +
-          '<span class="hint">' + S.chars.length + ' characters · 2 requests each</span></button>' +
-        '<div class="wdlist">' + S.chars.map(function(c){
+      (w.lat && !useLLM() ? '<div class="phint" style="padding:6px 4px 0;color:var(--danger)">Add your Z.ai key in Settings so places can be worked out.</div>' : '') +
+      (w.lat ? '<div class="wdlist">' + S.chars.map(function(c){
           var ks = Object.keys(c.places || {});
-          return '<button class="wdrow" data-id="' + c.id + '">' + avatarEl(c, "sm") +
-            '<span class="wdm"><b>' + esc(c.name) + '</b><span>' + (c.home
-              ? (ks.length ? esc(ks.map(function(k){ return c.places[k].name; }).join(" · ")) : "home only — no places found")
-              : "not placed yet") + '</span></span><span class="msr" style="font-size:18px;color:var(--mist)">' +
-            (c.home ? "refresh" : "add") + '</span></button>';
+          return '<div class="wdrow" style="cursor:default">' + avatarEl(c, "sm") +
+            '<span class="wdm"><b>' + esc(c.name) + '</b><span>' + (c.home && !worldMissing(c).length
+              ? (ks.length ? esc(ks.map(function(k){ return c.places[k].name; }).join(" · ")) : "at home all week")
+              : "working it out…") + '</span></span></div>';
         }).join("") + '</div>' : '') +
       (status ? '<div class="phint" id="wd-status" style="padding:10px 4px 0;color:var(--acc-deep)">' + esc(status) + '</div>' : '');
     $("wd-set").onclick = function(){
-      var v = $("wd-area").value.trim(); if (!v || running) return;
+      var v = $("wd-area").value.trim(); if (!v) return;
       status = "Finding " + v + " on the map…"; paint();
       geocodeArea(v, function(err, a){
         if (err) { status = String(err.message || err); paint(); return; }
-        var w2 = world(); w2.text = v; w2.name = a.name; w2.lat = a.lat; w2.lon = a.lon; w2.half = a.half;
-        save(); status = ""; paint(); paintWorldVal();
+        var w2 = world(), moved = w2.name && w2.name !== a.name;
+        if (moved && S.chars.some(function(c){ return c.home; }) &&
+            !confirm("Move this profile’s world to " + a.name.split(",")[0] + "? Everyone’s places are worked out again there.")) { status = ""; paint(); return; }
+        if (moved) worldReset();
+        w2.text = v; w2.name = a.name; w2.lat = a.lat; w2.lon = a.lon; w2.half = a.half;
+        save(); status = ""; paint(); paintWorldVal(); worldTick();
       });
     };
-    if ($("wd-rw")) $("wd-rw").onclick = function(){ rewrite = !rewrite; paint(); };
-    var run = function(ids){
-      if (running) return;
-      if (!useLLM()) { toast("Add your Z.ai key in Settings first"); return; }
-      running = true; var ok = 0;
-      (function next(i){
-        if (i >= ids.length) {
-          running = false; status = ok + " of " + ids.length + " placed."; paint(); paintWorldVal(); renderHome(); return;
-        }
-        var c = getChar(ids[i]); if (!c) { next(i + 1); return; }
-        setupWorld(c, {rewrite: rewrite}, function(t){ status = t; var el = $("wd-status"); if (el) el.textContent = t; else paint(); },
-          function(err, sum){
-            if (err) L("world", "couldn't place " + c.name + ": " + (err.message || err), true); else ok++;
-            status = err ? c.name + ": " + (err.message || err) : c.name + " placed."; paint();
-            setTimeout(function(){ next(i + 1); }, 400);
-          });
-      })(0);
-    };
-    if ($("wd-all")) $("wd-all").onclick = function(){
-      if (rewrite && !confirm("Rewrite every character's routine to fit " + world().name.split(",")[0] + "? Their current routines are replaced.")) return;
-      run(S.chars.map(function(c){ return c.id; }));
-    };
-    sh.querySelectorAll(".wdrow").forEach(function(b){
-      b.onclick = function(){
-        var c = getChar(b.dataset.id);
-        if (rewrite && (c.routine || "").trim() && !confirm("Rewrite " + c.name + "'s routine to fit the area?")) return;
-        run([c.id]);
-      };
-    });
   }
   paint(); openSheet();
+  /* the list fills in by itself while the sheet is open */
+  timer = setInterval(function(){
+    if (!$("wd-area") || !$("asheet").contains($("wd-area"))) { clearInterval(timer); return; }
+    if (document.activeElement !== $("wd-area") && !status) paint();
+  }, 4000);
 }
 
 /* ---- the map ---- */
@@ -8064,11 +8103,11 @@ function renderMapList(){
   });
   if (unplaced.length) {
     var foot = document.createElement("div"); foot.className = "duofoot";
-    foot.innerHTML = '<div class="listnote" style="text-align:center">' + unplaced.length + " not placed yet: " +
-      esc(unplaced.map(function(c){ return c.name; }).join(", ")) + '</div>' +
-      '<button class="btn ghost" id="map-more">Place them</button>';
+    foot.innerHTML = '<div class="listnote" style="text-align:center">' + (useLLM()
+      ? "Working out where " + esc(unplaced.map(function(c){ return c.name; }).join(", ")) + (unplaced.length > 1 ? " are…" : " is…")
+      : "Add your Z.ai key in Settings so places can be worked out.") + '</div>';
     list.appendChild(foot);
-    $("map-more").onclick = openWorldSheet;
+    worldTick();
   }
 }
 setInterval(function(){

@@ -1,6 +1,6 @@
 {
-  "versionCode": 233,
-  "versionName": "0.99.18",
+  "versionCode": 234,
+  "versionName": "0.99.19",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "App lock. Settings > App lock: set a password and the app asks for it (or your fingerprint) every time it opens and after you've been away. While the lock is on the app is hidden from screenshots and the recent-apps list. There is no password reset: forgetting it means erasing the app."
+  "notes": "Places now follow the characters on their own. Set the city once in Settings > World & places; the app works out where each routine block, calendar event and free-time plan happens and keeps up as those change. The Place buttons are gone."
 }
