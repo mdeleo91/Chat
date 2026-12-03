@@ -3827,7 +3827,7 @@ async function runGeneration(convo, ch, nudge, done){
     /* if their free time hasn't been decided yet, decide it first — so the
        reply and the status line agree — but never hold a reply up long */
     await Promise.race([new Promise(function(res){ decideFree(ch, res); }), sleepMs(8000)]);
-    var msgs = buildMessages(ch, convo, nudge);
+    var msgs = buildMessagesAsOf(ch, convo, nudge);
     ctxLog(ch, msgs);
     await remoteGenerate(msgs, onDelta, convo.id);
     txt = visible(txt).trim();
@@ -3843,7 +3843,7 @@ async function runGeneration(convo, ch, nudge, done){
       txt = "";
       if (liveEl) { liveEl.remove(); liveEl = null; }
       searchHits = found ? found.items : [];
-      var msgs2 = buildMessages(ch, convo, nudge);
+      var msgs2 = buildMessagesAsOf(ch, convo, nudge);
       msgs2.push({role: "assistant", content: "[search: " + q + "]"});
       msgs2.push({role: "user", content: found
         ? "[What you found when you searched “" + q + "”:\n" + found.text + "]\n" +
@@ -4860,7 +4860,29 @@ function lastMsg(id){ var a = S.msgs[id]; return a && a.length ? a[a.length-1] :
      when you set it, so a long conversation can stay inside one evening;
    - real time: it simply is your phone's clock. */
 function clockLive(){ return !!(S.clock && S.clock.mode === "live"); }
-function storyNow(){ return clockLive() ? Date.now() : ((S.clock && S.clock.t) || Date.now()); }
+/* STORY_ASOF: set only for the instant a prompt is being put together for a
+   reply that belongs to an earlier moment (someone answering when they got
+   out of practice, written now because the app was closed then). Everything
+   the prompt says about the time, their day and how long ago things were
+   said is then true of that moment rather than of this one. */
+var STORY_ASOF = 0, ASOF = {};
+function storyNow(){
+  if (STORY_ASOF) return STORY_ASOF;
+  return clockLive() ? Date.now() : ((S.clock && S.clock.t) || Date.now());
+}
+function buildMessagesAsOf(ch, convo, nudge){
+  var at = ASOF[convo.id];
+  if (!at) return buildMessages(ch, convo, nudge);
+  var msgs;
+  STORY_ASOF = at;
+  try { msgs = buildMessages(ch, convo, nudge); } finally { STORY_ASOF = 0; }
+  var note = "[You have only just been able to pick up your phone, and are seeing what " + userName() +
+    " sent while you couldn't. Answer it now, as of this moment.]";
+  var last = msgs[msgs.length - 1];
+  if (last && last.role === "user" && typeof last.content === "string") last.content += "\n" + note;
+  else msgs.push({role: "user", content: note});
+  return msgs;
+}
 /* a message written before the clock existed has only its real timestamp,
    and since the clock was seeded from the real one that is the right answer */
 function msgStory(m){ return (m && (m.st || m.ts)) || 0; }
@@ -7697,19 +7719,22 @@ function owedTick(){
     if (!last || last.who !== "me") return;           // nothing left unanswered
     L("routine", c.name + " is free again and answers what was sent while they couldn't" +
       (now - due > 2 * 6e4 ? " (they got free at " + storyClock(due) + ")" : ""), true);
+    var late = now - due > 2 * 6e4, asof = Math.max(due, msgStory(last) + 6e4);
+    if (late) ASOF[c.id] = asof;
     aiDeliver(c, c, last.text || "[photo]");
     /* They answered when they got free, not when the app happened to be
        opened again. If that moment is already behind us \u2014 the app was
        closed, or the clock was moved past it \u2014 the reply is stamped
        with the time they actually got to their phone, so it reads as a
        message that has been sitting there waiting. */
-    if (now - due > 2 * 6e4) backdateReply(c, arr.length, Math.max(due, msgStory(last) + 6e4));
+    if (late) backdateReply(c, arr.length, asof);
   });
 }
 function backdateReply(c, from, st){
   var tries = 0;
   (function wait(){
     if (PENDING[c.id] && tries++ < 240) { setTimeout(wait, 500); return; }
+    delete ASOF[c.id];
     var arr = S.msgs[c.id] || [], k = 0, lim = storyNow();
     for (var i = from; i < arr.length; i++) {
       if (arr[i].who !== "them") break;
