@@ -730,6 +730,8 @@
           <span class="val" id="set-social-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-mem"><span class="ic msr">psychology</span><span class="lbl">Memory</span>
           <span class="val">Manage memories</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <button class="srow" id="set-clock"><span class="ic msr">sync</span><span class="lbl">Clock</span>
+          <span class="val" id="set-clock-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-timeline"><span class="ic msr">calendar_month</span><span class="lbl">Story timeline</span>
           <span class="val" id="set-timeline-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="sechead">APPEARANCE</div>
@@ -5028,7 +5030,7 @@ function renderHome(){
     var foot = document.createElement("div"); foot.className = "duofoot";
     foot.innerHTML = (shown ? "" : '<div class="empty" style="padding-bottom:14px">Nothing between them yet.<br>' +
       (soc().on ? "Characters who know each other talk as story time passes \u2014 " +
-        (clockLive() ? "check back in a while" : "move the clock forward a few hours") + ", or ask now."
+        (clockLive() ? "check back in a while" : "as you play, or when you move the clock forward") + ". Or ask now."
        : "Characters talking to each other is turned off in Settings.") + '</div>') +
       (soc().on ? '<button class="btn ghost" id="soc-nudge"><span class="msr" style="font-size:17px;vertical-align:-3px">refresh</span> See if anyone feels like talking</button>' : "");
     list.appendChild(foot);
@@ -5558,17 +5560,8 @@ function openNowSheet(){
         '<div class="nw-gap">' + (pick.clock === "live" ? "Following real time" :
           pick.when === "keep" ? esc(storyGap()) : "after you tap Done") + '</div>' +
       '</div>' +
-      '<div class="nw-sec">How the clock runs <span>every chat</span></div>' +
-      '<div class="nw-seg">' +
-        '<button data-clock="live"' + (pick.clock === "live" ? ' class="on"' : '') + '>' +
-          '<span class="msr">sync</span>Real time</button>' +
-        '<button data-clock="story"' + (pick.clock === "story" ? ' class="on"' : '') + '>' +
-          '<span class="msr">calendar_month</span>Story time</button>' +
-      '</div>' +
-      '<div class="phint nw-clockhint">' + (pick.clock === "live"
-        ? "Follows your phone's clock. Time passes on its own, whether you're chatting or not."
-        : "Moves only as you talk — about ten seconds a message — and when you set it below. " +
-          "A conversation that really spans days can stay inside one evening.") + '</div>' +
+      (pick.clock === "live" ? '<div class="phint nw-clockhint">This profile follows real time. ' +
+        'Change it in Settings \u203a Clock.</div>' : '') +
       (pick.clock === "live" ? '' :
       '<div class="nw-sec">When</div>' +
       '<div class="nw-opts">' +
@@ -5618,7 +5611,6 @@ function openNowSheet(){
   }
   function apply(t, mode, place){
     var wasLive = clockLive();
-    setClockMode(pick.clock === "live");
     if (pick.clock !== "live" && pick.when !== "keep" && Math.abs(t - storyNow()) > 3e4) setStoryClock(t);
     S.modes[cur] = mode === "person" ? "person" : "text";
     place = (place || "").trim();
@@ -6617,6 +6609,7 @@ function sendUserMessage(text, media){
   var c = getConvo(cur); if (!c) return;
   var isVideo = media && typeof media === "object";
   var m = pushMsg(cur, "me", text, null, isVideo ? media.thumb : media);
+  if (S.social) S.social.plays = (S.social.plays || 0) + 1;
   if (isVideo) {
     m.vid = true; m.frames = media.frames;
     if (media.src) m.vidSrc = media.src;
@@ -8237,8 +8230,7 @@ function socApply(d, a, b, r, conf, t, from){
 function socGap(){ return rnd(20, 60) * 6e4; }
 /* On a story clock the story day can last for weeks of real time, and a
    limit counted per story day would be spent once and never come back. So
-   on a story clock the limits and the pacing run on real time: how long
-   the app has been open, and how long it was closed. */
+   on a story clock the request limit and the cool-downs count real days. */
 function socDayKey(t){ return clockLive() ? ymd(new Date(t)) : "r" + ymd(new Date()); }
 /* has long enough passed since `st` (story) / `rt` (real)? */
 function socSince(st, rt, mins, t){
@@ -8254,22 +8246,16 @@ function socialTick(){
   if (!s.nextImp || s.nextImp < s.t) s.nextImp = s.t + rnd(2, 20) * 6e4;
   var day = socDayKey(now);
   if (s.day !== day) { s.day = day; s.used = 0; }
-  /* story clock: the app being open is what moves things along. A check
-     every few real minutes while it is open; and on coming back, a few in
-     a row for the time it was closed — more the longer that was. Everything
-     is still stamped at the story's current moment. */
-  var real = Date.now(), realImp = false;
+  /* story clock: only the story moving makes anything happen. Time the app
+     spent closed is not time in the story \u2014 a profile that has been on the
+     same Thursday for a month has had one Thursday. What does move a story
+     is playing it (every message nudges the clock, and enough of them is a
+     stretch of the day gone by) and jumping the clock forward. */
+  var playImp = false;
   if (!clockLive()) {
-    if (!s.rNext) s.rNext = real + rnd(1, 3) * 6e4;
-    var gone = s.rSeen ? real - s.rSeen : 0;
-    if (gone > 10 * 6e4) {
-      s.rBurst = Math.min(4, 1 + Math.floor(gone / (30 * 6e4)));
-      s.rNext = real;
-      L("social", "back after " + Math.round(gone / 6e4) + " min away \u2014 catching up on what they were up to (" + s.rBurst + " check" + (s.rBurst === 1 ? "" : "s") + ")", true);
-    }
-    realImp = real >= s.rNext;
+    if (!s.playNext) s.playNext = Math.round(rnd(20, 40));
+    playImp = (s.plays || 0) >= s.playNext;
   }
-  s.rSeen = real;
   var act = null;
   if ((s.used || 0) < s.cap) {
     liveDuos().forEach(function(d){
@@ -8281,7 +8267,7 @@ function socialTick(){
       if (gt !== null && (!act || gt < act.t)) act = {t: gt, g: g};
     });
     if (s.nextImp <= now && (!act || s.nextImp < act.t)) act = {t: s.nextImp, imp: true};
-    else if (realImp && !act) act = {t: now, imp: true, real: true};
+    else if (playImp && !act) act = {t: now, imp: true, play: true};
   }
   if (!act) { s.t = now; socHold(); return; }
   SOC_BUSY = true;
@@ -8290,10 +8276,8 @@ function socialTick(){
     setTimeout(socialTick, 500);
   };
   if (act.imp) {
-    if (act.real) {
-      s.rBurst = Math.max(0, (s.rBurst || 0) - 1);
-      s.rNext = Date.now() + (s.rBurst > 0 ? rnd(20, 50) * 1000 : rnd(4, 9) * 6e4);
-    } else s.nextImp = act.t + socGap();
+    if (act.play) { s.plays = 0; s.playNext = Math.round(rnd(20, 40)); }
+    else s.nextImp = act.t + socGap();
     socImpulse(act.t, fin);
   }
   else if (act.g) socGroupReply(act.g, Math.max(act.t, s.t), fin);
@@ -8919,6 +8903,41 @@ function applyBlockTimes(blocks, times){
   });
   return n;
 }
+/* how time runs is a property of the whole profile \u2014 one world, one clock */
+function openClockSheet(){
+  var sh = $("asheet");
+  function paint(){
+    var live = clockLive();
+    sh.innerHTML = '<div class="grip"></div>' +
+      '<div class="as-msg full">How time runs in this profile. It applies to every chat in it; ' +
+      'other profiles keep their own.</div>' +
+      '<div class="nw-opts">' +
+        '<button class="nw-opt' + (live ? "" : " on") + '" data-clock="story">' +
+          '<span class="msr">calendar_month</span><span class="nw-ot"><b>Story time</b>' +
+          '<span>Moves only as you play and when you set it. Closing the app pauses the world: ' +
+          'nobody does anything while you are away.</span></span></button>' +
+        '<button class="nw-opt' + (live ? " on" : "") + '" data-clock="live">' +
+          '<span class="msr">sync</span><span class="nw-ot"><b>Real time</b>' +
+          '<span>Follows your phone\u2019s clock. Life goes on while you are away, and you come ' +
+          'back to what happened.</span></span></button>' +
+      '</div>' +
+      '<div class="phint" style="padding:10px 4px 0">Now: ' + esc(storyStamp()) + '</div>';
+    sh.querySelectorAll("[data-clock]").forEach(function(b){
+      b.onclick = function(){
+        var want = b.dataset.clock === "live";
+        if (want === clockLive()) return;
+        setClockMode(want); save();
+        if (S.social) { delete S.social.t; delete S.social.nextImp; S.social.plays = 0; }
+        paint();
+        $("set-clock-val").textContent = clockLive() ? "Real time" : "Story time";
+        $("set-timeline-val").textContent = storyStamp();
+        renderHome();
+        toast(clockLive() ? "This profile now follows real time" : "This profile now runs on story time");
+      };
+    });
+  }
+  paint(); openSheet();
+}
 function openTimelineSheet(){
   var blocks = storyBlocks();
   var planned = null;
@@ -9043,6 +9062,7 @@ function initSettings(){
     ((S.workspaces || []).length > 1 ? " · " + S.workspaces.length + " total" : "");
   $("set-model-val").textContent = friendlyModel();
   $("set-timeline-val").textContent = storyStamp();
+  if ($("set-clock-val")) $("set-clock-val").textContent = clockLive() ? "Real time" : "Story time";
   var me = S.profile || {};
   $("set-me-val").textContent = !me.name && !me.desc ? "Not set"
     : (me.name || "Unnamed") + (me.desc ? (meOn() ? " · described" : " · description off") : "");
@@ -9833,6 +9853,7 @@ $("me-name").addEventListener("input", renderMeAvatar);
 
 $("set-me").onclick = openMe;
 $("set-timeline").onclick = openTimelineSheet;
+$("set-clock").onclick = openClockSheet;
 $("me-back").onclick = function(){ hide("v-me"); initSettings(); };
 $("me-save").onclick = saveMe;
 $("me-toggle").onclick = function(){
