@@ -1,6 +1,6 @@
 {
-  "versionCode": 232,
-  "versionName": "0.99.17",
+  "versionCode": 233,
+  "versionName": "0.99.18",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Real places. Settings > World & places: name a city and each character gets real venues there (their school, pool, cafe, workplace) and a schedule fitted to them, worked out from who they are. Characters know where they are and call places by name, and the globe button on Chats shows everyone on a map."
+  "notes": "App lock. Settings > App lock: set a password and the app asks for it (or your fingerprint) every time it opens and after you've been away. While the lock is on the app is hidden from screenshots and the recent-apps list. There is no password reset: forgetting it means erasing the app."
 }

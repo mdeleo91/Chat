@@ -162,6 +162,58 @@ public class MainActivity extends Activity {
                 return "err:" + t.getClass().getSimpleName() + ": " + t.getMessage();
             }
         }
+
+        /**
+         * App lock. secure(true) keeps the app out of screenshots and blanks
+         * its card in the recent-apps list, so a locked app shows nothing.
+         */
+        @JavascriptInterface
+        public void secure(final boolean on) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                    else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+                }
+            });
+        }
+
+        /** Whether this phone can show the fingerprint / face sheet at all. */
+        @JavascriptInterface
+        public boolean bioCan() {
+            if (Build.VERSION.SDK_INT < 28) return false;
+            try {
+                android.content.pm.PackageManager pm = getPackageManager();
+                return pm.hasSystemFeature("android.hardware.fingerprint")
+                    || pm.hasSystemFeature("android.hardware.biometrics.face")
+                    || pm.hasSystemFeature("android.hardware.biometrics.iris");
+            } catch (Throwable t) { return false; }
+        }
+
+        /**
+         * Shows the system fingerprint sheet. The answer comes back to the
+         * page as window.__bio("ok" | "cancel" | "err:why").
+         */
+        @JavascriptInterface
+        public void bioAsk() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    if (Build.VERSION.SDK_INT < 28) { bioTell("err:needs Android 9 or newer"); return; }
+                    try {
+                        BioGate.ask(MainActivity.this, new BioGate.Done() {
+                            @Override public void result(String r) { bioTell(r); }
+                        });
+                    } catch (Throwable t) {
+                        bioTell("err:" + t.getClass().getSimpleName());
+                    }
+                }
+            });
+        }
+    }
+
+    private void bioTell(String r) {
+        if (web == null) return;
+        String safe = r.replace("\\", " ").replace("'", " ").replace("\n", " ");
+        web.loadUrl("javascript:window.__bio&&window.__bio('" + safe + "')");
     }
 
     /** a data: URL split into its type and bytes */

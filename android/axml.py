@@ -158,6 +158,9 @@ def build_manifest(package, version_code, version_name):
           Elem("uses-permission", [A("name", "android.permission.FOREGROUND_SERVICE")]),
           Elem("uses-permission", [A("name", "android.permission.WAKE_LOCK")]),
           Elem("uses-permission", [A("name", "android.permission.POST_NOTIFICATIONS")]),
+          # app lock: the system fingerprint sheet (USE_FINGERPRINT is its pre-9 name)
+          Elem("uses-permission", [A("name", "android.permission.USE_BIOMETRIC")]),
+          Elem("uses-permission", [A("name", "android.permission.USE_FINGERPRINT")]),
           # "Save to phone" on Android 9 and older (newer ones add to the
           # gallery through MediaStore without it); asked for only on use
           Elem("uses-permission", [A("name", "android.permission.WRITE_EXTERNAL_STORAGE")]),

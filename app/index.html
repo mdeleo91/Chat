@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="light">
 <head>
+<script>try{if(localStorage.getItem("pocketai.lock.v1"))document.documentElement.className+=" locked"}catch(e){}</script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#F4F6F5" id="metatheme">
@@ -209,6 +210,19 @@
   .awayday{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;justify-content:center}
   .awayjump{border:1px solid var(--line);background:var(--surface);color:var(--acc-deep);border-radius:999px;
     font:inherit;font-size:11.5px;font-weight:700;padding:3px 10px;cursor:pointer}
+  #lock{display:none;position:fixed;inset:0;z-index:2147483000;background:var(--surface);
+    align-items:center;justify-content:center;padding:24px}
+  html.locked #lock{display:flex}
+  html.locked #shell{visibility:hidden}
+  .lockbox{width:100%;max-width:320px;display:flex;flex-direction:column;align-items:stretch;gap:10px;text-align:center}
+  .lockbox .lk-ic{font-size:40px;color:var(--acc)}
+  .lockbox .lk-t{font-size:20px;font-weight:700;color:var(--ink);margin-bottom:8px}
+  #lk-pw{font:inherit;font-size:16px;padding:13px 16px;border-radius:14px;border:1px solid var(--line);
+    background:var(--card);color:var(--ink);outline:none;text-align:center}
+  #lk-pw:focus{border-color:var(--acc)}
+  #lk-err{min-height:18px;font-size:13px;color:var(--danger)}
+  #lk-go:disabled{opacity:.5}
+  #lk-forgot{background:none;border:none;font:inherit;font-size:13px;color:var(--mist);padding:10px;cursor:pointer}
   #map-box{height:46vh;min-height:260px;background:var(--card);z-index:0}
   #map-note:empty{display:none}
   .mappin .avatar{width:38px;height:38px;font-size:13px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
@@ -652,6 +666,17 @@
 </style>
 </head>
 <body>
+<div id="lock">
+  <div class="lockbox">
+    <span class="msr lk-ic">lock</span>
+    <div class="lk-t">Locked</div>
+    <input type="password" id="lk-pw" placeholder="Password" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div id="lk-err"></div>
+    <button class="btn" id="lk-go">Unlock</button>
+    <button class="btn ghost" id="lk-bio" style="display:none">Use fingerprint</button>
+    <button id="lk-forgot">Forgot password?</button>
+  </div>
+</div>
 <div id="shell">
 
   <!-- ============ TABS ============ -->
@@ -759,6 +784,8 @@
         <button class="srow" id="set-logs"><span class="ic msr">bug_report</span><span class="lbl">Troubleshooting logs</span>
           <span class="val" id="set-logs-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="infocard" id="logcard"></div>
+        <button class="srow" id="set-lock"><span class="ic msr">lock</span><span class="lbl">App lock</span>
+          <span class="val" id="set-lock-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="sechead">DANGER ZONE</div>
         <button class="srow danger" id="set-wipe"><span class="ic msr">delete</span>
           <span class="lbl">Erase all data on this device</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
@@ -9544,6 +9571,7 @@ function openTimelineSheet(){
   openSheet();
 }
 function initSettings(){
+  paintLockVal();
   $("set-sub").textContent = "v" + MY_VN + " · " + (IS_APK ? "Android app" : "web version") +
     " · everything is stored locally";
   var curWs = (S.workspaces || []).filter(function(x){ return x.id === S.activeWorkspace; })[0];
@@ -9619,7 +9647,7 @@ function silentUpdateCheck(){
 function renderLogCard(){
   var card = $("logcard");
   var placed = S.chars.filter(function(c){ return (c.family || "").trim(); }).length;
-  paintSocialVal(); paintWorldVal();
+  paintSocialVal(); paintWorldVal(); paintLockVal();
   var srv = $("set-rel-val");
   if (srv) srv.textContent = placed ? placed + " placed" : "Family tree";
   $("set-logs-val").textContent = LOGS.length + " entries";
@@ -10458,13 +10486,258 @@ $("prof-new").onclick = function(){
   if (nm !== null) createWorkspace(nm);
 };
 $("set-wipe").onclick = function(){
-  if (confirm("Erase ALL data on this device? Every profile — chats, characters, memories and pictures — will be gone for good.")) {
-    Object.keys(localStorage).forEach(function(k){
-      if (k === KEY || k.indexOf(KEY + ".ws.") === 0) localStorage.removeItem(k);
-    });
-    idbClear(function(){ location.reload(); });
-  }
+  if (confirm("Erase ALL data on this device? Every profile — chats, characters, memories and pictures — will be gone for good.")) eraseEverything();
 };
+$("set-lock").onclick = openLockSheet;
+/* the views parked off to the right make the shell technically scrollable;
+   a repaint under a focused field can nudge it sideways, so pin it */
+$("shell").addEventListener("scroll", function(){ if (this.scrollLeft) this.scrollLeft = 0; });
+/* ================= app lock =================
+   A password (and optionally the phone's fingerprint sheet) in front of the
+   whole app. It lives outside every profile, under its own key, so it is not
+   part of a backup and switching profiles does not change it. What is stored
+   is a salted, deliberately slow hash — never the password. This is a lock on
+   the door: the chats themselves are not encrypted on the device. */
+var LOCKKEY = "pocketai.lock.v1";
+var LOCK_AFTER = [[0, "Every time I leave the app"], [60, "After 1 minute away"],
+                  [300, "After 5 minutes away"], [-1, "Only when the app starts"]];
+var LOCK_LEFT = 0, BIO_OPEN = false, BIO_LAST = 0, LOCK_BUSY = false;
+function lockCfg(){ try { return JSON.parse(localStorage.getItem(LOCKKEY) || "null"); } catch (e) { return null; } }
+function lockPut(c){
+  try { if (c) localStorage.setItem(LOCKKEY, JSON.stringify(c)); else localStorage.removeItem(LOCKKEY); } catch (e) {}
+  try { if (window.PocketShell && PocketShell.secure) PocketShell.secure(!!c); } catch (e) {}
+}
+function isLocked(){ return document.documentElement.classList.contains("locked"); }
+function bioCan(){ try { return !!(window.PocketShell && PocketShell.bioCan && PocketShell.bioAsk && PocketShell.bioCan()); } catch (e) { return false; } }
+function hexOf(buf){ return Array.prototype.map.call(new Uint8Array(buf), function(b){ return (b < 16 ? "0" : "") + b.toString(16); }).join(""); }
+function randHex(n){ var a = new Uint8Array(n); (window.crypto || window.msCrypto).getRandomValues(a); return hexOf(a); }
+/* plain SHA-256, used only where the browser offers no WebCrypto */
+function sha256Bytes(bytes){
+  var K = sha256Bytes.K;
+  if (!K) {
+    K = sha256Bytes.K = [];
+    for (var c = 2, n = 0; n < 64; c++) {
+      var prime = true;
+      for (var d = 2; d * d <= c; d++) if (c % d === 0) { prime = false; break; }
+      if (prime) { K[n++] = (Math.pow(c, 1 / 3) % 1 * 4294967296) | 0; }
+    }
+  }
+  var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+  var l = bytes.length, total = ((l + 9 + 63) >> 6) << 6, m = new Uint8Array(total), w = new Int32Array(64);
+  m.set(bytes); m[l] = 0x80;
+  var bits = l * 8;
+  m[total - 4] = bits >>> 24; m[total - 3] = bits >>> 16; m[total - 2] = bits >>> 8; m[total - 1] = bits;
+  m[total - 5] = Math.floor(l / 536870912);
+  for (var o = 0; o < total; o += 64) {
+    for (var i = 0; i < 16; i++) w[i] = (m[o + i * 4] << 24) | (m[o + i * 4 + 1] << 16) | (m[o + i * 4 + 2] << 8) | m[o + i * 4 + 3];
+    for (i = 16; i < 64; i++) {
+      var x = w[i - 15], y = w[i - 2];
+      w[i] = (w[i - 16] + ((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ (x >>> 3)) + w[i - 7] +
+              ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ (y >>> 10))) | 0;
+    }
+    var a = H[0], b = H[1], cc = H[2], dd = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+    for (i = 0; i < 64; i++) {
+      var t1 = (h + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+      var t2 = (((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + ((a & b) ^ (a & cc) ^ (b & cc))) | 0;
+      h = g; g = f; f = e; e = (dd + t1) | 0; dd = cc; cc = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + cc) | 0; H[3] = (H[3] + dd) | 0;
+    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  }
+  var out = new Uint8Array(32);
+  for (i = 0; i < 8; i++) { out[i * 4] = H[i] >>> 24; out[i * 4 + 1] = H[i] >>> 16; out[i * 4 + 2] = H[i] >>> 8; out[i * 4 + 3] = H[i]; }
+  return out;
+}
+function lockHash(pw, salt, kdf, cb){
+  var enc = new TextEncoder();
+  var subtle = window.crypto && window.crypto.subtle;
+  if (kdf === "pbkdf2" && subtle) {
+    subtle.importKey("raw", enc.encode(pw), "PBKDF2", false, ["deriveBits"]).then(function(k){
+      return subtle.deriveBits({name: "PBKDF2", salt: enc.encode(salt), iterations: 200000, hash: "SHA-256"}, k, 256);
+    }).then(function(bits){ cb(hexOf(bits)); }).catch(function(){ cb(null); });
+    return;
+  }
+  if (kdf === "pbkdf2") { cb(null); return; }
+  setTimeout(function(){
+    var cur = enc.encode(salt + "\n" + pw), s = enc.encode(salt);
+    for (var i = 0; i < 4000; i++) { var j = new Uint8Array(cur.length + s.length); j.set(cur); j.set(s, cur.length); cur = sha256Bytes(j); }
+    cb(hexOf(cur));
+  }, 30);
+}
+function lockKdf(){ return window.crypto && window.crypto.subtle ? "pbkdf2" : "sha"; }
+function lockSet(pw, extra, cb){
+  var salt = randHex(16), kdf = lockKdf();
+  lockHash(pw, salt, kdf, function(h){
+    if (!h) { cb(false); return; }
+    var old = lockCfg() || {};
+    var c = {v: 1, salt: salt, hash: h, kdf: kdf, bio: old.bio !== undefined ? old.bio : bioCan(),
+             after: old.after !== undefined ? old.after : 60, fails: 0, until: 0};
+    for (var k in (extra || {})) c[k] = extra[k];
+    lockPut(c); cb(true);
+  });
+}
+function lockCheck(pw, cb){
+  var c = lockCfg(); if (!c) { cb(true); return; }
+  lockHash(pw, c.salt, c.kdf, function(h){
+    if (!h) { cb(false); return; }
+    /* compare every character either way, so timing says nothing */
+    var diff = h.length ^ c.hash.length;
+    for (var i = 0; i < h.length; i++) diff |= h.charCodeAt(i) ^ (c.hash.charCodeAt(i) || 0);
+    cb(diff === 0);
+  });
+}
+function lockWait(){ var c = lockCfg(); return c && c.until > Date.now() ? Math.ceil((c.until - Date.now()) / 1000) : 0; }
+function lockMsg(t){ $("lk-err").textContent = t || ""; }
+function lockPaint(){
+  var c = lockCfg() || {}, w = lockWait();
+  $("lk-bio").style.display = c.bio && bioCan() ? "" : "none";
+  $("lk-go").disabled = !!w || LOCK_BUSY; $("lk-pw").disabled = !!w;
+  if (w) { lockMsg("Too many wrong tries. Wait " + (w >= 90 ? Math.ceil(w / 60) + " minutes" : w + " seconds") + "."); setTimeout(lockPaint, 1000); }
+  else if (/^Too many/.test($("lk-err").textContent)) lockMsg("");
+}
+function lockNow(){
+  if (!lockCfg()) return;
+  document.documentElement.classList.add("locked");
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  $("lk-pw").value = ""; lockMsg(""); lockPaint();
+  bioTry(true);
+}
+function unlockNow(){
+  var c = lockCfg();
+  if (c && (c.fails || c.until)) { c.fails = 0; c.until = 0; lockPut(c); }
+  document.documentElement.classList.remove("locked");
+  $("lk-pw").value = ""; $("lk-pw").blur(); lockMsg("");
+  LOCK_LEFT = 0;
+}
+function bioTry(auto){
+  var c = lockCfg();
+  if (!c || !c.bio || !isLocked() || BIO_OPEN || document.hidden || !bioCan()) return;
+  if (auto && Date.now() - BIO_LAST < 3000) return;     // don't re-open the sheet the moment it closes
+  BIO_OPEN = true;
+  try { PocketShell.bioAsk(); } catch (e) { BIO_OPEN = false; }
+}
+window.__bio = function(r){
+  BIO_OPEN = false; BIO_LAST = Date.now();
+  if (!isLocked()) return;
+  if (r === "ok") { unlockNow(); return; }
+  if (/^err:/.test(String(r))) lockMsg("Fingerprint: " + String(r).slice(4) + ". Use your password.");
+  setTimeout(function(){ try { $("lk-pw").focus(); } catch (e) {} }, 100);
+};
+function lockSubmit(){
+  if (LOCK_BUSY || lockWait()) return;
+  var pw = $("lk-pw").value;
+  if (!pw) return;
+  LOCK_BUSY = true; lockPaint(); lockMsg("Checking…");
+  lockCheck(pw, function(ok){
+    LOCK_BUSY = false;
+    if (ok) { unlockNow(); return; }
+    var c = lockCfg();
+    c.fails = (c.fails || 0) + 1;
+    /* five free tries, then 30s, 1m, 2m … capped at 15 minutes */
+    if (c.fails >= 5) c.until = Date.now() + Math.min(900, 30 * Math.pow(2, c.fails - 5)) * 1000;
+    lockPut(c);
+    $("lk-pw").value = ""; lockMsg("Wrong password."); lockPaint();
+  });
+}
+function eraseEverything(){
+  Object.keys(localStorage).forEach(function(k){
+    if (k === KEY || k.indexOf(KEY + ".ws.") === 0 || k === LOCKKEY) localStorage.removeItem(k);
+  });
+  try { if (window.PocketShell && PocketShell.secure) PocketShell.secure(false); } catch (e) {}
+  idbClear(function(){ location.reload(); });
+}
+$("lk-go").onclick = lockSubmit;
+$("lk-pw").onkeydown = function(e){ if (e.key === "Enter") { e.preventDefault(); lockSubmit(); } };
+$("lk-bio").onclick = function(){ BIO_LAST = 0; bioTry(false); };
+$("lk-forgot").onclick = function(){
+  if (!confirm("There is no way to recover or reset the password.\n\nThe only way back in is to erase everything in the app — every profile, chat, character, memory and picture — and start again. Erase it all?")) return;
+  var t = prompt("This cannot be undone. Type ERASE to wipe the app.", "");
+  if (t !== null && t.trim().toUpperCase() === "ERASE") eraseEverything();
+};
+document.addEventListener("visibilitychange", function(){
+  var c = lockCfg(); if (!c) return;
+  if (document.hidden) { if (!isLocked()) LOCK_LEFT = Date.now(); return; }
+  if (isLocked()) { lockPaint(); bioTry(true); return; }
+  if (LOCK_LEFT && c.after >= 0 && Date.now() - LOCK_LEFT >= c.after * 1000) lockNow();
+  LOCK_LEFT = 0;
+});
+function paintLockVal(){
+  var c = lockCfg();
+  $("set-lock-val").textContent = c ? (c.bio && bioCan() ? "Password + fingerprint" : "Password") : "Off";
+}
+function openLockSheet(){
+  var sh = $("asheet");
+  function paint(){
+    var c = lockCfg(), can = bioCan();
+    var pwIn = function(id, ph){ return '<input class="srvinput" type="password" id="' + id + '" placeholder="' + ph +
+      '" autocomplete="off" autocapitalize="off" spellcheck="false" style="margin:8px 0 0;width:100%;box-sizing:border-box">'; };
+    var h = '<div class="grip"></div>';
+    if (!c) {
+      h += '<div class="as-msg full">Ask for a password every time the app opens' +
+        (can ? ', or your fingerprint' : '') + '. The lock covers every profile.<br><br>' +
+        '<b>There is no reset.</b> If you forget the password, the only way back in is to erase the app.</div>' +
+        pwIn("lk-new", "Password") + pwIn("lk-new2", "Password again") +
+        '<div class="phint" id="lk-set-err" style="padding:8px 4px 0;color:var(--danger)"></div>' +
+        '<button class="btn" id="lk-on" style="width:100%;margin-top:10px">Turn on lock</button>';
+    } else {
+      h += '<div class="as-msg full">The app is locked with a password' + (c.bio && can ? ' and your fingerprint' : '') +
+        '. It is hidden from screenshots and the recent-apps list while the lock is on.</div>';
+      if (can) h += '<button class="srow" id="lk-biot"><span class="ic msr">lock</span><span class="lbl">Unlock with fingerprint</span>' +
+        '<span class="val">' + (c.bio ? "on" : "off") + '</span></button>';
+      h += '<div class="phint" style="padding:12px 4px 6px">Ask again</div><div class="nw-opts">' +
+        LOCK_AFTER.map(function(o){ return '<button class="nw-opt' + (c.after === o[0] ? " on" : "") + '" data-after="' + o[0] +
+          '" style="padding:10px 14px"><span class="nw-ot"><b style="font-weight:600">' + o[1] + '</b></span></button>'; }).join("") + '</div>' +
+        '<div class="phint" style="padding:14px 4px 0">Change the password or turn the lock off</div>' +
+        pwIn("lk-cur", "Current password") + pwIn("lk-new", "New password") +
+        '<div class="phint" id="lk-set-err" style="padding:8px 4px 0;color:var(--danger)"></div>' +
+        '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" id="lk-chg" style="flex:1">Change</button>' +
+        '<button class="btn ghost" id="lk-off" style="flex:1">Turn off</button></div>';
+    }
+    sh.innerHTML = h;
+    var err = function(t){ $("lk-set-err").textContent = t; };
+    if (!c) {
+      $("lk-on").onclick = function(){
+        var a = $("lk-new").value, b = $("lk-new2").value;
+        if (a.length < 4) { err("Use at least 4 characters."); return; }
+        if (a !== b) { err("Those two don’t match."); return; }
+        $("lk-on").disabled = true;
+        lockSet(a, null, function(ok){
+          if (!ok) { err("Couldn’t set the lock on this device."); $("lk-on").disabled = false; return; }
+          paintLockVal(); paint(); toast("Lock is on");
+        });
+      };
+      return;
+    }
+    if ($("lk-biot")) $("lk-biot").onclick = function(){ c.bio = !c.bio; lockPut(c); paintLockVal(); paint(); };
+    sh.querySelectorAll("[data-after]").forEach(function(b){
+      b.onclick = function(){ c.after = +b.dataset.after; lockPut(c); paint(); };
+    });
+    var withCur = function(then){
+      var cur = $("lk-cur").value;
+      if (!cur) { err("Enter the current password."); return; }
+      if (lockWait()) { err("Too many wrong tries. Wait a little."); return; }
+      lockCheck(cur, function(ok){
+        var k = lockCfg();
+        if (!ok) { k.fails = (k.fails || 0) + 1; if (k.fails >= 5) k.until = Date.now() + Math.min(900, 30 * Math.pow(2, k.fails - 5)) * 1000;
+                   lockPut(k); c = k; err("The current password is wrong."); return; }
+        then();
+      });
+    };
+    $("lk-chg").onclick = function(){
+      var n = $("lk-new").value;
+      if (n.length < 4) { err("The new password needs at least 4 characters."); return; }
+      withCur(function(){ lockSet(n, null, function(){ paint(); toast("Password changed"); }); });
+    };
+    $("lk-off").onclick = function(){
+      withCur(function(){ lockPut(null); paintLockVal(); paint(); toast("Lock is off"); });
+    };
+  }
+  paint(); openSheet();
+}
+/* a locked app starts locked: the class is already on <html> from the first
+   line of the page, so nothing shows through while this script loads */
+if (lockCfg()) { try { if (window.PocketShell && PocketShell.secure) PocketShell.secure(true); } catch (e) {} lockNow(); }
+
 </script>
 </body>
 </html>
