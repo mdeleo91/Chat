@@ -7808,7 +7808,7 @@ function trackPlaces(ch, cb){
   var setHome = function(ar){
     if (ch.home && ch.home.area === ar.name) return;
     var ang = Math.random() * Math.PI * 2, r = (0.25 + Math.random() * 0.5) * ar.half;
-    ch.home = {lat: ar.lat + Math.sin(ang) * r, lon: ar.lon + Math.cos(ang) * r, area: ar.name};   // a point, never an address
+    ch.home = {lat: ar.lat + Math.sin(ang) * r, lon: ar.lon + Math.cos(ang) * r, area: ar.name};   // a rough point; snapHome turns it into a street, then an address
   };
   if (!todo.length) { setHome(area); save(); cb(null, {added: 0}); return; }
   WORLDBUSY[ch.id] = true;
@@ -7911,10 +7911,11 @@ function worldPrune(ch){
 }
 /* Home starts as a random point in the area, which can be a lake, a runway or
    the sea. Pull it onto the nearest residential street — still only a street,
-   never a house — and remember the street's name. */
+   the first step toward an address — and remember the street's name. */
 var HOMETRY = {};
 function snapHome(ch, cb){
   var h = ch.home;
+  if (h.snap === 1) { homeAddress(ch, cb); return; }
   photon({lat: h.lat, lon: h.lon, osm_tag: "highway:residential", radius: 15, limit: 1}, function(err, fs){
     if (ch.home !== h) { cb(); return; }
     if (!err && fs.length) {
@@ -7933,9 +7934,33 @@ function snapHome(ch, cb){
       if (f.lat != null && f.lon != null) {
         h.lat = f.lat; h.lon = f.lon; h.street = pr.name || pr.street || ""; h.hood = pr.district || pr.locality || "";
         h.snap = 1; save();
-        L("world", ch.name + " lives around " + (h.street || "a residential street") + (h.hood ? ", " + h.hood : ""), true);
       }
     }
+    cb();
+  }, 0, "reverse");
+}
+/* then a real front door: an unnamed residential building with a house number
+   on or beside that street. Named things are shops and offices, so they are
+   skipped. Where the map has no numbered homes nearby, the street stands. */
+function homeAddress(ch, cb){
+  var h = ch.home;
+  photon({lat: h.lat, lon: h.lon, layer: "house", radius: 1.5, limit: 30}, function(err, fs){
+    if (ch.home !== h) { cb(); return; }
+    if (err) { cb(); return; }                         // try again on a later tick
+    var ok = fs.filter(function(f){
+      var p = f.properties || {};
+      return p.housenumber && p.street && !p.name &&
+        ((p.osm_key === "building" && /^(yes|house|residential|apartments|detached|semidetached_house|terrace|bungalow|dormitory)$/.test(p.osm_value || "")) ||
+         (p.osm_key === "place" && p.osm_value === "house"));
+    });
+    if (ok.length) {
+      /* one of the nearer ones, not always the very nearest */
+      var f = ok[Math.floor(Math.random() * Math.min(ok.length, 8))], p = f.properties, c = f.geometry.coordinates;
+      h.lat = c[1]; h.lon = c[0]; h.street = p.street; h.addr = p.housenumber + " " + p.street;
+      h.hood = p.district || p.locality || h.hood || ""; h.zip = p.postcode || ""; h.city = p.city || "";
+    }
+    h.snap = 2; save();
+    L("world", ch.name + " lives at " + (h.addr || "somewhere on " + (h.street || "a residential street")) + (h.hood ? ", " + h.hood : ""), true);
     cb();
   }, 0, "reverse");
 }
@@ -7943,7 +7968,7 @@ function snapHome(ch, cb){
 var WORLDTRY = {}, WORLDRUN = false;
 function worldTick(){
   if (WORLDRUN || !world().lat || document.hidden) return;
-  var loose = S.chars.filter(function(c){ return c.home && !c.home.snap && (HOMETRY[c.id] || 0) < 4; })[0];
+  var loose = S.chars.filter(function(c){ return c.home && (c.home.snap || 0) < 2 && (HOMETRY[c.id] || 0) < 6; })[0];
   if (loose) {
     WORLDRUN = true; HOMETRY[loose.id] = (HOMETRY[loose.id] || 0) + 1;
     snapHome(loose, function(){
@@ -7992,7 +8017,7 @@ function whereAt(ch, t){
   }
   if (pl) return {kind: "place", place: pl, label: pl.name, lat: pl.lat, lon: pl.lon, doing: r.doing};
   if (ref === "home") return {kind: "home", label: "at home", lat: ch.home.lat, lon: ch.home.lon, doing: r.doing,
-                              near: ch.home.street || ch.home.hood || ""};
+                              near: ch.home.addr || ch.home.street || ch.home.hood || ""};
   return {kind: "out", label: "out and about", doing: r.doing};
 }
 /* told to the character: where they are standing, and the places they know */
@@ -8003,8 +8028,11 @@ function placeBlock(ch, t){
   if (w.kind === "place")
     p += "Right now you are at " + w.place.name + (w.place.addr ? " (" + w.place.addr + ")" : "") +
       (w.place.what ? " — " + w.place.what : "") + ". ";
-  else if (w.kind === "home") p += "Right now you are at home" + (ch.home.street ? " (your place is around " + ch.home.street +
-      (ch.home.hood ? ", " + ch.home.hood : "") + ")" : "") + ". ";
+  else if (w.kind === "home") p += "Right now you are at home. ";
+  if (ch.home.addr || ch.home.street)
+    p += "Your home address is " + (ch.home.addr || "on " + ch.home.street) + (ch.home.hood ? ", " + ch.home.hood : "") +
+      (ch.home.city ? ", " + ch.home.city : "") + (ch.home.zip ? " " + ch.home.zip : "") +
+      " — you know it the way anyone knows their own address, and give it only when it makes sense to. ";
   else if (w.kind === "out") p += "Right now you are out, not at one of your usual places. ";
   var list = Object.keys(ch.places || {}).map(function(k){
     var x = ch.places[k]; return "- " + (x.what || k) + ": " + x.name + (x.addr ? ", " + x.addr : "");
@@ -8028,7 +8056,7 @@ function openWorldSheet(){
     sh.innerHTML = '<div class="grip"></div>' +
       '<div class="as-msg full">Where this profile’s world is. That is the only thing to set. From each ' +
       'character’s routine, calendar and plans the app works out the real places their life happens in — ' +
-      'where they work, train, study, eat — and keeps following as those change. Homes are only ever a rough area.</div>' +
+      'where they work, train, study, eat — and keeps following as those change. Each of them gets a home address there too.</div>' +
       '<div style="display:flex;gap:8px"><input class="srvinput" id="wd-area" style="flex:1;margin:0" ' +
         'placeholder="City or neighbourhood, e.g. Austin, Texas" value="' + esc(w.text || "") + '">' +
         '<button class="btn" id="wd-set" style="padding:10px 16px">Set</button></div>' +
@@ -8135,7 +8163,7 @@ function renderMapList(){
   ppl.forEach(function(x){
     var row = document.createElement("div"); row.className = "row";
     var sub = x.w.kind === "place" ? x.w.label + (x.w.place.addr ? " · " + x.w.place.addr : "")
-      : x.w.kind === "home" ? "At home" + (x.w.near ? " · around " + x.w.near : "") : x.w.kind === "you" ? "With you" : "Out and about";
+      : x.w.kind === "home" ? "At home" + (x.w.near ? " · " + x.w.near : "") : x.w.kind === "you" ? "With you" : "Out and about";
     row.innerHTML = avatarEl(x.c) + '<div class="meta"><div class="name"><span class="nm">' + esc(x.c.name) + '</span></div>' +
       '<div class="prev">' + esc(sub) + (x.w.doing ? " — " + esc(x.w.doing) : "") + '</div></div>' +
       (x.w.lat != null ? '<span class="msr" style="color:var(--mist);font-size:20px">chevron_right</span>' : "");
