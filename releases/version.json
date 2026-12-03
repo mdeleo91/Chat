@@ -1,6 +1,6 @@
 {
-  "versionCode": 234,
-  "versionName": "0.99.19",
+  "versionCode": 235,
+  "versionName": "0.99.20",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Places now follow the characters on their own. Set the city once in Settings > World & places; the app works out where each routine block, calendar event and free-time plan happens and keeps up as those change. The Place buttons are gone."
+  "notes": "Homes are now on a real residential street in the town instead of a random point that could land in the water. Anyone already placed is moved onto a street automatically the next time the app is open."
 }

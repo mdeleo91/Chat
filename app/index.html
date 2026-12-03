@@ -7689,15 +7689,15 @@ var PLACE_KINDS = {
   station: "railway:station", studio: "", other: ""
 };
 function world(){ return (S.world = S.world || {}); }
-function photon(params, cb, tries){
+function photon(params, cb, tries, path){
   var qs = Object.keys(params).filter(function(k){ return params[k] !== "" && params[k] != null; })
     .map(function(k){ return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&");
-  fetch("https://photon.komoot.io/api/?" + qs).then(function(r){
+  fetch("https://photon.komoot.io/" + (path || "api/") + "?" + qs).then(function(r){
     if (!r.ok) throw new Error("map search answered " + r.status);
     return r.json();
   }).then(function(d){ cb(null, (d && d.features) || []); })
     .catch(function(e){
-      if ((tries || 0) < 2) setTimeout(function(){ photon(params, cb, (tries || 0) + 1); }, 900);
+      if ((tries || 0) < 2) setTimeout(function(){ photon(params, cb, (tries || 0) + 1, path); }, 900);
       else cb(e);
     });
 }
@@ -7909,10 +7909,51 @@ function worldPrune(ch){
   var ps = Object.keys(ch.places || {});
   if (ps.length > 16) ps.forEach(function(k){ if (!used[k]) delete ch.places[k]; });
 }
+/* Home starts as a random point in the area, which can be a lake, a runway or
+   the sea. Pull it onto the nearest residential street — still only a street,
+   never a house — and remember the street's name. */
+var HOMETRY = {};
+function snapHome(ch, cb){
+  var h = ch.home;
+  photon({lat: h.lat, lon: h.lon, osm_tag: "highway:residential", radius: 15, limit: 1}, function(err, fs){
+    if (ch.home !== h) { cb(); return; }
+    if (!err && fs.length) {
+      var f = placeFromFeature(fs[0]), pr = fs[0].properties || {};
+      /* the nearest street to a point out in the bay can be on the far shore,
+         in another town: if so, roll again closer to the middle. The last
+         try takes what it gets. */
+      var ar = areaOf(ch) || world(), town = String(ar.name || "").split(",")[0].trim().toLowerCase();
+      var inTown = !town || [pr.city, pr.district, pr.locality, pr.county, pr.name].some(function(x){
+        return x && String(x).toLowerCase().indexOf(town) >= 0; });
+      if (!inTown && (HOMETRY[ch.id] || 0) < 3 && ar.lat) {
+        var ang = Math.random() * Math.PI * 2, rr = (0.1 + Math.random() * 0.25) * ar.half;
+        h.lat = ar.lat + Math.sin(ang) * rr; h.lon = ar.lon + Math.cos(ang) * rr; save();
+        cb(); return;
+      }
+      if (f.lat != null && f.lon != null) {
+        h.lat = f.lat; h.lon = f.lon; h.street = pr.name || pr.street || ""; h.hood = pr.district || pr.locality || "";
+        h.snap = 1; save();
+        L("world", ch.name + " lives around " + (h.street || "a residential street") + (h.hood ? ", " + h.hood : ""), true);
+      }
+    }
+    cb();
+  }, 0, "reverse");
+}
 /* the follower: one character at a time, whoever has something unplaced */
 var WORLDTRY = {}, WORLDRUN = false;
 function worldTick(){
-  if (WORLDRUN || !world().lat || !useLLM() || document.hidden) return;
+  if (WORLDRUN || !world().lat || document.hidden) return;
+  var loose = S.chars.filter(function(c){ return c.home && !c.home.snap && (HOMETRY[c.id] || 0) < 4; })[0];
+  if (loose) {
+    WORLDRUN = true; HOMETRY[loose.id] = (HOMETRY[loose.id] || 0) + 1;
+    snapHome(loose, function(){
+      WORLDRUN = false;
+      if ($("v-map") && !$("v-map").classList.contains("right")) { renderMapList(); renderMapPins(false); }
+      setTimeout(worldTick, 400);
+    });
+    return;
+  }
+  if (!useLLM()) return;
   var now = Date.now();
   var ch = S.chars.filter(function(c){
     return (WORLDTRY[c.id] || 0) < now && (!c.home || worldMissing(c).length);
@@ -7931,7 +7972,7 @@ setInterval(worldTick, 15000);
 setTimeout(worldTick, 4000);
 function worldReset(){
   S.chars.forEach(function(c){ delete c.places; delete c.placeFor; delete c.home; delete c.area; });
-  WORLDTRY = {};
+  WORLDTRY = {}; HOMETRY = {};
 }
 
 /* ---- where are they at story time t? ---- */
@@ -7950,7 +7991,8 @@ function whereAt(ch, t){
     if (oref && o.places && o.places[oref]) pl = o.places[oref];
   }
   if (pl) return {kind: "place", place: pl, label: pl.name, lat: pl.lat, lon: pl.lon, doing: r.doing};
-  if (ref === "home") return {kind: "home", label: "at home", lat: ch.home.lat, lon: ch.home.lon, doing: r.doing};
+  if (ref === "home") return {kind: "home", label: "at home", lat: ch.home.lat, lon: ch.home.lon, doing: r.doing,
+                              near: ch.home.street || ch.home.hood || ""};
   return {kind: "out", label: "out and about", doing: r.doing};
 }
 /* told to the character: where they are standing, and the places they know */
@@ -7961,7 +8003,8 @@ function placeBlock(ch, t){
   if (w.kind === "place")
     p += "Right now you are at " + w.place.name + (w.place.addr ? " (" + w.place.addr + ")" : "") +
       (w.place.what ? " — " + w.place.what : "") + ". ";
-  else if (w.kind === "home") p += "Right now you are at home. ";
+  else if (w.kind === "home") p += "Right now you are at home" + (ch.home.street ? " (your place is around " + ch.home.street +
+      (ch.home.hood ? ", " + ch.home.hood : "") + ")" : "") + ". ";
   else if (w.kind === "out") p += "Right now you are out, not at one of your usual places. ";
   var list = Object.keys(ch.places || {}).map(function(k){
     var x = ch.places[k]; return "- " + (x.what || k) + ": " + x.name + (x.addr ? ", " + x.addr : "");
@@ -8092,7 +8135,7 @@ function renderMapList(){
   ppl.forEach(function(x){
     var row = document.createElement("div"); row.className = "row";
     var sub = x.w.kind === "place" ? x.w.label + (x.w.place.addr ? " · " + x.w.place.addr : "")
-      : x.w.kind === "home" ? "At home" : x.w.kind === "you" ? "With you" : "Out and about";
+      : x.w.kind === "home" ? "At home" + (x.w.near ? " · around " + x.w.near : "") : x.w.kind === "you" ? "With you" : "Out and about";
     row.innerHTML = avatarEl(x.c) + '<div class="meta"><div class="name"><span class="nm">' + esc(x.c.name) + '</span></div>' +
       '<div class="prev">' + esc(sub) + (x.w.doing ? " — " + esc(x.w.doing) : "") + '</div></div>' +
       (x.w.lat != null ? '<span class="msr" style="color:var(--mist);font-size:20px">chevron_right</span>' : "");
