@@ -7692,13 +7692,37 @@ function owedTick(){
     if (awayNow(c)) { c.owed = {due: awayNow(c).until + rnd(1, 6) * 6e4, key: c.owed.key}; return; }
     var arr = S.msgs[c.id] || [], last = null;
     for (var i = arr.length - 1; i >= 0; i--) if (arr[i].who === "me" || arr[i].who === "them") { last = arr[i]; break; }
+    var due = c.owed.due;
     delete c.owed; save();
     if (!last || last.who !== "me") return;           // nothing left unanswered
-    L("routine", c.name + " is free again and answers what was sent while they couldn't", true);
+    L("routine", c.name + " is free again and answers what was sent while they couldn't" +
+      (now - due > 2 * 6e4 ? " (they got free at " + storyClock(due) + ")" : ""), true);
     aiDeliver(c, c, last.text || "[photo]");
+    /* They answered when they got free, not when the app happened to be
+       opened again. If that moment is already behind us \u2014 the app was
+       closed, or the clock was moved past it \u2014 the reply is stamped
+       with the time they actually got to their phone, so it reads as a
+       message that has been sitting there waiting. */
+    if (now - due > 2 * 6e4) backdateReply(c, arr.length, Math.max(due, msgStory(last) + 6e4));
   });
 }
+function backdateReply(c, from, st){
+  var tries = 0;
+  (function wait(){
+    if (PENDING[c.id] && tries++ < 240) { setTimeout(wait, 500); return; }
+    var arr = S.msgs[c.id] || [], k = 0, lim = storyNow();
+    for (var i = from; i < arr.length; i++) {
+      if (arr[i].who !== "them") break;
+      arr[i].st = Math.min(lim, st + k * 8000); k++;
+    }
+    /* what the user sent while they were away was read at that moment too */
+    for (var j = from - 1; j >= 0 && arr[j].who !== "them"; j--)
+      if (arr[j].who === "me" && arr[j].rd) arr[j].rd = Math.min(arr[j].rd, st);
+    if (k) { save(); if (cur === c.id) renderStream(); renderHome(); }
+  })();
+}
 setInterval(owedTick, 5000);
+document.addEventListener("visibilitychange", function(){ if (!document.hidden) setTimeout(owedTick, 400); });
 function jumpToAway(t){
   if (clockLive()) { toast("On a live clock they’ll answer when it’s time"); return; }
   if (storyNow() >= t) { owedTick(); return; }

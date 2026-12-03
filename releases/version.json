@@ -1,6 +1,6 @@
 {
-  "versionCode": 229,
-  "versionName": "0.99.14",
+  "versionCode": 230,
+  "versionName": "0.99.15",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Story time now really pauses the world. On a story clock, characters only talk to each other when the story moves — as you play, or when you move the clock forward. Closing the app and coming back adds nothing, however long you were gone. On real time, life still goes on while you're away and you come back to what happened. The choice between story time and real time has moved to Settings > Clock, as a setting for the whole profile; the in-chat time sheet now only sets the date, time and place."
+  "notes": "When someone couldn't text and got free while the app was closed, their reply is now waiting for you when you come back — stamped with the time they actually got to their phone, not the time you opened the app. Same on a story clock: move the clock past the end of what they were doing and the reply is there, timed to when they got out."
 }
