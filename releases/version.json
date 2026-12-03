@@ -1,6 +1,6 @@
 {
-  "versionCode": 225,
-  "versionName": "0.99.10",
+  "versionCode": 226,
+  "versionName": "0.99.11",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Tidier Chats page. Conversations between characters now live in their own tab, Between them, instead of sitting in among your chats; the tab appears once two characters have talked and shows its own unread count. In your own list, each character has a dot showing whether they're around, busy or asleep, group chats show their members' faces, unread chats stand out in bold, and long names no longer push the time off the row."
+  "notes": "Group chats now carry on without you: while you're away, someone in a group may say something and the others answer — a short burst, then quiet until story time moves on or you reply (never more than two bursts before you've said something). Groups you're physically with don't move without you. The Between them tab is now always on the Chats page, with a button to see if anyone feels like talking right now. On a story clock, a conversation that has started now plays out to its end instead of waiting for the next time jump; starting one still takes story time passing, or the button."
 }

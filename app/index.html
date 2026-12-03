@@ -206,6 +206,8 @@
   .hometabs button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
   .hometabs .n:not(:empty){min-width:18px;height:18px;border-radius:9px;background:var(--acc);color:#fff;
     font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0 5px}
+  .duofoot{display:flex;flex-direction:column;align-items:center;padding:14px 16px}
+  .duofoot .btn{font-size:13.5px;padding:10px 18px}
   .listnote{font-size:12px;color:var(--mist);padding:2px 18px 8px;line-height:1.45}
   .duoav .more{position:absolute;right:-4px;top:-2px;font-size:10px;font-weight:800;color:var(--mist);
     background:var(--surface);border-radius:8px;padding:0 4px;line-height:15px}
@@ -4950,9 +4952,10 @@ function renderHome(){
      their own tab rather than sitting in among the chats you take part in.
      The tab only exists once there is something in it. */
   var duos = liveDuos().filter(function(d){ return (S.msgs[d.id] || []).length; });
-  if (!duos.length) homeTab = "you";
+  var tabOn = duos.length || (soc().on && S.chars.length >= 2);
+  if (!tabOn) homeTab = "you";
   var onDuo = homeTab === "duo";
-  $("hometabs").hidden = !duos.length;
+  $("hometabs").hidden = !tabOn;
   $("chips-chats").style.display = onDuo ? "none" : "";
   var tabEls = $("hometabs").querySelectorAll("button");
   for (var ti = 0; ti < tabEls.length; ti++) tabEls[ti].classList.toggle("on", tabEls[ti].dataset.t === homeTab);
@@ -5015,6 +5018,17 @@ function renderHome(){
     var note = document.createElement("div"); note.className = "listnote";
     note.innerHTML = '<span class="msr" style="font-size:13px;vertical-align:-2px">lock</span> Private conversations between your characters. You can read them; they don\u2019t know you can.';
     list.insertBefore(note, list.firstChild);
+  }
+  if (onDuo && !q) {
+    var foot = document.createElement("div"); foot.className = "duofoot";
+    foot.innerHTML = (shown ? "" : '<div class="empty" style="padding-bottom:14px">Nothing between them yet.<br>' +
+      (soc().on ? "Characters who know each other talk as story time passes \u2014 " +
+        (clockLive() ? "check back in a while" : "move the clock forward a few hours") + ", or ask now."
+       : "Characters talking to each other is turned off in Settings.") + '</div>') +
+      (soc().on ? '<button class="btn ghost" id="soc-nudge"><span class="msr" style="font-size:17px;vertical-align:-3px">refresh</span> See if anyone feels like talking</button>' : "");
+    list.appendChild(foot);
+    if ($("soc-nudge")) $("soc-nudge").onclick = socNudge;
+    return;
   }
   if (!shown) list.innerHTML = '<div class="empty">' + (q ? "No chats match \u201c" + esc(q) + "\u201d." :
     onDuo ? "Nothing between them yet." :
@@ -7819,6 +7833,17 @@ function socDelay(mode){
   if (mode === "person") return rnd(8, 25) * 1000;
   return Math.random() < 0.15 ? rnd(5, 30) * 6e4 : rnd(20, 120) * 1000;
 }
+/* A story clock only moves by playing, so a conversation that has started
+   would otherwise hang half-said until the next jump. Once under way it
+   plays out at a human pace in real time instead, each message nudging the
+   story clock on the way a message of the user's does. Waiting for someone
+   to wake up or finish work is still a matter of story time. */
+function socRealDue(){ return Date.now() + rnd(6, 18) * 1000; }
+function socDue(x, now){
+  if (x.due <= now) return x.due;
+  if (!clockLive() && x.rdue && Date.now() >= x.rdue) return now;
+  return null;
+}
 function socSpend(n){ var s = soc(); s.used = (s.used || 0) + (n || 1); }
 function socBusyWith(ch){
   return liveDuos().some(function(d){ return d.x && (d.a === ch.id || d.b === ch.id); });
@@ -7833,7 +7858,7 @@ function socReply(d, t, done){
     /* not now: with the user they wait a little; asleep or busy, until free */
     var nf = why.indexOf("with ") === 0 ? t + 5 * 6e4 : socNextFree(ch, t);
     if (!nf) { socFinish(d, t, done); return; }
-    x.due = nf + (why.indexOf("with ") === 0 ? 0 : rnd(1, 12) * 6e4);
+    x.due = nf + (why.indexOf("with ") === 0 ? 0 : rnd(1, 12) * 6e4); delete x.rdue;
     if (x.mode === "person" && !togetherAt(ch, other, x.due)) x.mode = "text";
     L("social", ch.name + " is " + why + " — will answer " + other.name + " around " + storyClock(x.due));
     done(); return;
@@ -7846,13 +7871,14 @@ function socReply(d, t, done){
         L("social", ch.name + " → " + other.name + " failed: " + String(err && err.message || err).slice(0, 140), true);
         x.fail = (x.fail || 0) + 1;
         if (x.fail >= 2) { socFinish(d, t, done); return; }
-        x.due = t + 60 * 1000; done(); return;
+        x.due = t + 60 * 1000; x.rdue = Date.now() + 30000; done(); return;
       }
       var r = duoClean(text, ch);
       if (r.text) duoPush(d, ch, r.text, t, x.mode);
       x.left--; x.fail = 0;
       if (r.end || !r.text || x.left <= 0) { socFinish(d, t, done); return; }
-      x.turn = other.id; x.due = t + socDelay(x.mode);
+      x.turn = other.id; x.due = t + socDelay(x.mode); x.rdue = socRealDue();
+      if (r.text) driftStory();
       save(); done();
     });
   });
@@ -7865,14 +7891,21 @@ function socImpulse(t, done){
     if (ch.socDay === day && (ch.socN || 0) >= SOC_INIT_DAY) return false;
     return contactsOf(ch).length > 0;
   });
-  if (!pool.length) { done(); return; }
+  pool = pool.concat(S.chars.filter(function(ch){
+    return pool.indexOf(ch) < 0 && !socAvail(ch, t) && !(ch.socDay === day && (ch.socN || 0) >= SOC_INIT_DAY) && socGroupsFor(ch, t).length;
+  }));
+  if (!pool.length) {
+    socSay(S.chars.some(function(c){ return contactsOf(c).length; }) ? "Nobody is free to talk right now" : "None of your characters know each other yet");
+    done(); return;
+  }
   var ch = pool[Math.floor(Math.random() * pool.length)];
   /* not the person they only just finished talking to */
   var cands = contactsOf(ch).filter(function(c){
     var dd = getDuo(duoId(ch.id, c.ch.id));
     return !socBusyWith(c.ch) && !(dd && dd.lastEnd && t - dd.lastEnd < 90 * 6e4 && t >= dd.lastEnd);
   }).slice(0, 8);
-  if (!cands.length) { done(); return; }
+  var rooms = socGroupsFor(ch, t);
+  if (!cands.length && !rooms.length) { socSay("Nobody has anyone to talk to yet"); done(); return; }
   var u = userName(), r = routineNow(ch, t);
   var here = cands.filter(function(c){ return togetherAt(ch, c.ch, t); })[0];
   var mine = (S.msgs[ch.id] || []).slice(-8), fresh = mine.length && t - msgStory(mine[mine.length - 1]) < 2 * 864e5 &&
@@ -7891,13 +7924,22 @@ function socImpulse(t, done){
       var why = socAvail(c.ch, t), feel = bondOf(ch, c.ch);
       return "- " + c.ch.name + " — " + c.ev.join("; ") + (feel ? "; lately: " + feel : "") +
         (togetherAt(ch, c.ch, t) ? "; THEY ARE TOGETHER IN PERSON RIGHT NOW" : why ? "; probably " + why + " right now" : "");
-    }).join("\n") + "\n\n" +
-    "Would " + ch.name + " start a conversation with one of them right now? Only someone they would " +
+    }).join("\n") + "\n" +
+    (rooms.length ? "Group chats " + ch.name + " is in (" + u + " is in them too, but is not looking right now):\n" +
+      rooms.map(function(g){
+        var lm = lastMsg(g.id);
+        return "- the group chat \u201c" + g.name + "\u201d \u2014 with " + g.members.filter(function(x){ return x !== ch.id; })
+          .map(function(x){ var c = getChar(x); return c ? c.name : ""; }).filter(Boolean).join(", ") +
+          (lm ? "; last message " + storyWhen(msgStory(lm)) : "; nothing said yet");
+      }).join("\n") + "\n" : "") + "\n" +
+    "Would " + ch.name + " start a conversation with one of them" + (rooms.length ? ", or say something in a group chat," : "") +
+    " right now? Only someone they would " +
     "really have a way to reach and a reason to — news, a plan, something on their mind, wanting " +
     "company, or simply because that is what the two of them do. A name that has only been mentioned " +
     "to them is not someone they can message. Most free moments, most people message nobody; saying " +
     "no is a normal answer.\n\n" +
-    "Reply with ONLY a JSON object: {\"to\": \"the exact name, or empty for nobody\", \"why\": \"a few " +
+    "Reply with ONLY a JSON object: {\"to\": \"the exact name of the person" + (rooms.length ? " or of the group chat" : "") +
+    ", or empty for nobody\", \"why\": \"a few " +
     "words\", \"message\": \"" + (here ? "if it is " + here.ch.name + ", who is right there: what " + ch.name +
       " says out loud, with any action in *asterisks*; otherwise " : "") + "the first text exactly as " + ch.name +
     " would type it\", \"length\": how many messages the whole exchange would likely run, 1 to 12}";
@@ -7905,13 +7947,27 @@ function socImpulse(t, done){
   enqueue(function(qdone){
     completeOnce(REMOTE, [{role: "user", content: q}], 300, function(err, text){
       qdone();
-      if (err) { L("social", "impulse failed: " + String(err && err.message || err).slice(0, 140), true); done(); return; }
+      if (err) { L("social", "impulse failed: " + String(err && err.message || err).slice(0, 140), true); socSay("Couldn't check \u2014 the request failed"); done(); return; }
       var res = null;
       try {
         var raw = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, ""), mo = raw.match(/\{[\s\S]*\}/);
         res = mo ? JSON.parse(mo[0]) : null;
       } catch (e) { res = null; }
-      var to = res && String(res.to || "").trim().toLowerCase();
+      var to = res && String(res.to || "").trim().toLowerCase().replace(/^the group chat\s*/, "").replace(/[\u201c\u201d"]/g, "");
+      var room = to && rooms.filter(function(g){ var n = g.name.toLowerCase(); return n === to || (to.length > 3 && n.indexOf(to) >= 0); })[0];
+      if (room && res.message) {
+        var gm = socGroupClean(res.message, room, ch);
+        if (gm) {
+          if (ch.socDay !== day) { ch.socDay = day; ch.socN = 0; }
+          ch.socN++;
+          socGroupPush(room, ch, gm, t);
+          room.x = {last: ch.id, left: Math.max(1, Math.min(6, (parseInt(res.length, 10) || 4) - 1)), due: t + socDelay("text"), rdue: socRealDue(), t0: t};
+          room.bursts = (room.bursts || 0) + 1;
+          L("social", ch.name + " \u2192 group \u201c" + room.name + "\u201d (" + storyClock(t) + "): " + String(res.why || "").slice(0, 100), true);
+          socSay(ch.name + " said something in " + room.name);
+          save(); done(); return;
+        }
+      }
       var pick = to && cands.filter(function(c){
         var n = c.ch.name.toLowerCase();
         return n === to || n.indexOf(to) >= 0 || to.indexOf(n) >= 0;
@@ -7919,7 +7975,7 @@ function socImpulse(t, done){
       var msg = pick && duoClean(res.message, ch).text;
       if (!pick || !msg || socBusyWith(pick.ch)) {
         L("social", ch.name + " has a free moment and keeps to themselves" + (res && res.why ? " (" + String(res.why).slice(0, 80) + ")" : ""));
-        done(); return;
+        socSay(ch.name + " had a free moment and kept to themselves"); done(); return;
       }
       var other = pick.ch, d = duoOf(ch, other, true), mode = togetherAt(ch, other, t) ? "person" : "text";
       if (ch.socDay !== day) { ch.socDay = day; ch.socN = 0; }
@@ -7929,7 +7985,8 @@ function socImpulse(t, done){
       var len = Math.max(1, Math.min(12, parseInt(res.length, 10) || 6));
       L("social", ch.name + " → " + other.name + " (" + mode + ", " + storyClock(t) + "): " +
         String(res.why || "").slice(0, 100), true);
-      d.x = {turn: other.id, left: len - 1, due: t + socDelay(mode), mode: mode, t0: t};
+      socSay(ch.name + (mode === "person" ? " is talking with " : " texted ") + other.name);
+      d.x = {turn: other.id, left: len - 1, due: t + socDelay(mode), rdue: socRealDue(), mode: mode, t0: t};
       if (d.x.left <= 0) { socFinish(d, t, done); return; }
       save(); done();
     });
@@ -8037,7 +8094,7 @@ function socialTick(){
   var s = soc();
   if (!s.on || SOC_BUSY || !useLLM() || !S.onboarded) { socHold(); return; }
   var now = storyNow();
-  if (s.t === undefined || now < s.t) { s.t = now; s.nextImp = now + socGap(); }
+  if (s.t === undefined || now < s.t) { s.t = now; s.nextImp = now + rnd(2, 5) * 6e4; }
   if (now - s.t > SOC_CATCHUP) s.t = now - SOC_CATCHUP;
   if (!s.nextImp || s.nextImp < s.t) s.nextImp = s.t + rnd(2, 20) * 6e4;
   var day = ymd(new Date(now));
@@ -8045,7 +8102,12 @@ function socialTick(){
   var act = null;
   if ((s.used || 0) < s.cap) {
     liveDuos().forEach(function(d){
-      if (d.x && d.x.due <= now && (!act || d.x.due < act.t)) act = {t: d.x.due, d: d};
+      var dt = d.x ? socDue(d.x, now) : null;
+      if (dt !== null && (!act || dt < act.t)) act = {t: dt, d: d};
+    });
+    (S.groups || []).forEach(function(g){
+      var gt = g.x ? socDue(g.x, now) : null;
+      if (gt !== null && (!act || gt < act.t)) act = {t: gt, g: g};
     });
     if (s.nextImp <= now && (!act || s.nextImp < act.t)) act = {t: s.nextImp, imp: true};
   }
@@ -8056,7 +8118,94 @@ function socialTick(){
     setTimeout(socialTick, 500);
   };
   if (act.imp) { s.nextImp = act.t + socGap(); socImpulse(act.t, fin); }
+  else if (act.g) socGroupReply(act.g, Math.max(act.t, s.t), fin);
   else socReply(act.d, Math.max(act.t, s.t), fin);
+}
+/* ---- group chats that carry on without the user ----
+   A group the user is in is still a room full of people who know each
+   other. One of them may say something while the user is away, and the
+   others answer — a short burst, then quiet. Only by text: a group that is
+   physically together with the user is a scene the user is standing in, and
+   nothing happens there without them. And never more than two bursts
+   before the user has said something again, so coming back means a few
+   unread messages rather than a transcript. */
+function socGroupsFor(ch, t){
+  return (S.groups || []).filter(function(g){
+    var mem = (g.members || []).filter(function(x){ return getChar(x); });
+    if (mem.indexOf(ch.id) < 0 || mem.length < 2 || g.x || PENDING[g.id]) return false;
+    if (effectiveMode(g, ch) === "person") return false;
+    var arr = S.msgs[g.id] || [], lastMe = 0;
+    arr.forEach(function(m){ if (m.who === "me") lastMe = Math.max(lastMe, m.ts); });
+    if (g.burstMe !== lastMe) { g.burstMe = lastMe; g.bursts = 0; }
+    if ((g.bursts || 0) >= 2) return false;
+    var lm = arr[arr.length - 1];
+    return !lm || (t - msgStory(lm) > 45 * 6e4 && t >= msgStory(lm));
+  });
+}
+function socGroupClean(text, g, ch){
+  var t = duoClean(text, ch).text;
+  t = t.replace(/\[(photo|selfie|front|search|link|image)[^\]]*\]?/gi, "").trim();
+  t = stripOtherVoices(t, g, ch);
+  var typed = stripActions(t);
+  return (typed || t).trim();
+}
+function socGroupPush(g, ch, text, st){
+  var parts = text.split(/\n+/).map(function(x){ return x.trim(); }).filter(Boolean).slice(0, 3);
+  parts.forEach(function(p, i){
+    (S.msgs[g.id] = S.msgs[g.id] || []).push({who: "them", text: p.slice(0, 1200), ts: Date.now() + i,
+      st: st + i * 4000, md: "text", by: ch.id, react: null, img: null, auto: true});
+  });
+  if (cur === g.id) renderStream(); else g.unread = (g.unread || 0) + parts.length;
+  save(); renderHome();
+}
+function socGroupEnd(g, done){ g.x = null; scheduleSummarize(g); save(); done(); }
+function socGroupReply(g, t, done){
+  var x = g.x, arr = S.msgs[g.id] || [], lm = arr[arr.length - 1];
+  /* the user came back and said something: the room is theirs again */
+  if (!lm || lm.who === "me" || PENDING[g.id]) { g.x = null; save(); done(); return; }
+  var free = (g.members || []).map(getChar).filter(function(c){
+    return c && c.id !== x.last && !socAvail(c, t) && effectiveMode(g, c) !== "person";
+  });
+  if (!free.length) { socGroupEnd(g, done); return; }
+  /* whoever was just spoken to answers; otherwise anyone */
+  var named = free.filter(function(c){ var re = nameRe(c); return re && re.test(lm.text || ""); });
+  var ch = (named.length ? named : free)[Math.floor(Math.random() * (named.length || free.length))];
+  var msgs = buildMessages(ch, g), u = userName();
+  var ask = "[" + u + " is not in the chat right now and nobody is waiting on them \u2014 they will read this " +
+    "later. It is " + storyStampFull(t) + ". You are answering the others, not " + u + ": reply to what was just " +
+    "said the way you would in this group chat, in one to three short texts. No photos, no searching. If " +
+    "nothing needs saying, reply with just [end]; if the chat has wound down, end your message with [end].]";
+  var last = msgs[msgs.length - 1];
+  if (last.role === "user" && typeof last.content === "string") last.content += "\n" + ask;
+  else msgs.push({role: "user", content: ask});
+  socSpend();
+  enqueue(function(qdone){
+    completeOnce(REMOTE, msgs, 260, function(err, text){
+      qdone();
+      if (err) { L("social", ch.name + " in \u201c" + g.name + "\u201d failed: " + String(err && err.message || err).slice(0, 120), true); socGroupEnd(g, done); return; }
+      var end = /\[end\]/i.test(String(text || "")), out = socGroupClean(text, g, ch);
+      var again = S.msgs[g.id] || [];
+      if (again.length && again[again.length - 1].who === "me") { g.x = null; save(); done(); return; }
+      if (out) socGroupPush(g, ch, out, t);
+      x.left--; x.last = ch.id;
+      if (end || !out || x.left <= 0) { socGroupEnd(g, done); return; }
+      x.due = t + socDelay("text"); x.rdue = socRealDue(); if (out) driftStory(); save(); done();
+    });
+  });
+}
+/* said out loud only when the user asked to see what anyone is up to */
+var SOC_SAY = false;
+function socSay(t){ if (SOC_SAY) { SOC_SAY = false; toast(t); } }
+function socNudge(){
+  var s = soc();
+  if (!useLLM()) { toast("Add your Z.ai key in Settings first"); return; }
+  if (!s.on) { toast("Turned off in Settings"); return; }
+  if ((s.used || 0) >= s.cap) { toast("Today's limit is used up \u2014 raise it in Settings"); return; }
+  if (SOC_BUSY) { toast("Someone is already typing\u2026"); return; }
+  var now = storyNow();
+  SOC_SAY = true; s.nextImp = now; if (s.t === undefined || s.t > now) s.t = now;
+  toast("Seeing if anyone feels like talking\u2026");
+  socialTick();
 }
 /* a conversation in full flow carries on for a while after the app is put
    away (live clock only — a story clock is not moving anyway) */
@@ -8070,7 +8219,7 @@ document.addEventListener("visibilitychange", function(){
   SOC_HIDDEN_AT = document.hidden ? Date.now() : 0;
   if (!document.hidden) setTimeout(socialTick, 800);
 });
-setInterval(socialTick, 15000);
+setInterval(socialTick, 5000);
 
 function openDuoSheet(id){
   var d = getDuo(id); if (!d) return;
