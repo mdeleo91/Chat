@@ -188,7 +188,27 @@
 
   /* ------- lists ------- */
   .rows{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:16px}
-  .row{display:flex;gap:12px;padding:11px 16px;align-items:center;cursor:pointer}
+  .row{display:flex;gap:13px;padding:10px 16px;align-items:center;cursor:pointer}
+  .row .name{display:flex;align-items:center;gap:5px;min-width:0}
+  .row .name .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .row.unread .name{font-weight:800}
+  .row.unread .prev{color:var(--ink)}
+  .row .end{min-width:34px}
+  .avwrap{position:relative;flex:none}
+  .pdot{position:absolute;right:0;bottom:0;width:13px;height:13px;border-radius:50%;
+    border:2.5px solid var(--surface);background:var(--mist);box-sizing:border-box}
+  .pdot.on{background:var(--acc)} .pdot.busy{background:#f5a524} .pdot.off{background:var(--line)}
+  .hometabs{display:flex;margin:0 16px 10px;background:var(--card);border-radius:12px;padding:3px}
+  .hometabs[hidden]{display:none}
+  .hometabs button{flex:1;border:none;background:none;color:var(--mist);font:inherit;font-size:13.5px;
+    font-weight:650;padding:8px 6px;border-radius:9px;cursor:pointer;display:flex;align-items:center;
+    justify-content:center;gap:6px}
+  .hometabs button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+  .hometabs .n:not(:empty){min-width:18px;height:18px;border-radius:9px;background:var(--acc);color:#fff;
+    font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0 5px}
+  .listnote{font-size:12px;color:var(--mist);padding:2px 18px 8px;line-height:1.45}
+  .duoav .more{position:absolute;right:-4px;top:-2px;font-size:10px;font-weight:800;color:var(--mist);
+    background:var(--surface);border-radius:8px;padding:0 4px;line-height:15px}
   .row:active{background:var(--card)}
   .row .meta{flex:1;min-width:0}
   .row .name{font-size:15.5px;font-weight:650}
@@ -613,7 +633,7 @@
 .duoav{position:relative;width:48px;height:48px;flex:none}
 .duoav .avatar{position:absolute;width:32px;height:32px;font-size:12px}
 .duoav .avatar:first-child{left:0;top:0}
-.duoav .avatar:last-child{right:0;bottom:0;box-shadow:0 0 0 2px var(--bg)}
+.duoav .avatar:nth-child(2){right:0;bottom:0;box-shadow:0 0 0 2px var(--surface)}
 </style>
 </head>
 <body>
@@ -634,6 +654,10 @@
       </div>
       <div class="search"><span class="msr" style="font-size:18px">search</span>
         <input id="q-chats" placeholder="Search"></div>
+      <div class="hometabs" id="hometabs" hidden>
+        <button class="on" data-t="you">Your chats<span class="n" id="ht-you"></span></button>
+        <button data-t="duo">Between them<span class="n" id="ht-duo"></span></button>
+      </div>
       <div class="chips" id="chips-chats">
         <button class="chip on" data-f="all">All</button>
         <button class="chip" data-f="fav">Favorites</button>
@@ -4918,20 +4942,35 @@ function tab(name){
 }
 
 /* ================= chats list ================= */
-var chatFilter = "all";
+var chatFilter = "all", homeTab = "you";
 function renderHome(){
   var list = $("convo-list"); list.innerHTML = "";
   var q = ($("q-chats").value||"").toLowerCase();
-  var all = S.chars.concat(S.groups).concat(liveDuos().filter(function(d){ return (S.msgs[d.id] || []).length; }));
+  /* conversations between characters are theirs, not the user's: they get
+     their own tab rather than sitting in among the chats you take part in.
+     The tab only exists once there is something in it. */
+  var duos = liveDuos().filter(function(d){ return (S.msgs[d.id] || []).length; });
+  if (!duos.length) homeTab = "you";
+  var onDuo = homeTab === "duo";
+  $("hometabs").hidden = !duos.length;
+  $("chips-chats").style.display = onDuo ? "none" : "";
+  var tabEls = $("hometabs").querySelectorAll("button");
+  for (var ti = 0; ti < tabEls.length; ti++) tabEls[ti].classList.toggle("on", tabEls[ti].dataset.t === homeTab);
+  var unreadOf = function(arr){ var n = 0; arr.forEach(function(c){ n += c.unread || 0; }); return n; };
+  var nYou = unreadOf(S.chars.concat(S.groups)), nDuo = unreadOf(duos);
+  $("ht-you").textContent = nYou || ""; $("ht-duo").textContent = nDuo || "";
+  var all = onDuo ? duos : S.chars.concat(S.groups);
   all.sort(function(a,b){
     var la = lastMsg(a.id), lb = lastMsg(b.id);
     return (lb?lb.ts:0) - (la?la.ts:0);
   });
   var shown = 0;
   all.forEach(function(c){
-    if (chatFilter==="fav" && !c.fav) return;
-    if (chatFilter==="grp" && !c.grp) return;
-    if (chatFilter==="chr" && c.grp) return;
+    if (!onDuo) {
+      if (chatFilter==="fav" && !c.fav) return;
+      if (chatFilter==="grp" && !c.grp) return;
+      if (chatFilter==="chr" && c.grp) return;
+    }
     if (q && c.name.toLowerCase().indexOf(q) < 0) return;
     shown++;
     var lm = lastMsg(c.id);
@@ -4954,11 +4993,17 @@ function renderHome(){
       else if (c.grp) { var by = getChar(lm.by); prev = esc((by ? by.name : "Someone") + ": ") + body; }
       else prev = body;
     } else prev = esc(c.grp ? c.members.length + " members" : (presence(c).what || presence(c).word));
-    var row = document.createElement("div"); row.className = "row";
-    row.innerHTML =
-      (c.duo ? '<div class="duoav">' + avatarEl(getChar(c.a), "sm") + avatarEl(getChar(c.b), "sm") + '</div>' : avatarEl(c))+
-      '<div class="meta"><div class="name">'+esc(c.name)+(c.fav?' <span class="fav msr fill gold">star</span>':'')+
-      (c.duo?' <span class="msr" style="font-size:13px;color:var(--mist);vertical-align:-2px">lock</span>':'')+'</div>'+
+    var row = document.createElement("div"); row.className = "row" + (c.unread ? " unread" : "");
+    /* a face for every row: two for a pair or a group, and for one person a
+       dot saying whether they are around */
+    var av, mem = c.duo ? [getChar(c.a), getChar(c.b)] : c.grp ? (c.members || []).map(getChar).filter(Boolean) : null;
+    if (mem && mem.length >= 2 && !c.photo)
+      av = '<div class="duoav">' + avatarEl(mem[0], "sm") + avatarEl(mem[1], "sm") +
+        (mem.length > 2 ? '<span class="more">+' + (mem.length - 2) + '</span>' : '') + '</div>';
+    else if (c.grp) av = avatarEl(c);
+    else { var pr0 = presence(c); av = '<div class="avwrap">' + avatarEl(c) + '<i class="pdot ' + pr0.cls + '"></i></div>'; }
+    row.innerHTML = av +
+      '<div class="meta"><div class="name"><span class="nm">'+esc(c.name)+'</span>'+(c.fav?' <span class="fav msr fill gold">star</span>':'')+'</div>'+
       '<div class="prev">'+prev.slice(0,140)+'</div></div>'+
       '<div class="end"><div class="time'+(c.unread?' unread':'')+'">'+(lm?storyTag(msgStory(lm)):"")+'</div>'+
       (c.unread ? '<div class="pill">'+c.unread+'</div>' : "")+'</div>';
@@ -4966,7 +5011,16 @@ function renderHome(){
     attachPress(row, null, function(){ if (c.duo) openDuoSheet(c.id); else openConvoSheet(c.id); });
     list.appendChild(row);
   });
-  if (!shown) list.innerHTML = '<div class="empty">Nothing here yet.<br>Tap <b style="color:var(--acc)">+</b> to create a character.</div>';
+  if (onDuo && shown) {
+    var note = document.createElement("div"); note.className = "listnote";
+    note.innerHTML = '<span class="msr" style="font-size:13px;vertical-align:-2px">lock</span> Private conversations between your characters. You can read them; they don\u2019t know you can.';
+    list.insertBefore(note, list.firstChild);
+  }
+  if (!shown) list.innerHTML = '<div class="empty">' + (q ? "No chats match \u201c" + esc(q) + "\u201d." :
+    onDuo ? "Nothing between them yet." :
+    chatFilter === "fav" ? "No favorites yet.<br>Long-press a chat to add one." :
+    chatFilter === "grp" ? "No group chats yet.<br>Tap <b style=\"color:var(--acc)\">+</b> to start one." :
+    'Nothing here yet.<br>Tap <b style="color:var(--acc)">+</b> to create a character.') + '</div>';
 }
 
 /* ================= contacts ================= */
@@ -8935,6 +8989,10 @@ for (var ci=0; ci<chipEls.length; ci++) (function(c){
   };
 })(chipEls[ci]);
 $("q-chats").oninput = renderHome;
+(function(){
+  var bs = $("hometabs").querySelectorAll("button");
+  for (var i = 0; i < bs.length; i++) (function(b){ b.onclick = function(){ homeTab = b.dataset.t; renderHome(); }; })(bs[i]);
+})();
 $("q-contacts").oninput = renderContacts;
 $("q-mem").oninput = renderMemHub;
 

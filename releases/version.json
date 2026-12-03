@@ -1,6 +1,6 @@
 {
-  "versionCode": 224,
-  "versionName": "0.99.9",
+  "versionCode": 225,
+  "versionName": "0.99.10",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters now talk to each other on their own. As story time passes, a character with a free moment may text someone they know — or talk face to face if they're together — and the other answers when their own day allows. These conversations appear in your chat list with a lock, read-only. What they say carries back: they remember what they learned about each other, how they feel about each other shifts, and plans they make go on both calendars. Everything follows the story clock: nothing happens while it stands still, and a jump forward fills in what happened in between. Memories about you are now marked private or secret where it fits; characters keep those by default but can let one slip, and the Memory tab shows who was told. Characters who are physically with you don't text on the side. Settings > Characters talk to each other turns it off or sets the daily limit."
+  "notes": "Tidier Chats page. Conversations between characters now live in their own tab, Between them, instead of sitting in among your chats; the tab appears once two characters have talked and shows its own unread count. In your own list, each character has a dot showing whether they're around, busy or asleep, group chats show their members' faces, unread chats stand out in bold, and long names no longer push the time off the row."
 }
