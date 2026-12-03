@@ -4073,7 +4073,7 @@ function rememberMany(ch, facts, src, from, kind, extra){
     if (old) {
       // fuller means says more, not merely longer — an added "!" is not an upgrade
       if (memNorm(f).split(" ").length > memNorm(old.text).split(" ").length) {
-        old.text = f; old.ts = Date.now(); old.st = storyNow(); added++;
+        old.text = f; old.ts = Date.now(); old.st = (extra && extra.st) || storyNow(); added++;
         if (from) old.from = from;
       }
       return;
@@ -4103,8 +4103,12 @@ function numList(v, max){
   return (Array.isArray(v) ? v : []).map(function(x){ return parseInt(x, 10); })
     .filter(function(n, i, a){ return n >= 1 && n <= max && a.indexOf(n) === i; });
 }
-function applyMemoryPass(ch, convo, r, shown, open0, from, today){
-  var arr = S.mems[ch.id] = S.mems[ch.id] || [], notes = [];
+function applyMemoryPass(ch, convo, r, shown, open0, from, today, at){
+  /* `at` is set when this is old history being read back: everything is
+     stamped with when it happened rather than with now */
+  var arr = S.mems[ch.id] = S.mems[ch.id] || [], notes = [], made = 0;
+  var stamp = at ? {st: at} : null;
+  function ex(o){ if (at) { o = o || {}; o.st = at; } return o; }
   /* 1. facts this exchange made untrue — never a pinned one (the user put
      that there), and never more than a few at once: a pass that wants to
      forget everything is a pass that has misread */
@@ -4122,14 +4126,15 @@ function applyMemoryPass(ch, convo, r, shown, open0, from, today){
   }
   /* 3. new facts, about the user and about themselves */
   var them = strList(r.about_them), self = strList(r.about_me);
-  var n1 = them.length ? rememberMany(ch, them, "from chat", from) : 0;
-  var n2 = self.length ? rememberMany(ch, self, "about themselves", from, "self") : 0;
+  var n1 = them.length ? rememberMany(ch, them, at ? "memory scan" : "from chat", from, "", stamp) : 0;
+  var n2 = self.length ? rememberMany(ch, self, "about themselves", from, "self", stamp) : 0;
+  made += n1 + n2;
   if (n1) notes.push("about " + userName() + ": " + them.slice(0, 5).join(" · "));
   if (n2) notes.push("about themselves: " + self.slice(0, 5).join(" · "));
   /* 4. the day's diary line — a handful a day at most */
   var line = typeof r.today === "string" ? r.today.trim() : "";
   if (line.length >= 12 && memsOfKind(ch, "day").filter(function(m){ return m.d === today; }).length < 5) {
-    if (rememberMany(ch, [line], "diary", from, "day", {d: today})) notes.push("diary: " + line);
+    if (rememberMany(ch, [line], "diary", from, "day", ex({d: today}))) { made++; notes.push("diary: " + line); }
   }
   /* 5. plans: one with a date goes on their calendar, where it comes up by
      itself as the day approaches; one without stays an open thread */
@@ -4145,9 +4150,11 @@ function applyMemoryPass(ch, convo, r, shown, open0, from, today){
       if (!dup && evs.length < 80) {
         evs.push({id: "e" + Date.now() + Math.floor(Math.random() * 1e4), title: what.slice(0, 80),
                   date: m[0], from: "", to: "", state: "free", yearly: false, src: "chat"});
-        notes.push("on the calendar " + m[0] + ": " + what);
+        made++; notes.push("on the calendar " + m[0] + ": " + what);
       }
-    } else if (rememberMany(ch, [what], "open thread", from, "todo")) notes.push("open thread: " + what);
+    } else if (at && m && t < t0) {
+      /* read back from old history, and the day has already gone by */
+    } else if (rememberMany(ch, [what], "open thread", from, "todo", stamp)) { made++; notes.push("open thread: " + what); }
   });
   /* threads nobody closed fall away on their own eventually */
   var now = storyNow();
@@ -4156,6 +4163,66 @@ function applyMemoryPass(ch, convo, r, shown, open0, from, today){
   });
   save();
   if (notes.length) L("mem", ch.name + " — " + notes.join("\n  ").slice(0, 1100), true, 1200);
+  return made + gone.length + closed.length;
+}
+/* what a pass is shown of what's already known: the recent facts plus any
+   older ones the exchange touches on — numbered, so it can say which of
+   them the exchange has made untrue. Open threads likewise. */
+function memShown(ch, tail){
+  var facts0 = (S.mems[ch.id] || []).filter(function(m){ return !m.k || m.k === "self"; });
+  var tailWords = {}; memWords(tail).forEach(function(w){ tailWords[w] = 1; });
+  var shown = facts0.slice(-30);
+  facts0.slice(0, Math.max(0, facts0.length - 30)).map(function(m){
+    var hit = 0; memWords(m.text).forEach(function(w){ if (tailWords[w]) hit++; });
+    return {m: m, s: hit};
+  }).filter(function(x){ return x.s > 0; }).sort(function(x, y){ return y.s - x.s; })
+    .slice(0, 15).forEach(function(x){ shown.push(x.m); });
+  var open0 = memsOfKind(ch, "todo").slice(-12);
+  return {shown: shown, open0: open0,
+    known: shown.map(function(m, i){
+      return (i + 1) + ". " + (m.k === "self" ? "[about " + ch.name + "] " : "") + m.text;
+    }).join("\n"),
+    openTxt: open0.map(function(m, i){ return (i + 1) + ". " + m.text; }).join("\n")};
+}
+function memPassPrompt(ch, o){
+  return "You keep the long-term memory for " + ch.name + ", a character in a private chat app. " +
+      (o.old ? "This exchange is from their history; it took place on " : "Today in the story is ") +
+      o.stamp + " (" + o.today + ").\n\n" + (o.context ? o.context + "\n\n" : "") +
+      "Read the exchange below and reply with ONLY a JSON object with exactly these keys. Empty " +
+      "lists and an empty string are perfectly good answers — most exchanges add little.\n\n" +
+      "\"about_them\": facts about " + userName() + " worth still knowing months from now (their life, " +
+      "work, health, people, history, tastes, plans) and things the two of them did, decided or went " +
+      "through together. One short sentence each, from " + ch.name + "'s side (\"They\" for " + userName() + ").\n" +
+      "\"about_me\": things " + ch.name + " said about their OWN life in this exchange that they must " +
+      "stay consistent with later — people in their life by name, details of their work or school, " +
+      "places, their past, things they own, firm opinions. One short sentence each, starting with " +
+      "\"I\" or \"My\". Only what " + ch.name + " actually said — never invent or infer.\n" +
+      "\"outdated\": the numbers of entries in \"Already remembered\" that this exchange shows are no " +
+      "longer true or were wrong (put the corrected fact in about_them or about_me). Usually empty.\n" +
+      "\"plans\": promises and plans made in this exchange that haven't happened yet. Each is " +
+      "{\"what\": a short note from " + ch.name + "'s side such as \"I said I'd send them the recipe\" or " +
+      "\"They're coming over to watch the match\", \"when\": \"YYYY-MM-DD\" if a specific day was named " +
+      "or is clear from " + (o.old ? "the date of the exchange" : "today's date") + ", otherwise \"\"}.\n" +
+      "\"done\": the numbers of entries in \"Still open\" that this exchange shows have now happened " +
+      "or been called off.\n" +
+      "\"today\": one plain past-tense sentence from " + ch.name + "'s side about anything notable that " +
+      "happened between them in this exchange — an event, a decision, an argument, a first, real " +
+      "news. \"\" if it was ordinary chat.\n\n" +
+      "Only things that stay true: skip passing moods, small talk, and anything already listed.\n\n" +
+      (o.known ? "Already remembered:\n" + o.known + "\n\n" : "") +
+      (o.openTxt ? "Still open:\n" + o.openTxt + "\n\n" : "") +
+      "Exchange:\n" + o.tail + "\n\n" +
+      "Reply with ONLY the JSON object, e.g. {\"about_them\":[\"They have a sister called Erin\"]," +
+      "\"about_me\":[],\"outdated\":[],\"plans\":[],\"done\":[],\"today\":\"\"}";
+}
+/* the reply as an object, or null. The old shape — a bare array of facts —
+   is still an answer. Throws on JSON that is not JSON. */
+function memPassParse(text){
+  var raw = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "");
+  var mo = raw.match(/\{[\s\S]*\}/), ma = raw.match(/\[[\s\S]*\]/);
+  var r = mo ? JSON.parse(mo[0]) : null;
+  if (!r && ma) { var arr0 = JSON.parse(ma[0]); if (Array.isArray(arr0)) r = {about_them: arr0}; }
+  return r && typeof r === "object" ? r : null;
 }
 /* ---- their own life, written down as it passes ----
    A calendar date that has gone by and a life event that has ended used to
@@ -4222,54 +4289,12 @@ function scheduleMemory(convo, ch){
     return t ? speakerName(convo, m) + ": " + t.slice(0, 400) : "";
   }).filter(Boolean).join("\n");
   if (!tail) return;
-  /* what the pass is shown of what's already known: the recent facts plus
-     any older ones the exchange touches on — numbered, so it can say which
-     of them this exchange has made untrue. Open threads likewise. */
-  var facts0 = (S.mems[ch.id] || []).filter(function(m){ return !m.k || m.k === "self"; });
-  var tailWords = {}; memWords(tail).forEach(function(w){ tailWords[w] = 1; });
-  var shown = facts0.slice(-30);
-  facts0.slice(0, Math.max(0, facts0.length - 30)).map(function(m){
-    var hit = 0; memWords(m.text).forEach(function(w){ if (tailWords[w]) hit++; });
-    return {m: m, s: hit};
-  }).filter(function(x){ return x.s > 0; }).sort(function(x, y){ return y.s - x.s; })
-    .slice(0, 15).forEach(function(x){ shown.push(x.m); });
-  var open0 = memsOfKind(ch, "todo").slice(-12);
-  var known = shown.map(function(m, i){
-    return (i + 1) + ". " + (m.k === "self" ? "[about " + ch.name + "] " : "") + m.text;
-  }).join("\n");
-  var openTxt = open0.map(function(m, i){ return (i + 1) + ". " + m.text; }).join("\n");
+  var ms = memShown(ch, tail), shown = ms.shown, open0 = ms.open0;
   var today = ymd(new Date(storyNow()));
   MEMBUSY[key] = true;
   enqueue(function(done){
-    completeOnce(REMOTE, [{role: "user", content:
-      "You keep the long-term memory for " + ch.name + ", a character in a private chat app. " +
-      "Today in the story is " + storyStampFull() + " (" + today + ").\n\n" +
-      "Read the exchange below and reply with ONLY a JSON object with exactly these keys. Empty " +
-      "lists and an empty string are perfectly good answers — most exchanges add little.\n\n" +
-      "\"about_them\": facts about " + userName() + " worth still knowing months from now (their life, " +
-      "work, health, people, history, tastes, plans) and things the two of them did, decided or went " +
-      "through together. One short sentence each, from " + ch.name + "'s side (\"They\" for " + userName() + ").\n" +
-      "\"about_me\": things " + ch.name + " said about their OWN life in this exchange that they must " +
-      "stay consistent with later — people in their life by name, details of their work or school, " +
-      "places, their past, things they own, firm opinions. One short sentence each, starting with " +
-      "\"I\" or \"My\". Only what " + ch.name + " actually said — never invent or infer.\n" +
-      "\"outdated\": the numbers of entries in \"Already remembered\" that this exchange shows are no " +
-      "longer true or were wrong (put the corrected fact in about_them or about_me). Usually empty.\n" +
-      "\"plans\": promises and plans made in this exchange that haven't happened yet. Each is " +
-      "{\"what\": a short note from " + ch.name + "'s side such as \"I said I'd send them the recipe\" or " +
-      "\"They're coming over to watch the match\", \"when\": \"YYYY-MM-DD\" if a specific day was named " +
-      "or is clear from today's date, otherwise \"\"}.\n" +
-      "\"done\": the numbers of entries in \"Still open\" that this exchange shows have now happened " +
-      "or been called off.\n" +
-      "\"today\": one plain past-tense sentence from " + ch.name + "'s side about anything notable that " +
-      "happened between them in this exchange — an event, a decision, an argument, a first, real " +
-      "news. \"\" if it was ordinary chat.\n\n" +
-      "Only things that stay true: skip passing moods, small talk, and anything already listed.\n\n" +
-      (known ? "Already remembered:\n" + known + "\n\n" : "") +
-      (openTxt ? "Still open:\n" + openTxt + "\n\n" : "") +
-      "Exchange:\n" + tail + "\n\n" +
-      "Reply with ONLY the JSON object, e.g. {\"about_them\":[\"They have a sister called Erin\"]," +
-      "\"about_me\":[],\"outdated\":[],\"plans\":[],\"done\":[],\"today\":\"\"}"}, ], 800, function(err, text){
+    completeOnce(REMOTE, [{role: "user", content: memPassPrompt(ch, {stamp: storyStampFull(), today: today,
+      known: ms.known, openTxt: ms.openTxt, tail: tail})}, ], 800, function(err, text){
       MEMBUSY[key] = false;
       /* Only a pass that actually read the exchange may move the watermark.
          It used to move on every outcome, so one failed call — a dropped
@@ -4281,12 +4306,8 @@ function scheduleMemory(convo, ch){
           String(err && err.message || err).slice(0, 160), true);
       } else {
         try {
-          var raw = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "");
-          var mo = raw.match(/\{[\s\S]*\}/), ma = raw.match(/\[[\s\S]*\]/);
-          var r = mo ? JSON.parse(mo[0]) : null;
-          /* the old reply shape — a bare array of facts — is still an answer */
-          if (!r && ma) { var arr0 = JSON.parse(ma[0]); if (Array.isArray(arr0)) r = {about_them: arr0}; }
-          if (r && typeof r === "object") {
+          var r = memPassParse(text);
+          if (r) {
             ok = true;                          // all-empty is a real answer
             applyMemoryPass(ch, convo, r, shown, open0, {c: convo.id, a: span0, b: mark}, today);
           }
@@ -6996,11 +7017,39 @@ function offerForget(list, what, undo, undoLabel){
    last time it ran — so everything said before it existed, and everything
    lost to the failures fixed in 0.39.2, is sitting in the history unread.
    This walks every conversation the character was part of, private and
-   group, in chunks, and adds what it finds. It only ever adds: existing
-   memories are left alone, and rememberMany's dedup keeps it from writing
-   the same fact twice. */
-var SCAN_CHUNK = 40, SCAN_MAX = 40;
-var SCAN = null;                      // {id, chunks, i, added, stop}
+   group, oldest first, in chunks, and runs the same pass a live exchange
+   gets — so it fills in everything that pass keeps: facts about the user,
+   what the character has said about themselves, a diary line for the days
+   something happened, promises still open, and dated plans still ahead.
+   Oldest first matters: a later chunk can then correct an earlier one or
+   close a promise it made. Before the chunks, one sorting step moves facts
+   that are really about the character out of the general list. Safe to run
+   twice — every kind dedupes against what is already there. */
+var SCAN_CHUNK = 40, SCAN_MAX = 150, SORT_BATCH = 60;
+var SCAN = null;                      // {id, chunks, i, added, stop, queue, total}
+/* facts saved before self-facts had a place of their own */
+function sortChunks(ch){
+  var loose = (S.mems[ch.id] || []).filter(function(m){
+    return !m.k && !m.pin && String(m.src || "").indexOf("you wrote") !== 0;
+  });
+  var out = [];
+  for (var i = 0; i < loose.length; i += SORT_BATCH) out.push({sort: true, items: loose.slice(i, i + SORT_BATCH)});
+  return out;
+}
+function scanPlan(ch){
+  var chunks = scanChunks(ch), dropped = 0;
+  if (chunks.length > SCAN_MAX) {          // most recent kept — never silently
+    dropped = chunks.length - SCAN_MAX;
+    chunks = chunks.slice(-SCAN_MAX);
+  }
+  return {chunks: chunks.length ? sortChunks(ch).concat(chunks) : [], dropped: dropped, native: chunks.length};
+}
+function startScan(id, chunks, queue, total){
+  var ch = getChar(id);
+  SCAN = {id: id, chunks: chunks, i: 0, added: 0, stop: false, queue: queue || [], total: total || 0};
+  L("mem", "scanning " + chunks.length + " chunks of history for " + ch.name, true);
+  scanPaint(); scanStep();
+}
 function convosWith(ch){
   var out = [];
   if ((S.msgs[ch.id] || []).length) out.push(getConvo(ch.id));
@@ -7016,6 +7065,7 @@ function scanChunks(ch){
     for (var i = 0; i < arr.length; i += SCAN_CHUNK)
       out.push({c: c, msgs: arr.slice(i, i + SCAN_CHUNK)});
   });
+  out.sort(function(a, b){ return msgStory(a.msgs[a.msgs.length - 1]) - msgStory(b.msgs[b.msgs.length - 1]); });
   return out;
 }
 function openScanPick(){
@@ -7026,6 +7076,8 @@ function openScanPick(){
   sh.innerHTML = '<div class="grip"></div>' +
     '<div class="as-msg full">Whose history should be read back through? Each is scanned on ' +
     'its own \u2014 a memory belongs to one character, not to everyone.</div>' +
+    '<button class="as-btn" data-all="1"><span class="msr">auto_awesome</span>Everyone, one after another' +
+      '<span class="hint">' + cands.length + ' characters</span></button>' +
     cands.map(function(ch){
       var n = convosWith(ch).length;
       return '<button class="as-btn" data-id="' + ch.id + '"><span class="msr">person</span>' +
@@ -7034,16 +7086,36 @@ function openScanPick(){
   sh.querySelectorAll("[data-id]").forEach(function(b){
     b.onclick = function(){ closeSheet(); openScan(b.getAttribute("data-id")); };
   });
+  sh.querySelector("[data-all]").onclick = function(){ closeSheet(); openScanAll(cands); };
+  openSheet();
+}
+function openScanAll(cands){
+  if (!useLLM()) { toast("Add your Z.ai key in Settings first"); return; }
+  var plans = cands.map(function(ch){ return {id: ch.id, p: scanPlan(ch)}; })
+    .filter(function(x){ return x.p.chunks.length; });
+  if (!plans.length) { toast("No conversations to scan yet"); return; }
+  var n = 0; plans.forEach(function(x){ n += x.p.chunks.length; });
+  var sh = $("asheet");
+  sh.innerHTML = '<div class="grip"></div>' +
+    '<div class="as-msg full">Read back through every conversation, one character at a time, and ' +
+      "fill in what each should remember: facts about you, what they've said about themselves, " +
+      "a diary of notable days, promises still open and plans still ahead.<br><br>That is <b>" + n +
+      " requests</b> to Z.ai across " + plans.length + " characters, billed to your key. Keep the app " +
+      "open while it runs; you can stop at any point and keep what was found.</div>" +
+    '<div style="display:flex;gap:8px;padding-top:8px">' +
+    '<button class="btn" id="sc-go" style="flex:1">Start scan</button>' +
+    '<button class="btn ghost" id="sc-no" style="flex:1">Cancel</button></div>';
+  $("sc-no").onclick = closeSheet;
+  $("sc-go").onclick = function(){
+    var first = plans.shift();
+    startScan(first.id, first.p.chunks, plans.map(function(x){ return x.id; }), 0);
+  };
   openSheet();
 }
 function openScan(id){
   var ch = getChar(id); if (!ch) return;
   if (!useLLM()) { toast("Add your Z.ai key in Settings first"); return; }
-  var chunks = scanChunks(ch), dropped = 0, hasNative = !!chunks.length;
-  if (chunks.length > SCAN_MAX) {          // most recent first — never silently
-    dropped = chunks.length - SCAN_MAX;
-    chunks = chunks.slice(-SCAN_MAX);
-  }
+  var plan = scanPlan(ch), chunks = plan.chunks, dropped = plan.dropped, hasNative = !!plan.native;
   var rooms = convosWith(ch).length, sh = $("asheet");
   sh.innerHTML = '<div class="grip"></div>' +
     (!hasNative ? '<div class="as-msg full">' + esc(ch.name) + " hasn't been in a conversation " +
@@ -7051,13 +7123,14 @@ function openScan(id){
       '<button class="btn ghost" id="sc-no" style="width:100%">Close</button>' :
     '<div class="as-msg full">Scan ' +
       (rooms === 1 ? "your conversation" : "all " + rooms + " conversations") + " with " +
-      esc(ch.name) + " and write down anything worth remembering that is not " +
-      "already on the list.<br><br>That is <b>" + chunks.length +
+      esc(ch.name) + ", oldest first, and fill in what they should remember: facts about you, " +
+      "what they've said about themselves, a diary of notable days, promises still open and " +
+      "plans still ahead.<br><br>That is <b>" + chunks.length +
       (chunks.length === 1 ? " request" : " requests") + "</b> to Z.ai, billed to your key. " +
-      "Nothing already saved is changed or removed." +
+      "Memories you starred or wrote yourself are never touched; others are only removed when " +
+      "a later conversation shows they stopped being true." +
       (dropped ? "<br><br>The history is longer than one pass can cover \u2014 the " +
-        dropped + " oldest " + (dropped === 1 ? "chunk" : "chunks") +
-        " will be skipped, so run it again to reach further back." : "") +
+        dropped + " oldest " + (dropped === 1 ? "chunk" : "chunks") + " will be skipped." : "") +
     '</div>' +
     '<div style="display:flex;gap:8px;padding-top:8px">' +
     '<button class="btn" id="sc-go" style="flex:1">Start scan</button>' +
@@ -7067,10 +7140,7 @@ function openScan(id){
       '<span class="hint">catch them up on what happened before they existed</span></button>';
   $("sc-no").onclick = closeSheet;
   if (hasNative) $("sc-go").onclick = function(){
-    SCAN = {id: id, chunks: chunks, i: 0, added: 0, stop: false};
-    L("mem", "scanning " + chunks.length + " chunks of history for " + ch.name +
-      (dropped ? " (" + dropped + " older chunks skipped)" : ""), true);
-    scanPaint(); scanStep();
+    startScan(id, chunks);
   };
   $("sc-other").onclick = function(){ closeSheet(); openBorrowPick(id); };
   openSheet();
@@ -7133,14 +7203,14 @@ function openBorrowScan(id, sourceId){
       "Z.ai, billed to your key. Nothing already saved is changed or removed." +
       (dropped ? "<br><br>That history is longer than one pass can cover — the " + dropped +
         " oldest " + (dropped === 1 ? "chunk" : "chunks") +
-        " will be skipped, so run it again to reach further back." : "") +
+        " will be skipped." : "") +
     '</div>' +
     '<div style="display:flex;gap:8px;padding-top:8px">' +
     '<button class="btn" id="sc-go" style="flex:1">Start scan</button>' +
     '<button class="btn ghost" id="sc-no" style="flex:1">Cancel</button></div>';
   $("sc-no").onclick = closeSheet;
   $("sc-go").onclick = function(){
-    SCAN = {id: id, chunks: chunks, i: 0, added: 0, stop: false};
+    SCAN = {id: id, chunks: chunks, i: 0, added: 0, stop: false, queue: [], total: 0};
     L("mem", "scanning " + chunks.length + " borrowed chunk(s) of " + src.name + "'s history for " + ch.name, true);
     scanPaint(); scanStep();
   };
@@ -7153,8 +7223,10 @@ function scanPaint(){
   sh.innerHTML = '<div class="grip"></div>' +
     '<div class="as-msg full">Scanning ' + esc(ch.name) + "'s history \u2014 " + SCAN.i + " of " +
       SCAN.chunks.length + " (" + pct + "%).<br>" +
-      (SCAN.added ? SCAN.added + (SCAN.added === 1 ? " new memory" : " new memories") + " so far."
-                  : "Nothing new yet.") + '</div>' +
+      (SCAN.added ? SCAN.added + (SCAN.added === 1 ? " change" : " changes") + " so far."
+                  : "Nothing new yet.") +
+      (SCAN.queue.length ? "<br>" + SCAN.queue.length + " more " +
+        (SCAN.queue.length === 1 ? "character" : "characters") + " after this." : "") + '</div>' +
     '<div class="pbar" style="margin:2px 0 12px"><div id="sc-fill"></div></div>' +
     '<button class="btn ghost" id="sc-stop" style="width:100%">Stop</button>';
   var f = $("sc-fill"); if (f) f.style.width = Math.max(3, pct) + "%";
@@ -7163,9 +7235,30 @@ function scanPaint(){
 function scanDone(why){
   var s = SCAN; SCAN = null;
   if (!s) return;
+  /* what was read back is stamped with when it happened; keep the store in
+     that order, since "recent" is read off the end of it */
+  if (S.mems[s.id]) {
+    S.mems[s.id] = S.mems[s.id].map(function(m, i){ return {m: m, i: i}; }).sort(function(a, b){
+      return ((a.m.st || a.m.ts) - (b.m.st || b.m.ts)) || (a.i - b.i);
+    }).map(function(x){ return x.m; });
+    save();
+  }
+  var who = getChar(s.id);
+  L("mem", "history scan " + why.toLowerCase() + (who ? " for " + who.name : "") + " \u2014 " +
+    s.added + " changes", true);
+  var total = s.total + s.added;
+  if (why === "Finished" && s.queue.length) {
+    var q = s.queue.slice(), next = null, plan = null;
+    while (q.length && !plan) {
+      next = getChar(q.shift());
+      plan = next ? scanPlan(next) : null;
+      if (plan && !plan.chunks.length) plan = null;
+    }
+    if (plan) { startScan(next.id, plan.chunks, q, total); return; }
+  }
+  s.added = total;
   closeSheet();
-  L("mem", "history scan " + why.toLowerCase() + " \u2014 " + s.added + " added", true);
-  toast(s.added ? s.added + (s.added === 1 ? " new memory" : " new memories") + " added"
+  toast(s.added ? s.added + (s.added === 1 ? " memory change" : " memory changes") + " made"
                 : why + " \u2014 nothing new to add");
   renderMemHub();
 }
@@ -7174,11 +7267,14 @@ function scanStep(){
   if (s.i >= s.chunks.length) { scanDone("Finished"); return; }
   var ch = getChar(s.id), part = s.chunks[s.i];
   if (!ch) { scanDone("Finished"); return; }
+  function next(){ s.i++; scanPaint(); setTimeout(scanStep, 60); }
+  if (part.sort) { scanSort(s, ch, part, next); return; }
   var tail = part.msgs.map(function(m){
     var t = m.text || (m.img ? "[a photo]" : "");
     return t ? speakerName(part.c, m) + ": " + String(t).slice(0, 300) : "";
   }).filter(Boolean).join("\n");
   if (!tail) { s.i++; scanPaint(); scanStep(); return; }
+  if (!part.borrowed) { scanFull(s, ch, part, tail, next); return; }
   var known = (S.mems[ch.id] || []).slice(-60).map(function(m){ return "- " + m.text; }).join("\n");
   /* a borrowed chunk needs the model told plainly that ch was never in this
      room \u2014 otherwise it writes memories in ch's voice about things ch
@@ -7229,6 +7325,74 @@ function scanStep(){
       }
       s.i++; scanPaint();
       setTimeout(scanStep, 60);
+    });
+  });
+}
+
+/* one chunk of the character's own history, through the full memory pass */
+function scanFull(s, ch, part, tail, next){
+  var last = part.msgs[part.msgs.length - 1], at = msgStory(last);
+  var day = ymd(new Date(at)), ms = memShown(ch, tail);
+  enqueue(function(done){
+    completeOnce(REMOTE, [{role: "user", content: memPassPrompt(ch, {old: true,
+      stamp: storyStampFull(at), today: day, known: ms.known, openTxt: ms.openTxt, tail: tail,
+      context: "This is part of " + (part.c.grp ? "a group conversation (" + part.c.name + ")" :
+        "a private conversation") + " that " + ch.name + " was present for."})}], 800,
+    function(err, text){
+      done();
+      if (!SCAN || SCAN !== s || s.stop) return;
+      if (err) {
+        L("mem", "scan chunk " + (s.i + 1) + " failed: " + String(err && err.message || err).slice(0, 140), true);
+      } else {
+        try {
+          var r = memPassParse(text);
+          if (r) s.added += applyMemoryPass(ch, part.c, r, ms.shown, ms.open0,
+            {c: part.c.id, a: part.msgs[0].ts, b: last.ts}, day, at);
+        } catch (e) {
+          L("mem", "scan chunk " + (s.i + 1) + " returned nothing usable", true);
+        }
+      }
+      next();
+    });
+  });
+}
+/* which of the old general facts are really about the character */
+function scanSort(s, ch, part, next){
+  var items = part.items.filter(function(m){ return (S.mems[ch.id] || []).indexOf(m) >= 0 && !m.k; });
+  if (!items.length) { next(); return; }
+  enqueue(function(done){
+    completeOnce(REMOTE, [{role: "user", content:
+      "These are numbered notes from the memory of " + ch.name + ", a character in a private chat " +
+      "app. Most are about " + userName() + ", the person they talk to (\"They\"), or about things the " +
+      "two did together. Some are instead facts about " + ch.name + "'s OWN life: their job or " +
+      "school, their family and friends, their past, where they live, what they own, their " +
+      "opinions.\n\n" +
+      items.map(function(m, i){ return (i + 1) + ". " + m.text; }).join("\n") + "\n\n" +
+      "Reply with ONLY a JSON array of the numbers of the notes that are about " + ch.name +
+      "'s own life and say nothing about " + userName() + ". If unsure, leave it out. " +
+      "Empty array if there are none."}], 300,
+    function(err, text){
+      done();
+      if (!SCAN || SCAN !== s || s.stop) return;
+      if (err) {
+        L("mem", "sorting " + ch.name + "'s older memories failed: " + String(err && err.message || err).slice(0, 140), true);
+      } else {
+        try {
+          var raw = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "");
+          var mm = raw.match(/\[[\s\S]*?\]/);
+          /* more than half of them is a misreading, not a finding */
+          var nums = numList(JSON.parse(mm ? mm[0] : raw), items.length);
+          if (nums.length && nums.length <= Math.ceil(items.length / 2)) {
+            nums.forEach(function(n){ items[n - 1].k = "self"; });
+            s.added += nums.length; save();
+            L("mem", ch.name + " — filed as about themselves: " +
+              nums.map(function(n){ return items[n - 1].text; }).join(" · ").slice(0, 900), true, 1200);
+          }
+        } catch (e) {
+          L("mem", "sorting " + ch.name + "'s older memories returned nothing usable", true);
+        }
+      }
+      next();
     });
   });
 }

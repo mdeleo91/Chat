@@ -1,6 +1,6 @@
 {
-  "versionCode": 221,
-  "versionName": "0.99.6",
+  "versionCode": 222,
+  "versionName": "0.99.7",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters remember more, and more reliably. They now keep track of what they've said about themselves (so their own details stay consistent), keep a short diary of notable days, track promises and open threads until they're done, and put dated plans you mention onto their calendar. Memories carry the date they were learned and get replaced when you correct them, instead of piling up contradictions. Sick spells and calendar dates that pass are written into their diary. Private diary entries and promises stay out of group chats. The log now shows how big each prompt is and what it's made of."
+  "notes": "Catch existing characters up. Memory > Scan history now reads a character's whole chat history, oldest first, and fills in everything the new memory keeps: facts about you, what they've said about themselves, a diary of notable days (dated to when they happened), promises still open, and plans still ahead on their calendar. It also sorts older memories that were really about the character into their own section, and removes ones a later conversation shows stopped being true. Memories you starred or wrote yourself are never touched. New: scan everyone in one go. Safe to run more than once."
 }
