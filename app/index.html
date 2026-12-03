@@ -7153,10 +7153,31 @@ function openScan(id){
    above. This is the deliberate exception: pick any other room, scan it on
    this character's behalf anyway, with a prompt that says plainly they
    were not part of it. */
-function borrowChunks(convo){
-  var out = [];
-  var arr = (S.msgs[convo.id] || []).filter(function(m){ return m.text || m.img; });
-  for (var i = 0; i < arr.length; i += SCAN_CHUNK)
+/* When did they come into it? A character met inside someone else's chat
+   was not there for the weeks of conversation before they walked in, so the
+   read starts at the first message that names them. Titles are not names:
+   "Chef Rosa" is found by "Rosa". */
+var NAME_TITLES = /^(the|mr|mrs|ms|miss|dr|doctor|sir|lady|lord|chef|coach|captain|officer|professor|prof|aunt|auntie|uncle|nurse|father|sister|brother|king|queen|prince|princess)$/i;
+function nameRe(ch){
+  var full = String(ch.name || "").trim();
+  var words = full.split(/\s+/).map(function(w){ return w.replace(/[^\w\u00C0-\u024F'-]/g, ""); })
+    .filter(function(w){ return w.length >= 3 && !NAME_TITLES.test(w); });
+  if (!words.length && full) words = [full];
+  if (!words.length) return null;
+  var esc0 = function(w){ return w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); };
+  return new RegExp("(^|[^A-Za-z\\u00C0-\\u024F])(" + words.map(esc0).join("|") + ")(?![A-Za-z\\u00C0-\\u024F])", "i");
+}
+function borrowMsgs(convo){
+  return (S.msgs[convo.id] || []).filter(function(m){ return m.text || m.img; });
+}
+function firstSeen(ch, arr){
+  var re = nameRe(ch); if (!re) return -1;
+  for (var i = 0; i < arr.length; i++) if (re.test(arr[i].text || "")) return i;
+  return -1;
+}
+function borrowChunks(convo, from){
+  var out = [], arr = borrowMsgs(convo);
+  for (var i = Math.max(0, from || 0); i < arr.length; i += SCAN_CHUNK)
     out.push({c: convo, msgs: arr.slice(i, i + SCAN_CHUNK), borrowed: true});
   return out;
 }
@@ -7189,31 +7210,49 @@ function openBorrowPick(id){
 function openBorrowScan(id, sourceId){
   var ch = getChar(id), src = getConvo(sourceId);
   if (!ch || !src) return;
-  var chunks = borrowChunks(src), dropped = 0;
-  if (!chunks.length) { toast("Nothing to read there"); return; }
-  if (chunks.length > SCAN_MAX) {
-    dropped = chunks.length - SCAN_MAX;
-    chunks = chunks.slice(-SCAN_MAX);
+  var arr = borrowMsgs(src);
+  if (!arr.length) { toast("Nothing to read there"); return; }
+  var seen = firstSeen(ch, arr), whole = seen < 0, sh = $("asheet");
+  function paint(){
+    var chunks = borrowChunks(src, whole ? 0 : seen), dropped = 0;
+    if (chunks.length > SCAN_MAX) { dropped = chunks.length - SCAN_MAX; chunks = chunks.slice(-SCAN_MAX); }
+    var m = seen >= 0 ? arr[seen] : null;
+    var where = seen < 0
+      ? esc(ch.name) + "'s name never comes up in " + esc(src.name) + "'s conversation, so there is " +
+        "no telling where they came into it. The whole conversation will be read, keeping only " +
+        "what happens while they are in the scene \u2014 check the result afterwards."
+      : whole
+      ? "Reading from the very start, keeping only what happens while " + esc(ch.name) + " is in the scene."
+      : esc(ch.name) + " first comes up at message " + (seen + 1) + " of " + arr.length + " (" +
+        esc(memDay(ymd(new Date(msgStory(m))))) + "):<br><i>\u201c" +
+        esc(String(m.text || "").replace(/\s+/g, " ").slice(0, 140)) + "\u2026\u201d</i><br><br>" +
+        "Only the conversation from there on is read, and only what happens while they are in the " +
+        "scene is kept. Everything before they showed up is left out.";
+    sh.innerHTML = '<div class="grip"></div>' +
+      '<div class="as-msg full">' + where + "<br><br>That is <b>" + chunks.length +
+        (chunks.length === 1 ? " request" : " requests") + "</b> to Z.ai at most, billed to your key. " +
+        "Nothing already saved is changed or removed." +
+        (dropped ? "<br><br>That history is longer than one pass can cover \u2014 the " + dropped +
+          " oldest " + (dropped === 1 ? "chunk" : "chunks") + " will be skipped." : "") +
+      '</div>' +
+      '<div style="display:flex;gap:8px;padding-top:8px">' +
+      '<button class="btn" id="sc-go" style="flex:1">Start scan</button>' +
+      '<button class="btn ghost" id="sc-no" style="flex:1">Cancel</button></div>' +
+      (seen > 0 ? '<button class="as-btn" id="sc-whole" style="margin-top:12px"><span class="msr">refresh</span>' +
+        (whole ? "Start where they first come up" : "Read from the very start instead") +
+        '<span class="hint">' + (whole ? "message " + (seen + 1) : "if they were there earlier under another name") +
+        '</span></button>' : "");
+    $("sc-no").onclick = closeSheet;
+    if ($("sc-whole")) $("sc-whole").onclick = function(){ whole = !whole; paint(); };
+    $("sc-go").onclick = function(){
+      /* present: whether they are in the scene as the next chunk opens */
+      SCAN = {id: id, chunks: chunks, i: 0, added: 0, stop: false, queue: [], total: 0, present: false};
+      L("mem", "reading " + src.name + "'s conversation for " + ch.name + " from message " +
+        ((whole ? 0 : seen) + 1) + " of " + arr.length + " (" + chunks.length + " chunks)", true);
+      scanPaint(); scanStep();
+    };
   }
-  var sh = $("asheet");
-  sh.innerHTML = '<div class="grip"></div>' +
-    '<div class="as-msg full">Read ' + esc(src.name) + "'s conversation and write down anything " +
-      esc(ch.name) + " should remember — even though they weren't part of it.<br><br>That " +
-      "is <b>" + chunks.length + (chunks.length === 1 ? " request" : " requests") + "</b> to " +
-      "Z.ai, billed to your key. Nothing already saved is changed or removed." +
-      (dropped ? "<br><br>That history is longer than one pass can cover — the " + dropped +
-        " oldest " + (dropped === 1 ? "chunk" : "chunks") +
-        " will be skipped." : "") +
-    '</div>' +
-    '<div style="display:flex;gap:8px;padding-top:8px">' +
-    '<button class="btn" id="sc-go" style="flex:1">Start scan</button>' +
-    '<button class="btn ghost" id="sc-no" style="flex:1">Cancel</button></div>';
-  $("sc-no").onclick = closeSheet;
-  $("sc-go").onclick = function(){
-    SCAN = {id: id, chunks: chunks, i: 0, added: 0, stop: false, queue: [], total: 0};
-    L("mem", "scanning " + chunks.length + " borrowed chunk(s) of " + src.name + "'s history for " + ch.name, true);
-    scanPaint(); scanStep();
-  };
+  paint();
   openSheet();
 }
 function scanPaint(){
@@ -7275,60 +7314,78 @@ function scanStep(){
   }).filter(Boolean).join("\n");
   if (!tail) { s.i++; scanPaint(); scanStep(); return; }
   if (!part.borrowed) { scanFull(s, ch, part, tail, next); return; }
+  scanBorrowed(s, ch, part, tail, next);
+}
+/* one chunk of a conversation the character has no chat of their own for.
+   They were a person in someone else's scene — there for some of it, not
+   for the rest — and a memory is only theirs if they were there. Whether
+   they are in the scene is carried from one chunk to the next, and a chunk
+   they are absent from and never named in is not sent at all. */
+function scanBorrowed(s, ch, part, tail, next){
+  var re = nameRe(ch), named = re ? re.test(tail) : true;
+  if (!s.present && !named) { next(); return; }
   var known = (S.mems[ch.id] || []).slice(-60).map(function(m){ return "- " + m.text; }).join("\n");
-  /* a borrowed chunk needs the model told plainly that ch was never in this
-     room \u2014 otherwise it writes memories in ch's voice about things ch
-     never witnessed, phrased as if they lived it ("We agreed to...") when
-     really they're hearing about it secondhand through this scan */
-  var context = part.borrowed
-    ? "This is part of " + (part.c.grp ? "a group conversation (" + part.c.name + ")" :
-        "a private conversation with " + part.c.name) + " that " + ch.name + " was NOT part of " +
-      "\u2014 you are reading someone else's conversation on " + ch.name + "'s behalf because it " +
-      "mentions or involves them (they may have been introduced, met, or discussed partway " +
-      "through). Pull out only what " + ch.name + " would plausibly know of or what is true about " +
-      "them \u2014 skip anything private between " + userName() + " and " + part.c.name +
-      " that has nothing to do with " + ch.name + ". Write facts as things " + ch.name +
-      " has learned or that are true of them, not as things they personally did or said."
-    : "This is part of " + (part.c.grp ? "a group conversation (" + part.c.name + ")" :
-        "a private conversation") + " that " + ch.name + " was present for.";
+  var host = part.c.grp ? "the group conversation \u201c" + part.c.name + "\u201d" :
+    userName() + "'s conversation with " + part.c.name;
+  var last = part.msgs[part.msgs.length - 1], at = msgStory(last);
   enqueue(function(done){
     completeOnce(REMOTE, [{role: "user", content:
       "You keep the long-term memory for " + ch.name + ", a character in a private chat app.\n\n" +
-      context + " List what is worth still knowing months from now: facts about " + userName() +
-      " (their life, work, health, people, history, tastes, plans) and about " + ch.name +
-      " themself, and things that happened, were decided, promised or gone through, as it bears " +
-      "on " + ch.name + ".\n\n" +
-      "Rules: one short sentence each, written from " + ch.name + "'s side (\"They\" for " +
-      userName() + "). Only things that stay true \u2014 skip passing moods, small talk, and " +
-      "anything already in the list below. Nothing worth keeping is a perfectly good answer.\n\n" +
+      "Below is part of " + host + ". " + ch.name + " has no messages of their own in it: they " +
+      "appear inside it as a person in the story \u2014 described, quoted, spoken to \u2014 for some " +
+      "of it, and are not there for the rest.\n\n" +
+      (s.present
+        ? "As this part opens, " + ch.name + " IS in the scene."
+        : "As this part opens, " + ch.name + " is NOT in the scene" + (s.i === 0 ? " and has not appeared " +
+          "in the story yet" : "") + ". Nothing counts until the moment they come in.") + "\n\n" +
+      ch.name + " can only remember:\n" +
+      "- what happened, or was said, while they were physically in the scene or part of the exchange;\n" +
+      "- what someone told them directly;\n" +
+      "- facts about themself that the story establishes (who they are, their job, how they met " +
+      userName() + ").\n" +
+      ch.name + " does NOT know, and you must leave out:\n" +
+      "- anything from before they first appear;\n" +
+      "- anything " + userName() + " and " + (part.c.grp ? "the others" : part.c.name) + " said or did " +
+      "when " + ch.name + " was not there \u2014 private talk, another place, after they left;\n" +
+      "- things said ABOUT " + ch.name + " behind their back;\n" +
+      "- " + userName() + "'s history with " + (part.c.grp ? "the others" : part.c.name) + " in general.\n" +
+      "If in doubt whether " + ch.name + " was there for something, leave it out.\n\n" +
+      "From what is left, list what is worth still knowing months from now. One short sentence " +
+      "each, from " + ch.name + "'s side as something they lived (\"They\" for " + userName() +
+      ", \"I\" for " + ch.name + "). Only things that stay true \u2014 skip passing moods, small talk, " +
+      "and anything already in the list below.\n\n" +
       (known ? "Already remembered:\n" + known + "\n\n" : "") +
       "Conversation:\n" + tail + "\n\n" +
-      "Reply with ONLY a JSON array of strings. Empty array if there is nothing."}], 500,
+      "Reply with ONLY a JSON object: {\"facts\": [\"...\"], \"present_at_end\": true or false} \u2014 " +
+      "present_at_end says whether " + ch.name + " is still in the scene when this part ends. " +
+      "An empty facts list is a perfectly good answer."}], 500,
     function(err, text){
       done();
-      if (!SCAN || SCAN.stop) return;
+      if (!SCAN || SCAN !== s || s.stop) return;
       if (err) {
         L("mem", "scan chunk " + (s.i + 1) + " failed: " +
           String(err && err.message || err).slice(0, 140), true);
       } else {
         try {
-          var mm = String(text || "").match(/\[[\s\S]*\]/);
-          var facts = JSON.parse(mm ? mm[0] : text);
-          if (Array.isArray(facts) && facts.length) {
-            var first = part.msgs[0].ts, last = part.msgs[part.msgs.length - 1].ts;
-            var srcLabel = part.borrowed ? "memory scan, from " + part.c.name + "'s chat" : "memory scan";
-            s.added += rememberMany(ch, facts, srcLabel, {c: part.c.id, a: first, b: last});
+          var raw = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "");
+          var mo = raw.match(/\{[\s\S]*\}/), ma = raw.match(/\[[\s\S]*\]/);
+          var r = mo ? JSON.parse(mo[0]) : null, facts = r ? strList(r.facts) : ma ? strList(JSON.parse(ma[0])) : [];
+          if (r && typeof r.present_at_end === "boolean") s.present = r.present_at_end;
+          else if (named) s.present = true;
+          if (facts.length) {
+            var n = rememberMany(ch, facts, "memory scan, from " + part.c.name + "'s chat",
+              {c: part.c.id, a: part.msgs[0].ts, b: last.ts}, "", {st: at});
+            s.added += n;
+            if (n) L("mem", ch.name + " \u2014 from " + part.c.name + "'s chat: " + facts.join(" \u00b7 ").slice(0, 900), true, 1200);
           }
         } catch (e) {
           L("mem", "scan chunk " + (s.i + 1) + " returned nothing usable", true);
         }
       }
-      s.i++; scanPaint();
-      setTimeout(scanStep, 60);
+      next();
     });
   });
 }
-
 /* one chunk of the character's own history, through the full memory pass */
 function scanFull(s, ch, part, tail, next){
   var last = part.msgs[part.msgs.length - 1], at = msgStory(last);

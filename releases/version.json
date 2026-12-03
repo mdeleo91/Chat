@@ -1,6 +1,6 @@
 {
-  "versionCode": 222,
-  "versionName": "0.99.7",
+  "versionCode": 223,
+  "versionName": "0.99.8",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Catch existing characters up. Memory > Scan history now reads a character's whole chat history, oldest first, and fills in everything the new memory keeps: facts about you, what they've said about themselves, a diary of notable days (dated to when they happened), promises still open, and plans still ahead on their calendar. It also sorts older memories that were really about the character into their own section, and removes ones a later conversation shows stopped being true. Memories you starred or wrote yourself are never touched. New: scan everyone in one go. Safe to run more than once."
+  "notes": "Reading a conversation a character wasn't in is now much stricter. It finds the message where the character first comes up and starts there, so nothing from before they appeared is imported. From then on it keeps only what happened while they were in the scene or what they were told directly — not private talk after they left or things said behind their back — and skips stretches they're absent from entirely. The confirmation shows where they first appear, with an option to read from the very start instead."
 }
