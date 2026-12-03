@@ -209,6 +209,16 @@
   .awayday{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;justify-content:center}
   .awayjump{border:1px solid var(--line);background:var(--surface);color:var(--acc-deep);border-radius:999px;
     font:inherit;font-size:11.5px;font-weight:700;padding:3px 10px;cursor:pointer}
+  #map-box{height:46vh;min-height:260px;background:var(--card);z-index:0}
+  #map-note:empty{display:none}
+  .mappin .avatar{width:38px;height:38px;font-size:13px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+  .leaflet-container{font:inherit}
+  .wdlist{margin-top:10px;display:flex;flex-direction:column;gap:6px;max-height:34vh;overflow-y:auto}
+  .wdrow{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:1px solid var(--line);
+    background:var(--surface);border-radius:12px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+  .wdrow .wdm{flex:1;min-width:0}
+  .wdrow .wdm b{display:block;font-size:14px}
+  .wdrow .wdm span{display:block;font-size:12px;color:var(--mist);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .duofoot{display:flex;flex-direction:column;align-items:center;padding:14px 16px}
   .duofoot .btn{font-size:13.5px;padding:10px 18px}
   .listnote{font-size:12px;color:var(--mist);padding:2px 18px 8px;line-height:1.45}
@@ -651,6 +661,8 @@
     <div class="pane on" id="p-chats">
       <div class="apphead">
         <div class="title">Chat<b>.</b></div>
+        <button class="icb" id="b-map" title="Where everyone is">
+          <span class="msr" style="font-size:20px">public</span></button>
         <button class="icb" id="b-theme" title="Toggle theme">
           <span class="msr" id="b-theme-ic" style="font-size:20px">dark_mode</span></button>
         <button class="icb" id="b-settings" title="Settings">
@@ -730,6 +742,8 @@
           <span class="val" id="set-social-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-mem"><span class="ic msr">psychology</span><span class="lbl">Memory</span>
           <span class="val">Manage memories</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <button class="srow" id="set-world"><span class="ic msr">public</span><span class="lbl">World &amp; places</span>
+          <span class="val" id="set-world-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-clock"><span class="ic msr">sync</span><span class="lbl">Clock</span>
           <span class="val" id="set-clock-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-timeline"><span class="ic msr">calendar_month</span><span class="lbl">Story timeline</span>
@@ -863,6 +877,19 @@
     </div>
   </div>
 
+  <div class="view right" id="v-map">
+    <div class="subhead">
+      <button class="back" id="map-back"><span class="msr" style="font-size:22px">arrow_back_ios_new</span></button>
+      <div class="cwrap"><div class="cname">Where everyone is</div>
+        <div class="cstat" id="map-when"></div></div>
+      <button class="icb" id="map-edit" title="World &amp; places"><span class="msr" style="font-size:19px">settings</span></button>
+    </div>
+    <div class="rows mapwrap">
+      <div id="map-box"></div>
+      <div class="empty" id="map-note" style="padding:26px 30px 6px"></div>
+      <div id="map-list"></div>
+    </div>
+  </div>
   <div class="view right" id="v-rel">
     <div class="subhead">
       <button class="back" id="rel-back"><span class="msr" style="font-size:22px">arrow_back_ios_new</span></button>
@@ -1196,7 +1223,7 @@ var KEY = "pocketai.v1";
 var AKEYS = ["glm","xai","mode","accent","wall","theme","workspaces","activeWorkspace"];
 var PKEYS = ["chars","msgs","mems","memts","groups","gseeded","gopen2","gal","sums","scenes",
              "modes","lens","clock","removed","adult","seeded","onboarded","profile","kin1","cast2","lessons","guides",
-             "duos","social"];
+             "duos","social","world"];
 function wsKey(id){ return KEY + ".ws." + id; }
 /* a fresh picture id is stamped with its profile so pictures from different
    profiles can share one IndexedDB store without ever colliding or being
@@ -2504,6 +2531,7 @@ function sysPrompt(ch, convo){
   if (me.name) part("you", "The user's name is " + me.name + ".\n");
   if (me.desc && me.on !== false) part("you", "About the user: " + me.desc + "\n");
   part("routine", routineBlock(ch, convo));
+  if (!(convo && effectiveMode(convo, ch) === "person")) part("place", placeBlock(ch));
   part("life", lifeBlock(ch));
   var scn = S.scenes[convo ? convo.id : ch.id];
   if (scn)
@@ -3541,8 +3569,9 @@ function presence(ch){
   var mate = r.withId && getChar(r.withId);
   if (r.state === "busy" && !canText(ch, storyNow()))
     return {cls: "off", word: "away", what: r.doing + (mate ? " \u00b7 with " + mate.name : "")};
+  var wh = whereAt(ch);
   return {cls: r.state === "busy" ? "busy" : "on", word: r.state === "busy" ? "busy" : "online",
-          what: r.doing + (mate ? " · with " + mate.name : "")};
+          what: r.doing + (mate ? " · with " + mate.name : wh && wh.kind === "place" ? " · " + wh.place.name : "")};
 }
 /* told to the character with every text reply */
 function routineBlock(ch, convo){
@@ -7608,6 +7637,417 @@ function scanSort(s, ch, part, next){
   });
 }
 
+/* ================= where everyone is =================
+   A routine says what someone is doing; this says where. The profile has a
+   home area (a real city or neighbourhood), and each character has a
+   handful of real places in it — the cafe they work at, the pool they
+   train in, their library — looked up once from OpenStreetMap and then
+   fixed, with coordinates. Which place goes with which stretch of their
+   week is recorded per activity (ch.placeFor), so at any story time the
+   app can say where they are, put them on a map, and tell the model the
+   name of the place it is standing in.
+
+   A home is never a real address: it is a point picked at random in the
+   area, shown as a rough circle, because pinning a character's house onto
+   an actual residence would be pinning it onto someone's home. */
+var PLACE_KINDS = {
+  cafe: "amenity:cafe", restaurant: "amenity:restaurant", bar: "amenity:bar", pub: "amenity:pub",
+  library: "amenity:library", school: "amenity:school", university: "amenity:university",
+  college: "amenity:college", pool: "leisure:swimming_pool", gym: "leisure:fitness_centre",
+  sports: "leisure:sports_centre", park: "leisure:park", stadium: "leisure:stadium",
+  hospital: "amenity:hospital", clinic: "amenity:clinic", pharmacy: "amenity:pharmacy",
+  supermarket: "shop:supermarket", bakery: "shop:bakery", bookshop: "shop:books", salon: "shop:hairdresser",
+  shop: "shop", office: "office", church: "amenity:place_of_worship", cinema: "amenity:cinema",
+  theatre: "amenity:theatre", museum: "tourism:museum", hotel: "tourism:hotel", bank: "amenity:bank",
+  station: "railway:station", studio: "", other: ""
+};
+function world(){ return (S.world = S.world || {}); }
+function photon(params, cb, tries){
+  var qs = Object.keys(params).filter(function(k){ return params[k] !== "" && params[k] != null; })
+    .map(function(k){ return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]); }).join("&");
+  fetch("https://photon.komoot.io/api/?" + qs).then(function(r){
+    if (!r.ok) throw new Error("map search answered " + r.status);
+    return r.json();
+  }).then(function(d){ cb(null, (d && d.features) || []); })
+    .catch(function(e){
+      if ((tries || 0) < 2) setTimeout(function(){ photon(params, cb, (tries || 0) + 1); }, 900);
+      else cb(e);
+    });
+}
+function placeFromFeature(f){
+  var p = f.properties || {}, c = (f.geometry || {}).coordinates || [];
+  var addr = [[p.housenumber, p.street].filter(Boolean).join(" "), p.district || p.locality, p.city].filter(Boolean)
+    .filter(function(x, i, a){ return a.indexOf(x) === i; }).slice(0, 2).join(", ");
+  return {name: p.name || "", addr: addr, lat: c[1], lon: c[0], osm: (p.osm_type || "") + (p.osm_id || "")};
+}
+/* the area as typed -> a point, a box to search in, and its proper name */
+function geocodeArea(text, cb){
+  photon({q: text, limit: 1}, function(err, fs){
+    if (err) { cb(err); return; }
+    if (!fs.length) { cb(new Error("couldn't find “" + text + "” on the map")); return; }
+    var f = fs[0], p = f.properties || {}, c = f.geometry.coordinates, ex = p.extent;
+    var half = 0.08;
+    if (ex && ex.length === 4) half = Math.max(0.04, Math.min(0.14, Math.max(Math.abs(ex[2] - ex[0]), Math.abs(ex[1] - ex[3])) / 2));
+    cb(null, {text: text, name: [p.name, p.state, p.country].filter(Boolean).join(", "), lat: c[1], lon: c[0], half: half});
+  });
+}
+function areaOf(ch){ return (ch && ch.area && ch.area.lat ? ch.area : null) || (world().lat ? world() : null); }
+function kmBetween(a, b){
+  var R = 6371, d2r = Math.PI / 180, dLat = (b.lat - a.lat) * d2r, dLon = (b.lon - a.lon) * d2r;
+  var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(a.lat * d2r) * Math.cos(b.lat * d2r) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+/* real, named candidates for one kind of place in an area */
+function findVenues(area, v, cb){
+  var tag = PLACE_KINDS[v.kind] || "", h = area.half;
+  var base = {limit: 12, lat: area.lat, lon: area.lon,
+    bbox: [area.lon - h, area.lat - h, area.lon + h, area.lat + h].map(function(x){ return x.toFixed(5); }).join(",")};
+  var tried = [
+    {q: v.search || v.kind, osm_tag: tag},
+    {q: v.kind, osm_tag: tag},
+    {q: v.search || v.kind, osm_tag: ""}
+  ].filter(function(x, i, a){ return x.q && !a.slice(0, i).some(function(y){ return y.q === x.q && y.osm_tag === x.osm_tag; }); });
+  var out = [], seen = {};
+  (function next(i){
+    if (i >= tried.length || out.length >= 6) { cb(null, out.slice(0, 8)); return; }
+    var prm = {}; Object.keys(base).forEach(function(k){ prm[k] = base[k]; });
+    prm.q = tried[i].q; prm.osm_tag = tried[i].osm_tag;
+    photon(prm, function(err, fs){
+      if (err && !out.length && i === tried.length - 1) { cb(err); return; }
+      (fs || []).map(placeFromFeature).forEach(function(p){
+        var k = p.name.toLowerCase();
+        if (!p.name || p.lat == null || seen[k]) return;
+        if (Math.abs(p.lat - area.lat) > h * 1.3 || Math.abs(p.lon - area.lon) > h * 1.3) return;
+        seen[k] = 1; out.push(p);
+      });
+      next(i + 1);
+    });
+  })(0);
+}
+
+/* ---- one character, placed ---- */
+var WORLDBUSY = {};
+function worldProfile(p){
+  return "Name: " + p.name + "\n" +
+    (p.tag ? "Role: " + fill(p.tag, p) + "\n" : "") + (p.age ? "Age: " + p.age + "\n" : "") +
+    (p.rel ? "They are " + userName() + "'s " + p.rel + "\n" : "") +
+    (p.pers ? "Personality: " + fill(p.pers, p) + "\n" : "") +
+    (p.back ? "Description: " + fill(p.back, p) + "\n" : "") +
+    (p.ints ? "Interests: " + fill(p.ints, p) + "\n" : "") +
+    (p.scene ? "Scenario: " + fill(p.scene, p) + "\n" : "");
+}
+function jsonIn(text){
+  var raw = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, ""), mo = raw.match(/\{[\s\S]*\}/);
+  return mo ? JSON.parse(mo[0]) : null;
+}
+/* step(text) reports progress; cb(err, summary) */
+function setupWorld(ch, opts, step, cb){
+  var w = world();
+  if (!w.lat) { cb(new Error("Set the area first")); return; }
+  if (WORLDBUSY[ch.id]) { cb(new Error("Already working on " + ch.name)); return; }
+  WORLDBUSY[ch.id] = true;
+  var fin = function(err, sum){ WORLDBUSY[ch.id] = false; cb(err, sum); };
+  var keep = !opts.rewrite && (ch.routine || "").trim();
+  step("Working out " + ch.name + "’s week…");
+  completeOnce(REMOTE, [{role: "user", content:
+    "Place this character in a real area and say where their week happens.\n\n" + worldProfile(ch) +
+    "\nThey live in or around: " + w.name + ".\n\n" +
+    (keep ? "Their weekly routine is already written and must be kept exactly as it is:\n" + ch.routine + "\n\n"
+          : (ch.routine ? "Their current routine, for reference (rewrite it freely to fit the area):\n" + ch.routine + "\n\n" : "")) +
+    "Reply with ONLY a JSON object:\n" +
+    "\"city\": empty, unless their description plainly says they live somewhere other than " + w.name +
+    " — then that place's name.\n" +
+    "\"venues\": the real-world places their week needs, 2 to 7 of them, each {\"id\": a short tag such as " +
+    "\"work\", \"school\", \"pool\", \"cafe\", \"gym\"; \"kind\": one of " + Object.keys(PLACE_KINDS).join(", ") +
+    "; \"search\": two or three words a map search would match for the specific sort of place (\"high school\", " +
+    "\"coffee shop\", \"law firm\", \"climbing gym\"); \"what\": what it is to them (\"where they work\")}. " +
+    "Only places a person goes OUT to. Never their home.\n" +
+    "\"routine\": " + (keep ? "the routine above, every line, unchanged, " : "a believable weekly routine covering the " +
+      "full 24 hours, 8 to 16 blocks, inferred from who they are and fitted to living in " + w.name + ", ") +
+    "as a list of {\"days\": \"daily\" | \"weekdays\" | \"weekends\" | a comma list like \"mon,wed,fri\"; \"from\": " +
+    "\"HH:MM\"; \"to\": \"HH:MM\" (24-hour, may run past midnight); \"doing\": a few plain words in the third " +
+    "person without their name; \"state\": \"free\" | \"busy\" | \"asleep\"; \"at\": \"home\", or the id of one of " +
+    "the venues, or \"out\" for somewhere not fixed (errands, commuting, out with friends)}.\n" +
+    "Every venue must be used by at least one block."}], 1700, function(err, text){
+    if (err) { fin(err); return; }
+    var plan = null;
+    try { plan = jsonIn(text); } catch (e) { plan = null; }
+    var rows = plan && Array.isArray(plan.routine) ? plan.routine : [];
+    var lines = [], at = {};
+    rows.forEach(function(r){
+      if (!r || !r.doing) return;
+      var st = /^(free|busy|asleep)$/i.test(r.state || "") ? String(r.state).toLowerCase() : "free";
+      var line = String(r.days || "daily").toLowerCase() + " " + r.from + "-" + r.to + " | " +
+        String(r.doing).replace(/\|/g, "/").trim() + " | " + st;
+      var parsed = parseRoutine(line);
+      if (!parsed.length) return;
+      lines.push(line);
+      at[reachKey(parsed[0].doing)] = String(r.at || "home").toLowerCase().trim();
+    });
+    if (lines.length < 4) { fin(new Error("the plan came back unreadable")); return; }
+    var venues = (Array.isArray(plan.venues) ? plan.venues : []).filter(function(v){
+      return v && v.id && v.kind;
+    }).map(function(v){
+      return {id: String(v.id).toLowerCase().trim().slice(0, 20), kind: PLACE_KINDS[v.kind] !== undefined ? v.kind : "other",
+              search: String(v.search || v.kind).slice(0, 40), what: String(v.what || "").slice(0, 60)};
+    }).slice(0, 7);
+    var go = function(area){
+      var lists = {};
+      (function look(i){
+        if (i >= venues.length) { choose(area, lists); return; }
+        step("Looking for " + ch.name + "’s " + venues[i].id + " in " + area.name.split(",")[0] + "…");
+        findVenues(area, venues[i], function(e2, found){ lists[venues[i].id] = found || []; setTimeout(function(){ look(i + 1); }, 250); });
+      })(0);
+    };
+    var choose = function(area, lists){
+      var have = venues.filter(function(v){ return lists[v.id].length; });
+      var done = function(picks){
+        var places = {};
+        have.forEach(function(v){
+          var n = parseInt(picks && picks[v.id], 10), c = lists[v.id][(n >= 1 && n <= lists[v.id].length ? n : 1) - 1];
+          if (picks && n === 0) return;
+          places[v.id] = {id: v.id, kind: v.kind, what: v.what, name: c.name, addr: c.addr, lat: c.lat, lon: c.lon, osm: c.osm};
+        });
+        /* home: a point in the area, never an address */
+        var ang = Math.random() * Math.PI * 2, r = (0.25 + Math.random() * 0.5) * area.half;
+        var home = ch.home && ch.home.area === area.name ? ch.home :
+          {lat: area.lat + Math.sin(ang) * r, lon: area.lon + Math.cos(ang) * r, area: area.name};
+        if (!keep) ch.routine = lines.join("\n").slice(0, 2400);
+        ch.places = places; ch.placeFor = at; ch.home = home;
+        if (area !== w) ch.area = area; else delete ch.area;
+        if (ch.custom || ch.edited) ch.edited = true;
+        save();
+        var missing = venues.filter(function(v){ return !places[v.id]; }).map(function(v){ return v.id; });
+        L("world", ch.name + " placed in " + area.name + ": " + (Object.keys(places).map(function(k){
+          return k + " → " + places[k].name; }).join(" · ") || "no places found") +
+          (missing.length ? " — nothing found for: " + missing.join(", ") : ""), true, 900);
+        ensureReach(ch);
+        fin(null, {places: Object.keys(places).length, missing: missing});
+      };
+      if (!have.length) { done(null); return; }
+      step("Choosing the places that suit " + ch.name + "…");
+      completeOnce(REMOTE, [{role: "user", content:
+        "Choose real places for this character from what a map search found in " + area.name + ".\n\n" + worldProfile(ch) + "\n" +
+        have.map(function(v){
+          return v.id + " — " + (v.what || v.kind) + ":\n" + lists[v.id].map(function(c, i){
+            return "  " + (i + 1) + ". " + c.name + (c.addr ? " (" + c.addr + ")" : ""); }).join("\n");
+        }).join("\n") + "\n\n" +
+        "For each, pick the one that best fits who they are and what it is to them — the right sort of " +
+        "place, not just a matching word in its name. 0 if none of them is that sort of place at all.\n" +
+        "Reply with ONLY a JSON object mapping each id to a number, e.g. {\"" + have[0].id + "\": 2}"}], 200,
+      function(e3, t3){
+        var picks = null;
+        try { picks = e3 ? null : jsonIn(t3); } catch (e) { picks = null; }
+        done(picks);
+      });
+    };
+    var city = plan && typeof plan.city === "string" ? plan.city.trim() : "";
+    if (city && city.toLowerCase() !== String(w.name).split(",")[0].toLowerCase() && city.length < 60)
+      geocodeArea(city, function(e1, a){ go(e1 || kmBetween(a, w) < 25 ? w : a); });
+    else go(w);
+  });
+}
+
+/* ---- where are they at story time t? ---- */
+function whereAt(ch, t){
+  if (!ch || !ch.home) return null;
+  t = t === undefined ? storyNow() : t;
+  if (Math.abs(storyNow() - t) < 6e4 && withUserNow(ch)) return {kind: "you", label: "with you"};
+  var r = routineNow(ch, t);
+  var ref = r.because ? "home" : r.doing ? (ch.placeFor || {})[reachKey(r.usual || r.doing)] : "home";
+  if (r.withId) ref = "out";
+  var pl = ref && ch.places && ch.places[ref];
+  if (pl) return {kind: "place", place: pl, label: pl.name, lat: pl.lat, lon: pl.lon, doing: r.doing};
+  if (ref === "out") return {kind: "out", label: "out and about", doing: r.doing};
+  return {kind: "home", label: "at home", lat: ch.home.lat, lon: ch.home.lon, doing: r.doing};
+}
+/* told to the character: where they are standing, and the places they know */
+function placeBlock(ch, t){
+  var w = whereAt(ch, t); if (!w) return "";
+  var area = areaOf(ch), p = "";
+  if (area) p += "You live in " + area.name + ". ";
+  if (w.kind === "place")
+    p += "Right now you are at " + w.place.name + (w.place.addr ? " (" + w.place.addr + ")" : "") +
+      (w.place.what ? " — " + w.place.what : "") + ". ";
+  else if (w.kind === "home") p += "Right now you are at home. ";
+  else if (w.kind === "out") p += "Right now you are out, not at one of your usual places. ";
+  var list = Object.keys(ch.places || {}).map(function(k){
+    var x = ch.places[k]; return "- " + (x.what || k) + ": " + x.name + (x.addr ? ", " + x.addr : "");
+  });
+  if (list.length)
+    p += "\nThe real places in your week — call them by name the way a local would, and never invent " +
+      "a different one for the same thing:\n" + list.join("\n");
+  return p + "\n";
+}
+
+/* ---- settings: the area, and placing people in it ---- */
+function paintWorldVal(){
+  var el = $("set-world-val"); if (!el) return;
+  var w = world(), n = S.chars.filter(function(c){ return c.home; }).length;
+  el.textContent = w.lat ? String(w.name).split(",")[0] + " · " + n + " of " + S.chars.length + " placed" : "Not set";
+}
+function openWorldSheet(){
+  var sh = $("asheet"), status = "", running = false, rewrite = true;
+  function paint(){
+    var w = world();
+    sh.innerHTML = '<div class="grip"></div>' +
+      '<div class="as-msg full">Where this profile’s world is. Each character gets real places there — ' +
+      'where they work, train, study, get coffee — and a schedule that fits, so the app always knows ' +
+      'where they are. Homes are only ever a rough area.</div>' +
+      '<div style="display:flex;gap:8px"><input class="srvinput" id="wd-area" style="flex:1;margin:0" ' +
+        'placeholder="City or neighbourhood, e.g. Austin, Texas" value="' + esc(w.text || "") + '">' +
+        '<button class="btn" id="wd-set" style="padding:10px 16px">Set</button></div>' +
+      (w.lat ? '<div class="phint" style="padding:6px 4px 0">On the map as: ' + esc(w.name) + '</div>' : '') +
+      (w.lat ?
+        '<button class="as-btn" id="wd-rw" style="margin-top:12px"><span class="msr">calendar_month</span>' +
+          'Rewrite schedules to fit the area<span class="hint">' + (rewrite ? "on — replaces their current routine" : "off — keeps routines, only adds places") + '</span></button>' +
+        '<button class="as-btn" id="wd-all"><span class="msr">auto_awesome</span>Place everyone' +
+          '<span class="hint">' + S.chars.length + ' characters · 2 requests each</span></button>' +
+        '<div class="wdlist">' + S.chars.map(function(c){
+          var ks = Object.keys(c.places || {});
+          return '<button class="wdrow" data-id="' + c.id + '">' + avatarEl(c, "sm") +
+            '<span class="wdm"><b>' + esc(c.name) + '</b><span>' + (c.home
+              ? (ks.length ? esc(ks.map(function(k){ return c.places[k].name; }).join(" · ")) : "home only — no places found")
+              : "not placed yet") + '</span></span><span class="msr" style="font-size:18px;color:var(--mist)">' +
+            (c.home ? "refresh" : "add") + '</span></button>';
+        }).join("") + '</div>' : '') +
+      (status ? '<div class="phint" id="wd-status" style="padding:10px 4px 0;color:var(--acc-deep)">' + esc(status) + '</div>' : '');
+    $("wd-set").onclick = function(){
+      var v = $("wd-area").value.trim(); if (!v || running) return;
+      status = "Finding " + v + " on the map…"; paint();
+      geocodeArea(v, function(err, a){
+        if (err) { status = String(err.message || err); paint(); return; }
+        var w2 = world(); w2.text = v; w2.name = a.name; w2.lat = a.lat; w2.lon = a.lon; w2.half = a.half;
+        save(); status = ""; paint(); paintWorldVal();
+      });
+    };
+    if ($("wd-rw")) $("wd-rw").onclick = function(){ rewrite = !rewrite; paint(); };
+    var run = function(ids){
+      if (running) return;
+      if (!useLLM()) { toast("Add your Z.ai key in Settings first"); return; }
+      running = true; var ok = 0;
+      (function next(i){
+        if (i >= ids.length) {
+          running = false; status = ok + " of " + ids.length + " placed."; paint(); paintWorldVal(); renderHome(); return;
+        }
+        var c = getChar(ids[i]); if (!c) { next(i + 1); return; }
+        setupWorld(c, {rewrite: rewrite}, function(t){ status = t; var el = $("wd-status"); if (el) el.textContent = t; else paint(); },
+          function(err, sum){
+            if (err) L("world", "couldn't place " + c.name + ": " + (err.message || err), true); else ok++;
+            status = err ? c.name + ": " + (err.message || err) : c.name + " placed."; paint();
+            setTimeout(function(){ next(i + 1); }, 400);
+          });
+      })(0);
+    };
+    if ($("wd-all")) $("wd-all").onclick = function(){
+      if (rewrite && !confirm("Rewrite every character's routine to fit " + world().name.split(",")[0] + "? Their current routines are replaced.")) return;
+      run(S.chars.map(function(c){ return c.id; }));
+    };
+    sh.querySelectorAll(".wdrow").forEach(function(b){
+      b.onclick = function(){
+        var c = getChar(b.dataset.id);
+        if (rewrite && (c.routine || "").trim() && !confirm("Rewrite " + c.name + "'s routine to fit the area?")) return;
+        run([c.id]);
+      };
+    });
+  }
+  paint(); openSheet();
+}
+
+/* ---- the map ---- */
+var MAP = null, MAPLAYER = null, LEAFLET = 0;      // 0 not loaded, 1 loading, 2 ready
+function loadLeaflet(cb){
+  if (LEAFLET === 2) { cb(); return; }
+  if (LEAFLET === 1) { setTimeout(function(){ loadLeaflet(cb); }, 300); return; }
+  LEAFLET = 1;
+  var css = document.createElement("link"); css.rel = "stylesheet";
+  css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css";
+  document.head.appendChild(css);
+  /* Leaflet insists on the global name L, which here is the log function.
+     Fetched and run in one synchronous step, then handed straight back, so
+     there is never a moment when a log call would land on a map library. */
+  fetch("https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js")
+    .then(function(r){ if (!r.ok) throw new Error("map library " + r.status); return r.text(); })
+    .then(function(code){
+      (0, eval)(code);
+      window.L_ = window.L.noConflict();
+      LEAFLET = 2; cb();
+    }).catch(function(e){ LEAFLET = 0; cb(e); });
+}
+function openMap(){
+  show("v-map");
+  var w = world(), note = $("map-note");
+  if (!w.lat) {
+    $("map-list").innerHTML = ""; $("map-box").style.display = "none";
+    note.innerHTML = 'Nobody is on the map yet.<br>Set where this world is and place your characters in it.' +
+      '<br><button class="btn" id="map-setup" style="margin-top:14px">Set up the world</button>';
+    $("map-setup").onclick = openWorldSheet; return;
+  }
+  note.textContent = ""; $("map-box").style.display = "";
+  renderMapList();
+  loadLeaflet(function(err){
+    if (err) { note.textContent = "The map needs a connection — the list below still works."; $("map-box").style.display = "none"; return; }
+    if (!MAP) {
+      MAP = L_.map("map-box", {zoomControl: false, attributionControl: true}).setView([w.lat, w.lon], 12);
+      L_.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19,
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(MAP);
+      MAPLAYER = L_.layerGroup().addTo(MAP);
+    }
+    setTimeout(function(){ MAP.invalidateSize(); renderMapPins(true); }, 60);
+  });
+}
+function mapPeople(){
+  return S.chars.map(function(c){ return {c: c, w: whereAt(c)}; }).filter(function(x){ return x.w; });
+}
+function renderMapPins(fit){
+  if (!MAP || !window.L_) return;
+  MAPLAYER.clearLayers();
+  var pts = [], stack = {};
+  mapPeople().forEach(function(x){
+    if (x.w.lat == null) return;
+    /* two people at the same place stand side by side, not on top of each other */
+    var key = x.w.lat.toFixed(4) + "," + x.w.lon.toFixed(4), n = stack[key] = (stack[key] || 0) + 1;
+    var lat = x.w.lat, lon = x.w.lon + (n - 1) * 0.0012;
+    if (x.w.kind === "home")
+      L_.circle([x.w.lat, x.w.lon], {radius: 450, color: avColor(x.c), weight: 1, fillOpacity: 0.12}).addTo(MAPLAYER);
+    var icon = L_.divIcon({className: "mappin", iconSize: [40, 40], iconAnchor: [20, 20],
+      html: avatarEl(x.c, "sm")});
+    L_.marker([lat, lon], {icon: icon}).addTo(MAPLAYER)
+      .bindPopup("<b>" + esc(x.c.name) + "</b><br>" + esc(x.w.label) + (x.w.doing ? "<br><i>" + esc(x.w.doing) + "</i>" : ""));
+    pts.push([lat, lon]);
+  });
+  if (fit && pts.length) MAP.fitBounds(pts, {padding: [50, 50], maxZoom: 15});
+}
+function renderMapList(){
+  var list = $("map-list"); list.innerHTML = "";
+  var ppl = mapPeople(), unplaced = S.chars.filter(function(c){ return !c.home; });
+  $("map-when").textContent = storyStamp();
+  ppl.forEach(function(x){
+    var row = document.createElement("div"); row.className = "row";
+    var sub = x.w.kind === "place" ? x.w.label + (x.w.place.addr ? " · " + x.w.place.addr : "")
+      : x.w.kind === "home" ? "At home" : x.w.kind === "you" ? "With you" : "Out and about";
+    row.innerHTML = avatarEl(x.c) + '<div class="meta"><div class="name"><span class="nm">' + esc(x.c.name) + '</span></div>' +
+      '<div class="prev">' + esc(sub) + (x.w.doing ? " — " + esc(x.w.doing) : "") + '</div></div>' +
+      (x.w.lat != null ? '<span class="msr" style="color:var(--mist);font-size:20px">chevron_right</span>' : "");
+    row.onclick = function(){
+      if (MAP && x.w.lat != null) { MAP.setView([x.w.lat, x.w.lon], 15); $("v-map").querySelector(".mapwrap").scrollTop = 0; }
+    };
+    list.appendChild(row);
+  });
+  if (unplaced.length) {
+    var foot = document.createElement("div"); foot.className = "duofoot";
+    foot.innerHTML = '<div class="listnote" style="text-align:center">' + unplaced.length + " not placed yet: " +
+      esc(unplaced.map(function(c){ return c.name; }).join(", ")) + '</div>' +
+      '<button class="btn ghost" id="map-more">Place them</button>';
+    list.appendChild(foot);
+    $("map-more").onclick = openWorldSheet;
+  }
+}
+setInterval(function(){
+  if ($("v-map") && !$("v-map").classList.contains("right") && world().lat) { renderMapList(); renderMapPins(false); }
+}, 30000);
+
 /* ================= can they get to their phone? =================
    "Busy" covers two different things. At a desk, in a lecture, behind a
    counter on a slow afternoon, people text all day. In a pool, behind the
@@ -7938,7 +8378,7 @@ function duoSystem(ch, other, d, at, mode){
   if (r.doing) p += "You are: " + r.doing + "." + (r.state === "busy" && mode !== "person"
     ? " You are texting in the middle of it \u2014 quick, a little distracted, the way people do when they are meant to be doing something else."
     : "");
-  p += "\n" + lifeBlock(ch);
+  p += "\n" + placeBlock(ch, at) + lifeBlock(ch);
   var self = pickFrom(memsOfKind(ch, "self"), d, 8, 8, SELF_SEND);
   if (self.length)
     p += "Things established about your own life — stay consistent with them:\n" +
@@ -9179,7 +9619,7 @@ function silentUpdateCheck(){
 function renderLogCard(){
   var card = $("logcard");
   var placed = S.chars.filter(function(c){ return (c.family || "").trim(); }).length;
-  paintSocialVal();
+  paintSocialVal(); paintWorldVal();
   var srv = $("set-rel-val");
   if (srv) srv.textContent = placed ? placed + " placed" : "Family tree";
   $("set-logs-val").textContent = LOGS.length + " entries";
@@ -9277,6 +9717,9 @@ else {
       if (ch.lifeDay) merged.lifeDay = ch.lifeDay;
       if (ch.calWritten) merged.calWritten = true;
       if (ch.lifeLogT) merged.lifeLogT = ch.lifeLogT;
+      ["bond","reach","owed","socDay","socN","places","placeFor","home","area"].forEach(function(k){
+        if (ch[k] !== undefined) merged[k] = ch[k];
+      });
       if (ch.refimgs) merged.refimgs = ch.refimgs;
       return merged;
     }
@@ -9903,6 +10346,10 @@ $("me-name").addEventListener("input", renderMeAvatar);
 $("set-me").onclick = openMe;
 $("set-timeline").onclick = openTimelineSheet;
 $("set-clock").onclick = openClockSheet;
+$("set-world").onclick = openWorldSheet;
+$("b-map").onclick = openMap;
+$("map-back").onclick = function(){ hide("v-map"); };
+$("map-edit").onclick = openWorldSheet;
 $("me-back").onclick = function(){ hide("v-me"); initSettings(); };
 $("me-save").onclick = saveMe;
 $("me-toggle").onclick = function(){

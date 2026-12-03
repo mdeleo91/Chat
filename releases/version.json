@@ -1,6 +1,6 @@
 {
-  "versionCode": 231,
-  "versionName": "0.99.16",
+  "versionCode": 232,
+  "versionName": "0.99.17",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "A reply that was waiting for you is now written as of the moment the character got to their phone, not the moment you opened the app — the time, what they're doing and how long ago you messaged all match the time shown on the reply."
+  "notes": "Real places. Settings > World & places: name a city and each character gets real venues there (their school, pool, cafe, workplace) and a schedule fitted to them, worked out from who they are. Characters know where they are and call places by name, and the globe button on Chats shows everyone on a map."
 }
