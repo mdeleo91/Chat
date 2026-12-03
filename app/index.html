@@ -206,6 +206,9 @@
   .hometabs button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
   .hometabs .n:not(:empty){min-width:18px;height:18px;border-radius:9px;background:var(--acc);color:#fff;
     font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;padding:0 5px}
+  .awayday{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;justify-content:center}
+  .awayjump{border:1px solid var(--line);background:var(--surface);color:var(--acc-deep);border-radius:999px;
+    font:inherit;font-size:11.5px;font-weight:700;padding:3px 10px;cursor:pointer}
   .duofoot{display:flex;flex-direction:column;align-items:center;padding:14px 16px}
   .duofoot .btn{font-size:13.5px;padding:10px 18px}
   .listnote{font-size:12px;color:var(--mist);padding:2px 18px 8px;line-height:1.45}
@@ -3534,6 +3537,8 @@ function presence(ch){
   if (r.state === "asleep" && stayingUp(ch, convo)) return {cls: "on", word: "online", what: "still up"};
   if (r.state === "asleep") return {cls: "off", word: "asleep", what: ""};
   var mate = r.withId && getChar(r.withId);
+  if (r.state === "busy" && !canText(ch, storyNow()))
+    return {cls: "off", word: "away", what: r.doing + (mate ? " \u00b7 with " + mate.name : "")};
   return {cls: r.state === "busy" ? "busy" : "on", word: r.state === "busy" ? "busy" : "online",
           what: r.doing + (mate ? " · with " + mate.name : "")};
 }
@@ -5270,7 +5275,14 @@ function renderStream(){
     if (msg.who === "scene" || msg.who === "time") {
       var sc = document.createElement("div"); sc.className = "day";
       sc.innerHTML = '<span class="msr" style="font-size:12px">' +
-        (msg.who === "time" ? "calendar_month" : "theaters") + '</span> ' + esc(msg.text);
+        (msg.away ? "lock" : msg.who === "time" ? "calendar_month" : "theaters") + '</span> ' + esc(msg.text);
+      if (msg.away && !clockLive() && storyNow() < msg.away && c.owed) {
+        sc.className = "day awayday";
+        var jb = document.createElement("button"); jb.className = "awayjump";
+        jb.textContent = "Skip to " + storyClock(msg.away);
+        jb.onclick = function(){ jumpToAway(msg.away); };
+        sc.appendChild(jb);
+      }
       st.appendChild(sc); return;
     }
     var out = msg.who === "me";
@@ -6542,6 +6554,8 @@ function openLessons(id){
 }
 function nudgeFrom(c, ch){
   if (!ch) return;
+  var aw0 = !c.grp && awayNow(c);
+  if (aw0) { toast(c.name + " can\u2019t get to their phone until about " + storyClock(aw0.until)); return; }
   if (useLLM()) aiDeliver(c, ch, null, true);
   else deliver(c, pick(ch.fall || ["…"]), ch.id);
 }
@@ -6623,12 +6637,18 @@ function sendUserMessage(text, media){
     if (text) c.members.forEach(function(mid){
       var m = getChar(mid); if (m) extractFacts(m, text);
     });
-    pickResponders(c, routeText).forEach(function(r){
+    /* someone who cannot get to their phone does not answer for now, as long
+       as anyone else in the room can */
+    var resp = pickResponders(c, routeText), now0 = storyNow();
+    var able = resp.filter(function(r){ return effectiveMode(c, r) === "person" || canText(r, now0) || routineNow(r, now0).state === "asleep"; });
+    if (!able.length) able = c.members.map(getChar).filter(function(r){ return r && canText(r, now0); }).slice(0, 1);
+    (able.length ? able : resp).forEach(function(r){
       aiDeliver(c, r, routeText);
     });
   } else {
     if (text) extractFacts(c, text);
-    aiDeliver(c, c, routeText);
+    var aw = awayNow(c);
+    if (aw) holdForLater(c, aw); else aiDeliver(c, c, routeText);
   }
 }
 /* nobody types "mother" — the relation as written is only ever one of the
@@ -7573,6 +7593,127 @@ function scanSort(s, ch, part, next){
   });
 }
 
+/* ================= can they get to their phone? =================
+   "Busy" covers two different things. At a desk, in a lecture, behind a
+   counter on a slow afternoon, people text all day. In a pool, behind the
+   wheel, sitting an exam, on stage — they cannot, and a reply that arrives
+   from the middle of swim practice breaks the whole idea of a routine.
+   Which is which is judged once per activity, with the character's own job
+   and life in view, and remembered (ch.reach). Until that answer is in, a
+   short list of obvious cases stands in for it. */
+var REACH_NO = /\b(swim\w*|pool|practice|training|rehears\w*|match|game day|playing (?:a |the )?(?:match|game)|workout|gym|run(?:ning)?|jog\w*|cycl\w*|yoga|pilates|driv(?:e|ing)|exam\w*|test|interview|surgery|operat\w*|on stage|perform\w*|show ?time|gig|concert|recital|shower\w*|bath|church|service|mass|funeral|wedding|ceremony|court|flight|flying|dentist|appointment|therapy|massage|climb\w*|surf\w*|ski\w*|diving|sparring|boxing|lifeguard\w*)\b/i;
+function reachKey(text){ return String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 80); }
+function reachGuess(text){ return !REACH_NO.test(String(text || "")); }
+/* can they text during what they are doing at story time t? Free: yes.
+   Asleep: no. Busy: it depends on what the busy is. */
+function canText(ch, t){
+  var r = routineNow(ch, t);
+  if (r.state === "asleep") return false;
+  if (r.state !== "busy") return true;
+  var k = reachKey(r.usual || r.doing), known = ch.reach && ch.reach[k];
+  if (known !== undefined) return !!known;
+  ensureReach(ch);
+  return reachGuess(r.usual || r.doing);
+}
+function busyActivities(ch){
+  var out = [];
+  parseRoutine(ch && ch.routine).forEach(function(b){ if (b && b.state === "busy") out.push(b.doing); });
+  (ch.events || []).forEach(function(ev){ if ((ev.state || "busy") === "busy" && ev.from) out.push(ev.title); });
+  var seen = {};
+  return out.filter(function(x){ var k = reachKey(x); if (!k || seen[k]) return false; seen[k] = 1; return true; });
+}
+var REACHBUSY = {};
+function ensureReach(ch){
+  if (!ch || !useLLM() || REACHBUSY[ch.id]) return;
+  var todo = busyActivities(ch).filter(function(x){ return !(ch.reach && ch.reach[reachKey(x)] !== undefined); }).slice(0, 30);
+  if (!todo.length) return;
+  REACHBUSY[ch.id] = true;
+  enqueue(function(done){
+    completeOnce(REMOTE, [{role: "user", content:
+      ch.name + " is " + (fill(ch.tag, ch) || "a character") + (ch.age ? ", " + ch.age : "") + ". " +
+      (ch.back ? String(fill(ch.back, ch)).slice(0, 300) + "\n" : "") + "\n" +
+      "These are things in " + ch.name + "'s week during which they count as busy:\n" +
+      todo.map(function(x, i){ return (i + 1) + ". " + x; }).join("\n") + "\n\n" +
+      "For each one: could " + ch.name + " realistically read and send text messages while doing it?\n" +
+      "yes — a desk or office job, a shift at a shop, cafe or reception with quiet moments, a class " +
+      "or lecture, studying, a commute as a passenger, a meeting they can glance away from, chores, " +
+      "most everyday work. People text through all of these, allowed or not.\n" +
+      "no — their hands or attention are fully taken or the phone is put away: swimming, sports " +
+      "practice or a match, a workout, driving, an exam, an interview, surgery or hands-on care, " +
+      "performing or rehearsing, in the shower, a ceremony, a medical appointment.\n\n" +
+      "Reply with ONLY a JSON array of \"yes\" or \"no\", one per line above, in order."}], 200,
+    function(err, text){
+      REACHBUSY[ch.id] = err ? false : true;       // one attempt a session unless it failed outright
+      if (!err) try {
+        var raw = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, ""), mm = raw.match(/\[[\s\S]*\]/);
+        var arr = JSON.parse(mm ? mm[0] : raw);
+        if (Array.isArray(arr) && arr.length === todo.length) {
+          ch.reach = ch.reach || {};
+          todo.forEach(function(x, i){ ch.reach[reachKey(x)] = /^y/i.test(String(arr[i])) ? 1 : 0; });
+          save();
+          L("routine", ch.name + " can text during: " + (todo.filter(function(x){ return ch.reach[reachKey(x)]; }).join(", ") || "nothing") +
+            " — not during: " + (todo.filter(function(x){ return !ch.reach[reachKey(x)]; }).join(", ") || "nothing"), true);
+          REACHBUSY[ch.id] = false;
+        }
+      } catch (e) {}
+      done();
+    });
+  });
+}
+/* when the thing they are in the middle of ends */
+function blockEnds(ch, t){
+  var r = routineNow(ch, t);
+  for (var k = 1; k <= 200; k++) {
+    var x = t + k * 5 * 6e4, r2 = routineNow(ch, x);
+    if (r2.key !== r.key || r2.state !== r.state) return x;
+  }
+  return t + 4 * 36e5;
+}
+/* ---- texting someone who cannot answer ----
+   The message is delivered and sits unread. One line in the chat says why
+   and until when; they answer once they are out, having seen everything
+   sent in the meantime. On a story clock that moment only comes when the
+   story gets there, so the line offers to skip to it. */
+function awayNow(c){
+  if (!c || c.grp || !useLLM() || effectiveMode(c, c) === "person") return null;
+  var now = storyNow(), r = routineNow(c, now);
+  if (r.state !== "busy" || canText(c, now)) return null;
+  return {r: r, until: blockEnds(c, now)};
+}
+function holdForLater(c, aw){
+  var due = aw.until + rnd(1, 6) * 6e4;
+  if (!c.owed || c.owed.key !== aw.r.key) {
+    var note = c.name + " can’t get to their phone — " + aw.r.doing + " until about " + storyClock(aw.until);
+    var m = pushMsg(c.id, "time", note, null);
+    m.away = aw.until;
+    L("routine", c.name + " is " + aw.r.doing + " and can't text — will answer " + userName() + " around " + storyClock(due), true);
+  }
+  c.owed = {due: due, key: aw.r.key};
+  save(); renderStream(); renderHome();
+}
+function owedTick(){
+  if (!useLLM()) return;
+  var now = storyNow();
+  S.chars.forEach(function(c){
+    if (!c.owed || now < c.owed.due || PENDING[c.id]) return;
+    if (awayNow(c)) { c.owed = {due: awayNow(c).until + rnd(1, 6) * 6e4, key: c.owed.key}; return; }
+    var arr = S.msgs[c.id] || [], last = null;
+    for (var i = arr.length - 1; i >= 0; i--) if (arr[i].who === "me" || arr[i].who === "them") { last = arr[i]; break; }
+    delete c.owed; save();
+    if (!last || last.who !== "me") return;           // nothing left unanswered
+    L("routine", c.name + " is free again and answers what was sent while they couldn't", true);
+    aiDeliver(c, c, last.text || "[photo]");
+  });
+}
+setInterval(owedTick, 5000);
+function jumpToAway(t){
+  if (clockLive()) { toast("On a live clock they’ll answer when it’s time"); return; }
+  if (storyNow() >= t) { owedTick(); return; }
+  setStoryClock(t + 7 * 6e4);
+  renderStream(); modePill(); updateChatStat(); renderHome();
+  setTimeout(owedTick, 300);
+}
+
 /* ================= characters talking to each other =================
    The people in the cast have each other, not only the user. When the story
    clock moves and someone is free, they may message — or, if they are in the
@@ -7647,13 +7788,15 @@ function socAvail(ch, t){
   if (Math.abs(storyNow() - t) < 10 * 6e4 && withUserNow(ch)) return "with " + userName();
   var r = routineNow(ch, t);
   if (r.state === "asleep") return "asleep";
-  if (r.state === "busy") return "busy";
+  if (r.state === "busy" && !canText(ch, t)) return "busy";
   return "";
 }
+/* at work or in class they answer, just not straight away */
+function socSlow(ch, t){ return routineNow(ch, t).state === "busy" ? rnd(2, 5) : 1; }
 function socNextFree(ch, t){
   for (var k = 1; k <= 144; k++) {             // quarter hours, a day and a half ahead
-    var x = t + k * 15 * 6e4, r = routineNow(ch, x);
-    if (r.state !== "asleep" && r.state !== "busy") return x;
+    var x = t + k * 15 * 6e4;
+    if (routineNow(ch, x).state !== "asleep" && canText(ch, x)) return x;
   }
   return 0;
 }
@@ -7750,7 +7893,9 @@ function duoSystem(ch, other, d, at, mode){
     p += "What you know about " + other.name + ":\n" + known.map(function(m){ return "- " + m.text; }).join("\n") + "\n";
   p += "It is " + storyStampFull(at) + ". ";
   var r = routineNow(ch, at);
-  if (r.doing) p += "You are: " + r.doing + ".";
+  if (r.doing) p += "You are: " + r.doing + "." + (r.state === "busy" && mode !== "person"
+    ? " You are texting in the middle of it \u2014 quick, a little distracted, the way people do when they are meant to be doing something else."
+    : "");
   p += "\n" + lifeBlock(ch);
   var self = pickFrom(memsOfKind(ch, "self"), d, 8, 8, SELF_SEND);
   if (self.length)
@@ -7877,7 +8022,7 @@ function socReply(d, t, done){
       if (r.text) duoPush(d, ch, r.text, t, x.mode);
       x.left--; x.fail = 0;
       if (r.end || !r.text || x.left <= 0) { socFinish(d, t, done); return; }
-      x.turn = other.id; x.due = t + socDelay(x.mode); x.rdue = socRealDue();
+      x.turn = other.id; x.due = t + socDelay(x.mode) * (x.mode === "person" ? 1 : socSlow(other, t)); x.rdue = socRealDue();
       if (r.text) driftStory();
       save(); done();
     });
@@ -7914,7 +8059,7 @@ function socImpulse(t, done){
     storyStampFull(t) + ".\n\n" +
     ch.name + ": " + (fill(ch.tag, ch) || "") + (ch.pers ? ". " + fill(ch.pers, ch) : "") +
     (ch.style ? "\nHow they talk: " + fill(ch.style, ch) : "") + "\n" +
-    (r.doing ? "Right now they are: " + r.doing + ".\n" : "") + lifeBlock(ch) +
+    (r.doing ? "Right now they are: " + r.doing + (r.state === "busy" ? " (busy, but able to sneak a text)" : "") + ".\n" : "") + lifeBlock(ch) +
     (memsOfKind(ch, "day").slice(-5).map(function(m){ return "- " + memDay(m.d) + ": " + m.text; }).join("\n") || "") + "\n" +
     (fresh ? "The latest between " + ch.name + " and " + u + " (" + storyWhen(msgStory(mine[mine.length - 1])) + "):\n" +
       mine.map(function(m){ var x = m.text || ""; return x ? (m.who === "me" ? u : ch.name) + ": " + x.slice(0, 160) : ""; })
@@ -7923,7 +8068,7 @@ function socImpulse(t, done){
     cands.map(function(c){
       var why = socAvail(c.ch, t), feel = bondOf(ch, c.ch);
       return "- " + c.ch.name + " — " + c.ev.join("; ") + (feel ? "; lately: " + feel : "") +
-        (togetherAt(ch, c.ch, t) ? "; THEY ARE TOGETHER IN PERSON RIGHT NOW" : why ? "; probably " + why + " right now" : "");
+        (togetherAt(ch, c.ch, t) ? "; THEY ARE TOGETHER IN PERSON RIGHT NOW" : why ? "; " + why + " right now and can't answer until later" : "");
     }).join("\n") + "\n" +
     (rooms.length ? "Group chats " + ch.name + " is in (" + u + " is in them too, but is not looking right now):\n" +
       rooms.map(function(g){
