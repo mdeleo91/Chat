@@ -609,6 +609,11 @@
     display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font-size:10.5px;
     font-weight:700;color:var(--mist);background:var(--chatbg);font-family:inherit}
   .wallthumb.on{border-color:var(--acc)}
+.view.ro .composer,.view.ro .scenebar,.view.ro #chat-menu,.view.ro #chat-call,.view.ro #stagewrap,.view.ro #atbar{display:none!important}
+.duoav{position:relative;width:48px;height:48px;flex:none}
+.duoav .avatar{position:absolute;width:32px;height:32px;font-size:12px}
+.duoav .avatar:first-child{left:0;top:0}
+.duoav .avatar:last-child{right:0;bottom:0;box-shadow:0 0 0 2px var(--bg)}
 </style>
 </head>
 <body>
@@ -692,6 +697,8 @@
           <span class="val">Simulated calls</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-rel"><span class="ic msr">group</span><span class="lbl">Relationships</span>
           <span class="val" id="set-rel-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <button class="srow" id="set-social"><span class="ic msr">group</span><span class="lbl">Characters talk to each other</span>
+          <span class="val" id="set-social-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-mem"><span class="ic msr">psychology</span><span class="lbl">Memory</span>
           <span class="val">Manage memories</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-timeline"><span class="ic msr">calendar_month</span><span class="lbl">Story timeline</span>
@@ -1157,7 +1164,8 @@ function fetchManifest(cb, err){
 var KEY = "pocketai.v1";
 var AKEYS = ["glm","xai","mode","accent","wall","theme","workspaces","activeWorkspace"];
 var PKEYS = ["chars","msgs","mems","memts","groups","gseeded","gopen2","gal","sums","scenes",
-             "modes","lens","clock","removed","adult","seeded","onboarded","profile","kin1","cast2","lessons","guides"];
+             "modes","lens","clock","removed","adult","seeded","onboarded","profile","kin1","cast2","lessons","guides",
+             "duos","social"];
 function wsKey(id){ return KEY + ".ws." + id; }
 /* a fresh picture id is stamped with its profile so pictures from different
    profiles can share one IndexedDB store without ever colliding or being
@@ -1213,6 +1221,7 @@ function load(){
   if (!S.lessons) S.lessons = {};   // per-character corrections the user taught them
   if (!S.guides)  S.guides = {};    // per-character style guide distilled from old lessons
   if (!S.groups)  S.groups = [];
+  if (!S.duos)    S.duos = [];      // conversations between two characters, no user
   if (S.adult === undefined) S.adult = false;
   /* how a conversation is happening. Texting is the default and the app's
      whole premise; in-person turns it into a scene played out in the room. */
@@ -2477,6 +2486,7 @@ function sysPrompt(ch, convo){
   part("self", mb.self);
   part("diary", mb.diary);
   part("threads", mb.todo);
+  part("people", peopleBlock(ch, convo));
   part("timeline", timelineBlock(ch, convo));
   part("elsewhere", otherRooms(ch, convo));
   CTX_PARTS = sz;
@@ -2623,6 +2633,14 @@ function roomInterludes(ch, convo){
             "explaining it first"});
     });
   }
+  /* and what they have said to other people on their own */
+  if (!convo.duo) duosWith(ch).forEach(function(d){
+    var o = duoOther(d, ch); if (!o) return;
+    if (convo.grp && (convo.members || []).indexOf(o.id) < 0) return;   // only where the other one is present
+    rooms.push({id: d.id, grp: d, msgs: S.msgs[d.id], sum: S.sums[d.id],
+      label: "your own conversation with " + o.name,
+      note: userName() + " was not part of this and has not seen it; it is yours to mention or to keep to yourself"});
+  });
   rooms.forEach(function(r){ r.st = msgStory(r.msgs[r.msgs.length - 1]); });
   rooms.sort(function(a, b){ return b.st - a.st; });   // newest gets the budget first
   var out = [], used = 0;
@@ -3011,7 +3029,7 @@ function shellCover(on){
   } catch(e){}
 }
 function updateAwake(){
-  var on = Object.keys(PENDING).length > 0;
+  var on = Object.keys(PENDING).length > 0 || SOC_HOLD;
   clearTimeout(AWAKE_T);
   if (on) shellCover(true);
   else AWAKE_T = setTimeout(function(){ shellCover(false); }, 3000);
@@ -4129,6 +4147,16 @@ function applyMemoryPass(ch, convo, r, shown, open0, from, today, at){
   var n1 = them.length ? rememberMany(ch, them, at ? "memory scan" : "from chat", from, "", stamp) : 0;
   var n2 = self.length ? rememberMany(ch, self, "about themselves", from, "self", stamp) : 0;
   made += n1 + n2;
+  /* how freely each new fact may travel: 1 private, 2 secret */
+  [[r["private"], 1], [r.secret, 2]].forEach(function(row){
+    numList(row[0], them.length).forEach(function(n){
+      var pool = memsOfKind(ch, ""), hit = memMatch(pool, them[n - 1]);
+      if (hit >= 0 && (pool[hit].sec || 0) < row[1]) {
+        pool[hit].sec = row[1];
+        notes.push((row[1] === 2 ? "secret: " : "private: ") + pool[hit].text);
+      }
+    });
+  });
   if (n1) notes.push("about " + userName() + ": " + them.slice(0, 5).join(" · "));
   if (n2) notes.push("about themselves: " + self.slice(0, 5).join(" · "));
   /* 4. the day's diary line — a handful a day at most */
@@ -4197,6 +4225,12 @@ function memPassPrompt(ch, o){
       "stay consistent with later — people in their life by name, details of their work or school, " +
       "places, their past, things they own, firm opinions. One short sentence each, starting with " +
       "\"I\" or \"My\". Only what " + ch.name + " actually said — never invent or infer.\n" +
+      "\"private\": the positions (1 for the first, 2 for the second…) of about_them entries personal " +
+      "enough that " + ch.name + " would not pass them on to other people unasked — health, money, trouble " +
+      "at home, how they feel about someone, anything embarrassing. Usually empty.\n" +
+      "\"secret\": the positions of about_them entries that " + userName() + " confided or asked to be kept " +
+      "quiet (\"don't tell anyone\", \"between us\"), or that would plainly hurt them if it got around. " +
+      "Usually empty.\n" +
       "\"outdated\": the numbers of entries in \"Already remembered\" that this exchange shows are no " +
       "longer true or were wrong (put the corrected fact in about_them or about_me). Usually empty.\n" +
       "\"plans\": promises and plans made in this exchange that haven't happened yet. Each is " +
@@ -4213,7 +4247,7 @@ function memPassPrompt(ch, o){
       (o.openTxt ? "Still open:\n" + o.openTxt + "\n\n" : "") +
       "Exchange:\n" + o.tail + "\n\n" +
       "Reply with ONLY the JSON object, e.g. {\"about_them\":[\"They have a sister called Erin\"]," +
-      "\"about_me\":[],\"outdated\":[],\"plans\":[],\"done\":[],\"today\":\"\"}";
+      "\"about_me\":[],\"private\":[],\"secret\":[],\"outdated\":[],\"plans\":[],\"done\":[],\"today\":\"\"}";
 }
 /* the reply as an object, or null. The old shape — a bare array of facts —
    is still an answer. Throws on JSON that is not JSON. */
@@ -4785,7 +4819,7 @@ function patchMsgBubble(idx){
 function $(id){ return document.getElementById(id); }
 function getChar(id){ for (var i=0;i<S.chars.length;i++) if (S.chars[i].id===id) return S.chars[i]; return null; }
 function getGroup(id){ for (var i=0;i<S.groups.length;i++) if (S.groups[i].id===id) return S.groups[i]; return null; }
-function getConvo(id){ return getChar(id) || getGroup(id); }
+function getConvo(id){ return getChar(id) || getGroup(id) || getDuo(id); }
 function lastMsg(id){ var a = S.msgs[id]; return a && a.length ? a[a.length-1] : null; }
 /* ================= story time ================= */
 /* Two ways the clock can run, for every chat at once:
@@ -4888,7 +4922,7 @@ var chatFilter = "all";
 function renderHome(){
   var list = $("convo-list"); list.innerHTML = "";
   var q = ($("q-chats").value||"").toLowerCase();
-  var all = S.chars.concat(S.groups);
+  var all = S.chars.concat(S.groups).concat(liveDuos().filter(function(d){ return (S.msgs[d.id] || []).length; }));
   all.sort(function(a,b){
     var la = lastMsg(a.id), lb = lastMsg(b.id);
     return (lb?lb.ts:0) - (la?la.ts:0);
@@ -4922,13 +4956,14 @@ function renderHome(){
     } else prev = esc(c.grp ? c.members.length + " members" : (presence(c).what || presence(c).word));
     var row = document.createElement("div"); row.className = "row";
     row.innerHTML =
-      avatarEl(c)+
-      '<div class="meta"><div class="name">'+esc(c.name)+(c.fav?' <span class="fav msr fill gold">star</span>':'')+'</div>'+
+      (c.duo ? '<div class="duoav">' + avatarEl(getChar(c.a), "sm") + avatarEl(getChar(c.b), "sm") + '</div>' : avatarEl(c))+
+      '<div class="meta"><div class="name">'+esc(c.name)+(c.fav?' <span class="fav msr fill gold">star</span>':'')+
+      (c.duo?' <span class="msr" style="font-size:13px;color:var(--mist);vertical-align:-2px">lock</span>':'')+'</div>'+
       '<div class="prev">'+prev.slice(0,140)+'</div></div>'+
       '<div class="end"><div class="time'+(c.unread?' unread':'')+'">'+(lm?storyTag(msgStory(lm)):"")+'</div>'+
       (c.unread ? '<div class="pill">'+c.unread+'</div>' : "")+'</div>';
     row.onclick = function(){ openChat(c.id); };
-    attachPress(row, null, function(){ openConvoSheet(c.id); });
+    attachPress(row, null, function(){ if (c.duo) openDuoSheet(c.id); else openConvoSheet(c.id); });
     list.appendChild(row);
   });
   if (!shown) list.innerHTML = '<div class="empty">Nothing here yet.<br>Tap <b style="color:var(--acc)">+</b> to create a character.</div>';
@@ -4973,7 +5008,10 @@ function openChat(id, hideImages){
   c.unread = 0; save();
   setAvatar($("chat-av"), c);
   $("chat-name").textContent = c.name;
-  if (c.grp)
+  $("v-chat").classList.toggle("ro", !!c.duo);
+  if (c.duo)
+    $("chat-stat").innerHTML = '<span class="msr" style="font-size:12px;vertical-align:-2px">lock</span> private, between them · read-only';
+  else if (c.grp)
     $("chat-stat").innerHTML = esc(c.members.map(function(m){ var x=getChar(m); return x?x.name:""; }).filter(Boolean).join(", "));
   else
     $("chat-stat").innerHTML = '<span class="on">online</span> · ' + esc(fill(c.status, c));
@@ -4982,7 +5020,7 @@ function openChat(id, hideImages){
   renderStream(); scenePill(); modePill(); descBtn(); show("v-chat"); updateChatStat();
   if (c.grp) (c.members || []).forEach(function(m){ ensureRoutine(getChar(m)); ensureCalendar(getChar(m)); rollLife(getChar(m)); });
   else { ensureRoutine(c); ensureCalendar(c); rollLife(c); decideFree(c); }
-  if (!(S.msgs[id] && S.msgs[id].length)) {
+  if (!(S.msgs[id] && S.msgs[id].length) && !c.duo) {
     if (c.grp) seedGroupChat(c);
     else setTimeout(function(){ deliver(c, greetingOf(c)); }, 600);
   }
@@ -5186,7 +5224,7 @@ function renderStream(){
       rd.textContent = "Read " + storyClock(msg.rd);
       st.appendChild(rd);
     }
-    attachPress(rw, idx);
+    if (!c.duo) attachPress(rw, idx);
   });
   var ty = document.createElement("div"); ty.className="typing"; ty.id="ty";
   ty.innerHTML="<i></i><i></i><i></i><span class='tylab' id='ty-lab'></span>" +
@@ -5378,7 +5416,7 @@ function setStoryClock(t){
       " existing message(s) back with it so the past stays in the past", true);
     toast("Everything already said moved back with the clock");
   }
-  S.clock.t = t;
+  S.clock.t = t; setTimeout(socialTick, 600);
 }
 function setClockMode(live){
   if (!S.clock) S.clock = {t: Date.now()};
@@ -5934,7 +5972,11 @@ function deleteConvo(cid){
   if (!confirm("Delete " + c.name + "? The chat" + (c.grp ? "" : " and their memories") +
       " will be gone for good.")) return;
   if (c.grp) S.groups = S.groups.filter(function(x){ return x.id !== cid; });
-  else S.chars = S.chars.filter(function(x){ return x.id !== cid; });
+  else {
+    S.chars = S.chars.filter(function(x){ return x.id !== cid; });
+    (S.duos || []).filter(function(d){ return d.a === cid || d.b === cid; }).forEach(function(d){ delete S.msgs[d.id]; delete S.sums[d.id]; });
+    S.duos = (S.duos || []).filter(function(d){ return d.a !== cid && d.b !== cid; });
+  }
   delete S.msgs[cid]; delete S.mems[cid]; delete S.sums[cid]; delete S.scenes[cid];
   S.removed[cid] = true;
   save();
@@ -7425,9 +7467,12 @@ function scanSort(s, ch, part, next){
       "school, their family and friends, their past, where they live, what they own, their " +
       "opinions.\n\n" +
       items.map(function(m, i){ return (i + 1) + ". " + m.text; }).join("\n") + "\n\n" +
-      "Reply with ONLY a JSON array of the numbers of the notes that are about " + ch.name +
-      "'s own life and say nothing about " + userName() + ". If unsure, leave it out. " +
-      "Empty array if there are none."}], 300,
+      "Reply with ONLY a JSON object with three lists of note numbers. Empty lists are normal.\n" +
+      "\"mine\": notes that are about " + ch.name + "'s own life and say nothing about " + userName() +
+      ". If unsure, leave it out.\n" +
+      "\"private\": notes about " + userName() + " personal enough that " + ch.name + " would not pass them " +
+      "on to other people unasked — health, money, trouble at home, feelings about someone, anything embarrassing.\n" +
+      "\"secret\": notes that were plainly told in confidence, or that would hurt " + userName() + " if they got around."}], 400,
     function(err, text){
       done();
       if (!SCAN || SCAN !== s || s.stop) return;
@@ -7436,11 +7481,17 @@ function scanSort(s, ch, part, next){
       } else {
         try {
           var raw = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "");
-          var mm = raw.match(/\[[\s\S]*?\]/);
+          var mo = raw.match(/\{[\s\S]*\}/), mm = raw.match(/\[[\s\S]*?\]/);
+          var obj = mo ? JSON.parse(mo[0]) : {mine: JSON.parse(mm ? mm[0] : raw)};
+          [[obj["private"], 1], [obj.secret, 2]].forEach(function(row){
+            numList(row[0], items.length).forEach(function(n){
+              if ((items[n - 1].sec || 0) < row[1]) { items[n - 1].sec = row[1]; s.added++; }
+            });
+          });
           /* more than half of them is a misreading, not a finding */
-          var nums = numList(JSON.parse(mm ? mm[0] : raw), items.length);
+          var nums = numList(obj.mine, items.length);
           if (nums.length && nums.length <= Math.ceil(items.length / 2)) {
-            nums.forEach(function(n){ items[n - 1].k = "self"; });
+            nums.forEach(function(n){ items[n - 1].k = "self"; delete items[n - 1].sec; });
             s.added += nums.length; save();
             L("mem", ch.name + " — filed as about themselves: " +
               nums.map(function(n){ return items[n - 1].text; }).join(" · ").slice(0, 900), true, 1200);
@@ -7452,6 +7503,562 @@ function scanSort(s, ch, part, next){
       next();
     });
   });
+}
+
+/* ================= characters talking to each other =================
+   The people in the cast have each other, not only the user. When the story
+   clock moves and someone is free, they may message — or, if they are in the
+   same place, talk to — someone they actually know; the other answers when
+   their own day allows. Each such conversation is a "duo": a room with two
+   members and no user, shown in the chat list read-only.
+
+   The story clock is the only clock. Every message is stamped with the
+   story time it was said, nothing is ever stamped later than now, and a
+   clock that is standing still produces nothing. A live clock moves on its
+   own, so talk arrives in real time; a story clock moves by playing and by
+   jumps, so a jump to next morning fills in the evening that was skipped.
+   Either way the loop is the same: find the earliest thing that is due at
+   or before now, do it, repeat.
+
+   What they say comes back with them: a duo is one of the "elsewhere" rooms
+   quoted into their chats with the user, what each learned of the other is
+   kept (kind "ppl"), how each feels about the other is kept (ch.bond), and
+   plans they make go on both calendars. */
+var SOC_BUSY = false, SOC_HIDDEN_AT = 0, SOC_HOLD = false;
+var SOC_CATCHUP = 24 * 36e5;          // never fill in more than a day of gap
+var SOC_INIT_DAY = 3;                 // conversations one character starts per story day
+function soc(){
+  var s = S.social = S.social || {};
+  if (s.on === undefined) s.on = true;
+  if (!s.cap) s.cap = 120;
+  return s;
+}
+function duoId(a, b){ return "duo_" + [a, b].sort().join("_"); }
+function getDuo(id){
+  var ds = S.duos || [];
+  for (var i = 0; i < ds.length; i++) if (ds[i].id === id) {
+    var d = ds[i], a = getChar(d.a), b = getChar(d.b);
+    if (!a || !b) return null;
+    d.grp = true; d.duo = true; d.members = [d.a, d.b]; d.name = a.name + " & " + b.name;
+    return d;
+  }
+  return null;
+}
+function liveDuos(){
+  return (S.duos || []).map(function(d){ return getDuo(d.id); }).filter(Boolean);
+}
+function duoOf(a, b, create){
+  var id = duoId(a.id, b.id), d = getDuo(id);
+  if (!d && create) {
+    (S.duos = S.duos || []).push({id: id, a: a.id, b: b.id, unread: 0});
+    d = getDuo(id);
+  }
+  return d;
+}
+function duosWith(ch){
+  return liveDuos().filter(function(d){ return (d.a === ch.id || d.b === ch.id) && (S.msgs[d.id] || []).length; });
+}
+function duoOther(d, ch){ return getChar(d.a === ch.id ? d.b : d.a); }
+function rnd(a, b){ return a + Math.random() * (b - a); }
+
+/* ---- where everyone is ---- */
+/* the room, if any, in which this character is physically with the user */
+function withUserNow(ch){
+  var own = getChar(ch.id), hit = null;
+  if (own && effectiveMode(own, ch) === "person") hit = own;
+  (S.groups || []).forEach(function(g){
+    if ((g.members || []).indexOf(ch.id) >= 0 && effectiveMode(g, ch) === "person") hit = g;
+  });
+  return hit;
+}
+function togetherAt(a, b, t){
+  return routineNow(a, t).withId === b.id || routineNow(b, t).withId === a.id;
+}
+/* can they pick up their phone (or carry on talking) at story time t? */
+function socAvail(ch, t){
+  if (Math.abs(storyNow() - t) < 10 * 6e4 && withUserNow(ch)) return "with " + userName();
+  var r = routineNow(ch, t);
+  if (r.state === "asleep") return "asleep";
+  if (r.state === "busy") return "busy";
+  return "";
+}
+function socNextFree(ch, t){
+  for (var k = 1; k <= 144; k++) {             // quarter hours, a day and a half ahead
+    var x = t + k * 15 * 6e4, r = routineNow(ch, x);
+    if (r.state !== "asleep" && r.state !== "busy") return x;
+  }
+  return 0;
+}
+
+/* ---- who knows whom ----
+   Nobody is told who has whose number. It is read off what has happened:
+   a stated relationship, a shared family, a group chat they are both in, a
+   conversation they have already had, the other's name in their memories
+   or in what the user has said to them. The evidence goes to the model as
+   written, and the model decides whether this is someone they would
+   actually message. */
+function contactEvidence(a, b){
+  var ev = [], score = 0;
+  var rl = relsOf(a).filter(function(x){ return x.who === b.id; })[0];
+  if (rl) { ev.push(b.name + " is your " + relWord(rl.type, b)); score += 3; }
+  var fa = (a.family || "").trim().toLowerCase();
+  if (!rl && fa && fa === (b.family || "").trim().toLowerCase()) { ev.push("you are family"); score += 3; }
+  var d = getDuo(duoId(a.id, b.id)), dm = d && lastMsg(d.id);
+  if (dm) { ev.push("you talk on your own — last " + storyWhen(msgStory(dm))); score += 3; }
+  (S.groups || []).forEach(function(g){
+    var mem = g.members || [];
+    if (mem.indexOf(a.id) >= 0 && mem.indexOf(b.id) >= 0 && (S.msgs[g.id] || []).length) {
+      ev.push("you are both in the group chat “" + g.name + "”"); score += 2;
+    }
+  });
+  var re = nameRe(b);
+  if (re) {
+    var hit = (S.mems[a.id] || []).filter(function(m){ return re.test(m.text); });
+    if (hit.length) { ev.push("from your memory: " + hit[hit.length - 1].text); score += hit.length > 1 ? 2 : 1; }
+    else if ((S.msgs[a.id] || []).slice(-200).some(function(m){ return re.test(m.text || ""); })) {
+      ev.push(b.name + " has come up when you talk with " + userName() + ", but nothing says you two have met");
+      score += 1;
+    }
+  }
+  return {ev: ev, score: score};
+}
+function contactsOf(a){
+  return S.chars.filter(function(b){ return b.id !== a.id; }).map(function(b){
+    var e = contactEvidence(a, b), back = contactEvidence(b, a);
+    return {ch: b, ev: e.ev, score: Math.max(e.score, back.score >= 3 ? back.score : 0)};
+  }).filter(function(x){ return x.score > 0; }).sort(function(x, y){ return y.score - x.score; });
+}
+
+/* ---- what they know of each other ---- */
+function pplFacts(ch, other){
+  return memsOfKind(ch, "ppl").filter(function(m){ return m.who === other.id; });
+}
+function bondOf(ch, other){
+  var b = ch.bond && ch.bond[other.id];
+  return b && b.text ? b.text : "";
+}
+/* for their chats with the user: the people they talk to on their own */
+function peopleBlock(ch, convo){
+  var lines = [];
+  duosWith(ch).forEach(function(d){
+    var o = duoOther(d, ch); if (!o) return;
+    var facts = pplFacts(ch, o).slice(-4).map(function(m){ return m.text; });
+    var feel = bondOf(ch, o);
+    if (!facts.length && !feel) return;
+    lines.push("- " + o.name + (feel ? " (lately: " + feel + ")" : "") + (facts.length ? ": " + facts.join("; ") : ""));
+  });
+  if (!lines.length) return "";
+  return "People you talk to on your own, away from " + userName() + ", and what you know of them:\n" +
+    lines.slice(0, 6).join("\n") + "\n";
+}
+function secTag(m){
+  return m.sec === 2 ? " [SECRET — " + userName() + " trusted you with this]" : m.sec === 1 ? " [private]" : "";
+}
+
+/* ---- the prompt for one side of a duo ---- */
+function duoSystem(ch, other, d, at, mode){
+  var u = userName();
+  var p = "You are " + ch.name + ", " + (fill(ch.tag, ch) || "a person") + ", a character in a story told " +
+    "through a private messaging app.\n";
+  if (ch.age)   p += "You are " + ch.age + ".\n";
+  if (ch.pers)  p += "Personality: " + fill(ch.pers, ch) + "\n";
+  if (ch.style) p += "Speaking style: " + fill(ch.style, ch) + "\n";
+  if (ch.back)  p += "Description: " + fill(ch.back, ch) + "\n";
+  if (ch.ints)  p += "Interests: " + fill(ch.ints, ch) + "\n";
+  if (ch.example) p += "Example of how " + ch.name + " talks:\n" + fill(ch.example, ch) + "\n";
+  p += lessonsBlock(ch);
+  p += "\nRight now you are " + (mode === "person"
+      ? "with " + other.name + " in person — the same place, face to face"
+      : "texting with " + other.name + ", each on your own phone") + ". " + u +
+    " is not part of this conversation and will never see it.\n";
+  var ev = contactEvidence(ch, other).ev;
+  p += "Who " + other.name + " is: " + (fill(other.tag, other) || "someone you know") +
+    (other.age ? ", " + other.age : "") + ". " + (ev.length ? "How you know them: " + ev.join("; ") + ". " : "");
+  var feel = bondOf(ch, other);
+  if (feel) p += "How you feel about them lately: " + feel + ".";
+  p += "\n";
+  var known = pplFacts(ch, other).slice(-14);
+  if (known.length)
+    p += "What you know about " + other.name + ":\n" + known.map(function(m){ return "- " + m.text; }).join("\n") + "\n";
+  p += "It is " + storyStampFull(at) + ". ";
+  var r = routineNow(ch, at);
+  if (r.doing) p += "You are: " + r.doing + ".";
+  p += "\n" + lifeBlock(ch);
+  var self = pickFrom(memsOfKind(ch, "self"), d, 8, 8, SELF_SEND);
+  if (self.length)
+    p += "Things established about your own life — stay consistent with them:\n" +
+      self.map(function(m){ return "- " + m.text; }).join("\n") + "\n";
+  var days = memsOfKind(ch, "day").slice(-6);
+  if (days.length)
+    p += "Your diary lately:\n" + days.map(function(m){ return "- " + memDay(m.d) + ": " + m.text; }).join("\n") + "\n";
+  /* the user, as someone in their life rather than the person they are talking to */
+  if (ch.rel) p += u + " is someone in your life: you are their " + ch.rel + ".\n";
+  var about = pickFrom(memsOfKind(ch, ""), d, 10, 10, 24);
+  if (about.length) {
+    p += "What you know about " + u + " (“They” below is " + u + "):\n" +
+      about.map(function(m){ return "- " + m.text + secTag(m); }).join("\n") + "\n";
+    if (about.some(function(m){ return m.sec; }))
+      p += "Lines marked [private] are not yours to hand around; you would mention one only with a " +
+        "real reason. Lines marked [SECRET] you were trusted with. Keeping them is the default and " +
+        "most conversations never go near them. But you are a person, not a vault. If it is truly in " +
+        "your character and the moment pushes hard enough — you are worried and " + other.name +
+        " could help, it is burning a hole in you, you are angry, tired, or caught off guard — one " +
+        "might come out, on purpose or by accident, and you would know that it had.\n";
+  }
+  var mine = (S.msgs[ch.id] || []).slice(-8);
+  if (mine.length && at - msgStory(mine[mine.length - 1]) < 3 * 864e5 && at >= msgStory(mine[mine.length - 1]))
+    p += "The latest between you and " + u + " (" + storyWhen(msgStory(mine[mine.length - 1])) + "):\n" +
+      mine.map(function(m){
+        var t = m.text || (m.img ? "[a photo]" : "");
+        return t ? (m.who === "me" ? u : m.who === "them" ? ch.name : "[" + m.who + "]") + ": " + String(t).slice(0, 200) : "";
+      }).filter(Boolean).join("\n") + "\n";
+  var sm = S.sums[d.id];
+  if (sm && sm.text) p += "Earlier between you and " + other.name + ": " + sm.text + "\n";
+  p += "\nTalk the way the two of you actually talk — your own lives, your day, plans, opinions, " +
+    "each other. " + u + " is one subject among many, not the reason you speak. ";
+  p += mode === "person"
+    ? "Write the moment as it happens: actions and what is around you in *asterisks*, spoken words " +
+      "as plain text. Two to four sentences, only your own side — never write " + other.name +
+      "'s words or actions. No emojis. "
+    : "Write only what you would type: one to three short texts, each on its own line, natural, in " +
+      "character. No narration, nothing in *asterisks*. ";
+  p += "Never mention being a language model. If the conversation has reached a natural end, put " +
+    "[end] on its own line after your message; if their last message needs no answer at all, reply " +
+    "with just [end].";
+  return p;
+}
+function duoMessages(ch, other, d, at, mode){
+  var out = [{role: "system", content: duoSystem(ch, other, d, at, mode)}];
+  var arr = (S.msgs[d.id] || []).slice(-30), prev = 0;
+  arr.forEach(function(m){
+    var st = msgStory(m), mine = m.by === ch.id;
+    var text = (prev && st - prev > 3 * 36e5 ? "[" + storyStampFull(st) + "] " : "") + (m.text || "");
+    prev = st;
+    var last = out[out.length - 1];
+    if (last.role === (mine ? "assistant" : "user")) last.content += "\n" + text;
+    else out.push({role: mine ? "assistant" : "user", content: text});
+  });
+  if (out[out.length - 1].role !== "user")
+    out.push({role: "user", content: "[It is now " + storyStampFull(at) + ". " + other.name +
+      " has not said anything more. If you have something to add, say it; otherwise reply with just [end].]"});
+  return out;
+}
+function duoClean(text, ch){
+  var t = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+  var end = /\[end\]/i.test(t);
+  t = t.replace(/\[end\]/ig, "").trim();
+  t = t.replace(new RegExp("^\\s*" + ch.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s*:\\s*", "i"), "");
+  t = t.replace(/^["“]([\s\S]*)["”]$/, "$1").trim();
+  return {text: t, end: end};
+}
+function duoPush(d, ch, text, st, mode){
+  var parts = mode === "person" ? [text]
+    : text.split(/\n+/).map(function(x){ return x.trim(); }).filter(Boolean).slice(0, 3);
+  parts.forEach(function(t, i){
+    (S.msgs[d.id] = S.msgs[d.id] || []).push({who: "them", text: t.slice(0, 1200), ts: Date.now() + i,
+      st: st + i * 4000, md: mode, by: ch.id, react: null, img: null});
+  });
+  if (cur === d.id) renderStream(); else d.unread = (d.unread || 0) + parts.length;
+  save(); renderHome();
+}
+function socDelay(mode){
+  if (mode === "person") return rnd(8, 25) * 1000;
+  return Math.random() < 0.15 ? rnd(5, 30) * 6e4 : rnd(20, 120) * 1000;
+}
+function socSpend(n){ var s = soc(); s.used = (s.used || 0) + (n || 1); }
+function socBusyWith(ch){
+  return liveDuos().some(function(d){ return d.x && (d.a === ch.id || d.b === ch.id); });
+}
+
+/* ---- one reply in a running exchange ---- */
+function socReply(d, t, done){
+  var x = d.x, ch = getChar(x.turn), other = ch && duoOther(d, ch);
+  if (!ch || !other) { d.x = null; done(); return; }
+  var why = socAvail(ch, t);
+  if (why) {
+    /* not now: with the user they wait a little; asleep or busy, until free */
+    var nf = why.indexOf("with ") === 0 ? t + 5 * 6e4 : socNextFree(ch, t);
+    if (!nf) { socFinish(d, t, done); return; }
+    x.due = nf + (why.indexOf("with ") === 0 ? 0 : rnd(1, 12) * 6e4);
+    if (x.mode === "person" && !togetherAt(ch, other, x.due)) x.mode = "text";
+    L("social", ch.name + " is " + why + " — will answer " + other.name + " around " + storyClock(x.due));
+    done(); return;
+  }
+  socSpend();
+  enqueue(function(qdone){
+    completeOnce(REMOTE, duoMessages(ch, other, d, t, x.mode), x.mode === "person" ? 360 : 260, function(err, text){
+      qdone();
+      if (err) {
+        L("social", ch.name + " → " + other.name + " failed: " + String(err && err.message || err).slice(0, 140), true);
+        x.fail = (x.fail || 0) + 1;
+        if (x.fail >= 2) { socFinish(d, t, done); return; }
+        x.due = t + 60 * 1000; done(); return;
+      }
+      var r = duoClean(text, ch);
+      if (r.text) duoPush(d, ch, r.text, t, x.mode);
+      x.left--; x.fail = 0;
+      if (r.end || !r.text || x.left <= 0) { socFinish(d, t, done); return; }
+      x.turn = other.id; x.due = t + socDelay(x.mode);
+      save(); done();
+    });
+  });
+}
+/* ---- does anyone feel like reaching out? ---- */
+function socImpulse(t, done){
+  var day = ymd(new Date(t));
+  var pool = S.chars.filter(function(ch){
+    if (socAvail(ch, t) || socBusyWith(ch)) return false;
+    if (ch.socDay === day && (ch.socN || 0) >= SOC_INIT_DAY) return false;
+    return contactsOf(ch).length > 0;
+  });
+  if (!pool.length) { done(); return; }
+  var ch = pool[Math.floor(Math.random() * pool.length)];
+  /* not the person they only just finished talking to */
+  var cands = contactsOf(ch).filter(function(c){
+    var dd = getDuo(duoId(ch.id, c.ch.id));
+    return !socBusyWith(c.ch) && !(dd && dd.lastEnd && t - dd.lastEnd < 90 * 6e4 && t >= dd.lastEnd);
+  }).slice(0, 8);
+  if (!cands.length) { done(); return; }
+  var u = userName(), r = routineNow(ch, t);
+  var here = cands.filter(function(c){ return togetherAt(ch, c.ch, t); })[0];
+  var mine = (S.msgs[ch.id] || []).slice(-8), fresh = mine.length && t - msgStory(mine[mine.length - 1]) < 2 * 864e5 &&
+    t >= msgStory(mine[mine.length - 1]);
+  var q = "You decide what " + ch.name + ", a character in a story, does with a free moment. It is " +
+    storyStampFull(t) + ".\n\n" +
+    ch.name + ": " + (fill(ch.tag, ch) || "") + (ch.pers ? ". " + fill(ch.pers, ch) : "") +
+    (ch.style ? "\nHow they talk: " + fill(ch.style, ch) : "") + "\n" +
+    (r.doing ? "Right now they are: " + r.doing + ".\n" : "") + lifeBlock(ch) +
+    (memsOfKind(ch, "day").slice(-5).map(function(m){ return "- " + memDay(m.d) + ": " + m.text; }).join("\n") || "") + "\n" +
+    (fresh ? "The latest between " + ch.name + " and " + u + " (" + storyWhen(msgStory(mine[mine.length - 1])) + "):\n" +
+      mine.map(function(m){ var x = m.text || ""; return x ? (m.who === "me" ? u : ch.name) + ": " + x.slice(0, 160) : ""; })
+        .filter(Boolean).join("\n") + "\n" : "") +
+    "\nPeople " + ch.name + " might get in touch with (" + u + " is not one of them):\n" +
+    cands.map(function(c){
+      var why = socAvail(c.ch, t), feel = bondOf(ch, c.ch);
+      return "- " + c.ch.name + " — " + c.ev.join("; ") + (feel ? "; lately: " + feel : "") +
+        (togetherAt(ch, c.ch, t) ? "; THEY ARE TOGETHER IN PERSON RIGHT NOW" : why ? "; probably " + why + " right now" : "");
+    }).join("\n") + "\n\n" +
+    "Would " + ch.name + " start a conversation with one of them right now? Only someone they would " +
+    "really have a way to reach and a reason to — news, a plan, something on their mind, wanting " +
+    "company, or simply because that is what the two of them do. A name that has only been mentioned " +
+    "to them is not someone they can message. Most free moments, most people message nobody; saying " +
+    "no is a normal answer.\n\n" +
+    "Reply with ONLY a JSON object: {\"to\": \"the exact name, or empty for nobody\", \"why\": \"a few " +
+    "words\", \"message\": \"" + (here ? "if it is " + here.ch.name + ", who is right there: what " + ch.name +
+      " says out loud, with any action in *asterisks*; otherwise " : "") + "the first text exactly as " + ch.name +
+    " would type it\", \"length\": how many messages the whole exchange would likely run, 1 to 12}";
+  socSpend();
+  enqueue(function(qdone){
+    completeOnce(REMOTE, [{role: "user", content: q}], 300, function(err, text){
+      qdone();
+      if (err) { L("social", "impulse failed: " + String(err && err.message || err).slice(0, 140), true); done(); return; }
+      var res = null;
+      try {
+        var raw = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, ""), mo = raw.match(/\{[\s\S]*\}/);
+        res = mo ? JSON.parse(mo[0]) : null;
+      } catch (e) { res = null; }
+      var to = res && String(res.to || "").trim().toLowerCase();
+      var pick = to && cands.filter(function(c){
+        var n = c.ch.name.toLowerCase();
+        return n === to || n.indexOf(to) >= 0 || to.indexOf(n) >= 0;
+      })[0];
+      var msg = pick && duoClean(res.message, ch).text;
+      if (!pick || !msg || socBusyWith(pick.ch)) {
+        L("social", ch.name + " has a free moment and keeps to themselves" + (res && res.why ? " (" + String(res.why).slice(0, 80) + ")" : ""));
+        done(); return;
+      }
+      var other = pick.ch, d = duoOf(ch, other, true), mode = togetherAt(ch, other, t) ? "person" : "text";
+      if (ch.socDay !== day) { ch.socDay = day; ch.socN = 0; }
+      ch.socN++;
+      if (!d.memTs) d.memTs = (lastMsg(d.id) || {ts: 0}).ts;
+      duoPush(d, ch, msg, t, mode);
+      var len = Math.max(1, Math.min(12, parseInt(res.length, 10) || 6));
+      L("social", ch.name + " → " + other.name + " (" + mode + ", " + storyClock(t) + "): " +
+        String(res.why || "").slice(0, 100), true);
+      d.x = {turn: other.id, left: len - 1, due: t + socDelay(mode), mode: mode, t0: t};
+      if (d.x.left <= 0) { socFinish(d, t, done); return; }
+      save(); done();
+    });
+  });
+}
+/* ---- an exchange is over: what did each of them take away? ---- */
+function socFinish(d, t, done){
+  d.x = null; d.lastEnd = t; save();
+  var a = getChar(d.a), b = getChar(d.b);
+  var arr = (S.msgs[d.id] || []).filter(function(m){ return m.ts > (d.memTs || 0); });
+  if (!a || !b || !arr.length) { done(); return; }
+  var u = userName(), mark = arr[arr.length - 1].ts, first = arr[0].ts;
+  var conf = [];
+  [a, b].forEach(function(h){
+    memsOfKind(h, "").filter(function(m){ return m.sec; }).slice(-12).forEach(function(m){ conf.push({h: h, m: m}); });
+  });
+  var q = "Two characters in a story, " + a.name + " and " + b.name + ", just had this private exchange (" +
+    (arr[arr.length - 1].md === "person" ? "in person" : "by text") + ") on " + storyStampFull(t) + " (" +
+    ymd(new Date(t)) + "). " + u + ", a third person they both may know, was not part of it.\n\n" +
+    arr.map(function(m){ var c = getChar(m.by); return (c ? c.name : "?") + ": " + String(m.text || "").slice(0, 400); }).join("\n") +
+    "\n\n" + (conf.length ? "Confidential things about " + u + " that one of them knew beforehand:\n" +
+      conf.map(function(c, i){ return (i + 1) + ". (" + c.h.name + " knew) " + c.m.text; }).join("\n") + "\n\n" : "") +
+    "Reply with ONLY a JSON object with these keys. Empty values are normal.\n" +
+    "\"a\": what " + a.name + " takes away, as {\"learned\": [facts about " + b.name + "'s life that " + a.name +
+    " now knows — short sentences that name " + b.name + "], \"heard\": [things about " + u + " that " + a.name +
+    " learned from " + b.name + " here — short sentences, \"They\" for " + u + "], \"feel\": \"how " + a.name +
+    " now feels about " + b.name + ", a short phrase, or empty if nothing shifted\", \"diary\": \"one past-tense " +
+    "sentence from " + a.name + "'s side if this exchange was notable, otherwise empty\"}\n" +
+    "\"b\": the same four keys for what " + b.name + " takes away about " + a.name + ".\n" +
+    "\"plans\": things the two agreed to do together that have not happened yet, each {\"what\": \"short note\", " +
+    "\"when\": \"YYYY-MM-DD if a day was named or is clear from the date above, otherwise empty\"}\n" +
+    "\"revealed\": the numbers of the confidential things above that were actually told to the other " +
+    "person in this exchange. Usually empty.";
+  socSpend();
+  enqueue(function(qdone){
+    completeOnce(REMOTE, [{role: "user", content: q}], 700, function(err, text){
+      qdone();
+      if (err) { L("social", "could not take stock of " + d.name + ": " + String(err && err.message || err).slice(0, 120), true); done(); return; }
+      try {
+        var raw = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, ""), mo = raw.match(/\{[\s\S]*\}/);
+        var r = mo ? JSON.parse(mo[0]) : null;
+        if (r && typeof r === "object") { socApply(d, a, b, r, conf, t, {c: d.id, a: first, b: mark}); d.memTs = mark; }
+      } catch (e) {
+        L("social", "taking stock of " + d.name + " returned nothing usable", true);
+      }
+      scheduleSummarize(d);
+      save(); done();
+    });
+  });
+}
+function socApply(d, a, b, r, conf, t, from){
+  var u = userName(), notes = [], day = ymd(new Date(t));
+  [[a, b, r.a], [b, a, r.b]].forEach(function(row){
+    var me = row[0], them = row[1], o = row[2];
+    if (!o || typeof o !== "object") return;
+    var learned = strList(o.learned).slice(0, 6), heard = strList(o.heard).slice(0, 4);
+    if (learned.length && rememberMany(me, learned, "from talking to " + them.name, from, "ppl", {who: them.id, st: t}))
+      notes.push(me.name + " learned: " + learned.join(" · "));
+    if (heard.length && rememberMany(me, heard, them.name + " told me", from, "", {via: them.id, st: t}))
+      notes.push(me.name + " heard about " + u + ": " + heard.join(" · "));
+    var feel = typeof o.feel === "string" ? o.feel.trim().slice(0, 140) : "";
+    if (feel) { (me.bond = me.bond || {})[them.id] = {text: feel, t: t}; notes.push(me.name + " feels: " + feel); }
+    var line = typeof o.diary === "string" ? o.diary.trim() : "";
+    if (line.length >= 12) rememberMany(me, [line], "diary", from, "day", {d: day, st: t});
+  });
+  /* plans go on both calendars; an undated one is simply something they both know */
+  var d0 = new Date(storyNow()), t0 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()).getTime();
+  (Array.isArray(r.plans) ? r.plans : []).slice(0, 3).forEach(function(pl){
+    var what = pl && typeof pl.what === "string" ? pl.what.trim().replace(/[.\s]+$/, "") : "";
+    if (what.length < 6) return;
+    var m = String(pl.when || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    var tt = m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : NaN;
+    [[a, b], [b, a]].forEach(function(pair){
+      var me = pair[0], them = pair[1];
+      if (m && tt >= t0 && tt <= t0 + 370 * 864e5) {
+        var evs = me.events = me.events || [], title = (what + " (with " + them.name + ")").slice(0, 80);
+        if (!evs.some(function(ev){ return ev.date === m[0] && memMatch([{text: ev.title}], what) >= 0; }) && evs.length < 80)
+          evs.push({id: "e" + Date.now() + Math.floor(Math.random() * 1e4), title: title, date: m[0],
+                    from: "", to: "", state: "free", yearly: false, src: "chat"});
+      } else if (!m || tt >= t0) {
+        rememberMany(me, ["Plan with " + them.name + ": " + what], "from talking to " + them.name, from, "ppl", {who: them.id, st: t});
+      }
+    });
+    notes.push("plan: " + what + (m ? " on " + m[0] : ""));
+  });
+  /* a confidence that got out. The one who was told now knows it, and knows
+     who from; the one who told knows they did. */
+  numList(r.revealed, conf.length).forEach(function(n){
+    var c = conf[n - 1], holder = c.h, got = holder === a ? b : a;
+    if (c.m.via === got.id || memMatch(memsOfKind(got, ""), c.m.text) >= 0) return;   // they already knew
+    c.m.told = (c.m.told || []).filter(function(x){ return x !== got.id; }).concat([got.id]);
+    rememberMany(got, [c.m.text], holder.name + " told me", from, "", {via: holder.id, st: t, sec: c.m.sec});
+    if (c.m.sec === 2)
+      rememberMany(holder, ["I told " + got.name + " something " + u + " trusted me with: " + c.m.text],
+        "about themselves", from, "self", {st: t});
+    L("secret", holder.name + " told " + got.name + " something " + (c.m.sec === 2 ? "secret" : "private") +
+      " about " + u + ": " + c.m.text, true, 600);
+  });
+  if (notes.length) L("social", d.name + " — " + notes.join("\n  ").slice(0, 1100), true, 1200);
+}
+
+/* ---- the loop ---- */
+function socGap(){ return rnd(20, 60) * 6e4; }
+function socialTick(){
+  var s = soc();
+  if (!s.on || SOC_BUSY || !useLLM() || !S.onboarded) { socHold(); return; }
+  var now = storyNow();
+  if (s.t === undefined || now < s.t) { s.t = now; s.nextImp = now + socGap(); }
+  if (now - s.t > SOC_CATCHUP) s.t = now - SOC_CATCHUP;
+  if (!s.nextImp || s.nextImp < s.t) s.nextImp = s.t + rnd(2, 20) * 6e4;
+  var day = ymd(new Date(now));
+  if (s.day !== day) { s.day = day; s.used = 0; }
+  var act = null;
+  if ((s.used || 0) < s.cap) {
+    liveDuos().forEach(function(d){
+      if (d.x && d.x.due <= now && (!act || d.x.due < act.t)) act = {t: d.x.due, d: d};
+    });
+    if (s.nextImp <= now && (!act || s.nextImp < act.t)) act = {t: s.nextImp, imp: true};
+  }
+  if (!act) { s.t = now; socHold(); return; }
+  SOC_BUSY = true;
+  var fin = function(){
+    SOC_BUSY = false; s.t = Math.max(s.t, Math.min(act.t, storyNow())); save();
+    setTimeout(socialTick, 500);
+  };
+  if (act.imp) { s.nextImp = act.t + socGap(); socImpulse(act.t, fin); }
+  else socReply(act.d, Math.max(act.t, s.t), fin);
+}
+/* a conversation in full flow carries on for a while after the app is put
+   away (live clock only — a story clock is not moving anyway) */
+function socHold(){
+  var hold = false;
+  if (clockLive() && soc().on && (!SOC_HIDDEN_AT || Date.now() - SOC_HIDDEN_AT < 10 * 6e4))
+    hold = SOC_BUSY || liveDuos().some(function(d){ return d.x && d.x.due - Date.now() < 150 * 1000; });
+  if (hold !== SOC_HOLD) { SOC_HOLD = hold; updateAwake(); }
+}
+document.addEventListener("visibilitychange", function(){
+  SOC_HIDDEN_AT = document.hidden ? Date.now() : 0;
+  if (!document.hidden) setTimeout(socialTick, 800);
+});
+setInterval(socialTick, 15000);
+
+function openDuoSheet(id){
+  var d = getDuo(id); if (!d) return;
+  var sh = $("asheet");
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc(d.name) + '</div>' +
+    '<button class="as-btn danger" id="duo-del"><span class="msr">delete</span>Delete this conversation' +
+    '<span class="hint">what they remember of it stays</span></button>';
+  $("duo-del").onclick = function(){
+    closeSheet();
+    if (!confirm("Delete the conversation between " + d.name + "?")) return;
+    S.duos = (S.duos || []).filter(function(x){ return x.id !== id; });
+    delete S.msgs[id]; delete S.sums[id];
+    save(); if (cur === id) { hide("v-chat"); cur = null; }
+    renderHome();
+  };
+  openSheet();
+}
+function openSocialSheet(){
+  var s = soc(), sh = $("asheet");
+  function paint(){
+    sh.innerHTML = '<div class="grip"></div>' +
+      '<div class="as-msg full">Characters who know each other talk on their own as story time passes — ' +
+      "texting when they are apart, face to face when they are together. Their conversations show in " +
+      "your chat list, read-only.<br><br>Each message is one request to Z.ai. Used this story day: <b>" +
+      (s.used || 0) + "</b> of " + s.cap + '.</div>' +
+      '<button class="as-btn" id="soc-on"><span class="msr">group</span>Characters talk to each other' +
+        '<span class="hint">' + (s.on ? "on" : "off") + '</span></button>' +
+      '<div class="as-msg" style="padding-top:10px">Most requests in one story day</div>' +
+      '<div style="display:flex;gap:8px">' + [60, 120, 250, 500].map(function(n){
+        return '<button class="btn' + (s.cap === n ? "" : " ghost") + '" data-cap="' + n + '" style="flex:1">' + n + '</button>';
+      }).join("") + '</div>';
+    $("soc-on").onclick = function(){ s.on = !s.on; save(); paint(); paintSocialVal(); if (s.on) socialTick(); };
+    sh.querySelectorAll("[data-cap]").forEach(function(b){
+      b.onclick = function(){ s.cap = +b.getAttribute("data-cap"); save(); paint(); paintSocialVal(); };
+    });
+  }
+  paint(); openSheet();
+}
+function paintSocialVal(){
+  var el = $("set-social-val"); if (!el) return;
+  var s = soc();
+  el.textContent = s.on ? "On · up to " + s.cap + " a day" : "Off";
 }
 
 /* ================= character memories view =================
@@ -7578,6 +8185,8 @@ function renderMemHub(){
       'color:var(--acc-deep);vertical-align:-2px">star</span> ' : '') + esc(e.mm.text) +
       '<span class="src">' + (only ? "" : esc(e.ch.name) + ' · ') + esc(e.mm.src||"from chat") +
       ' · ' + (e.mm.k === "day" && e.mm.d ? esc(memDay(e.mm.d)) : new Date(e.mm.ts).toLocaleDateString()) +
+      (e.mm.sec === 2 ? ' · secret' : e.mm.sec === 1 ? ' · private' : '') +
+      (e.mm.told && e.mm.told.length ? ' · told ' + esc(e.mm.told.map(function(x){ var c = getChar(x); return c ? c.name : ""; }).filter(Boolean).join(", ")) : '') +
       (e.mm.pin ? ' · always sent' : '') +
       '</span></div>' +
       '<button class="op msr" data-op="edit">edit</button>' +
@@ -8120,6 +8729,7 @@ function silentUpdateCheck(){
 function renderLogCard(){
   var card = $("logcard");
   var placed = S.chars.filter(function(c){ return (c.family || "").trim(); }).length;
+  paintSocialVal();
   var srv = $("set-rel-val");
   if (srv) srv.textContent = placed ? placed + " placed" : "Family tree";
   $("set-logs-val").textContent = LOGS.length + " entries";
@@ -8440,6 +9050,7 @@ $("input").addEventListener("blur", function(){
 $("chat-menu").onclick = openChatMenu;
 $("mode-pill").onclick = openNowSheet;
 $("set-rel").onclick = function(){ renderRel(); show("v-rel"); };
+$("set-social").onclick = openSocialSheet;
 $("rel-back").onclick = function(){ hide("v-rel"); initSettings(); };
 /* the input lives outside #memhub-list, so repainting the list on every
    keystroke does not cost the caret */

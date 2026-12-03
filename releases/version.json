@@ -1,6 +1,6 @@
 {
-  "versionCode": 223,
-  "versionName": "0.99.8",
+  "versionCode": 224,
+  "versionName": "0.99.9",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Reading a conversation a character wasn't in is now much stricter. It finds the message where the character first comes up and starts there, so nothing from before they appeared is imported. From then on it keeps only what happened while they were in the scene or what they were told directly — not private talk after they left or things said behind their back — and skips stretches they're absent from entirely. The confirmation shows where they first appear, with an option to read from the very start instead."
+  "notes": "Characters now talk to each other on their own. As story time passes, a character with a free moment may text someone they know — or talk face to face if they're together — and the other answers when their own day allows. These conversations appear in your chat list with a lock, read-only. What they say carries back: they remember what they learned about each other, how they feel about each other shifts, and plans they make go on both calendars. Everything follows the story clock: nothing happens while it stands still, and a jump forward fills in what happened in between. Memories about you are now marked private or secret where it fits; characters keep those by default but can let one slip, and the Memory tab shows who was told. Characters who are physically with you don't text on the side. Settings > Characters talk to each other turns it off or sets the daily limit."
 }
