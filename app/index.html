@@ -1881,6 +1881,95 @@ function previewScenePrompt(desc, ch, isFront, isMature, isSelfie, cb){
   if (!isSelfie) refStyleNote(ch, function(note){ cb(buildSceneText(desc, ch, isFront, isMature, bars, note)); });
   else cb(buildSceneText(desc, ch, isFront, isMature, bars, ""));
 }
+/* ================= real pictures of where they are =================
+   When a character sends a photo, the place they are standing in is looked
+   up — Google's own photos of the venue, or Street View of the address — and
+   handed to the image model as an extra reference, so the background is the
+   actual cafe, pool or street rather than an invented one. Needs a Google
+   Maps key; with only a Brave key, venues fall back to a web image search.
+   Looked up once per place per session. */
+function gmapsKey(){ return ((S.glm && S.glm.gmaps) || "").trim(); }
+var PLACEPIC = {};
+function picData(url){
+  return new Promise(function(res){
+    shrinkImage(url, function(u){ res(/^data:image\//.test(String(u || "")) ? u : null); });
+  });
+}
+async function streetViewPic(loc){
+  var k = gmapsKey(), q = "location=" + encodeURIComponent(loc) + "&source=outdoor&key=" + encodeURIComponent(k);
+  var m = await (await fetch("https://maps.googleapis.com/maps/api/streetview/metadata?" + q)).json();
+  if (!m || m.status !== "OK") { if (m && m.status && m.status !== "ZERO_RESULTS") throw new Error("Street View: " + m.status + (m.error_message ? " — " + m.error_message : "")); return null; }
+  return picData("https://maps.googleapis.com/maps/api/streetview?size=640x640&fov=90&" + q);
+}
+async function googlePlacePics(pl, n){
+  var r = await fetch("https://places.googleapis.com/v1/places:searchText", {method: "POST",
+    headers: {"Content-Type": "application/json", "X-Goog-Api-Key": gmapsKey(), "X-Goog-FieldMask": "places.id,places.displayName,places.photos"},
+    body: JSON.stringify({textQuery: pl.name + (pl.addr ? ", " + pl.addr : ""), maxResultCount: 1,
+      locationBias: {circle: {center: {latitude: pl.lat, longitude: pl.lon}, radius: 500}}})});
+  var j = await r.json();
+  if (!r.ok) throw new Error("Google Places " + r.status + ": " + ((j && j.error && j.error.message) || "").slice(0, 160));
+  var photos = (((j.places || [])[0] || {}).photos || []).slice(0, n), out = [];
+  for (var i = 0; i < photos.length; i++) {
+    var m = await (await fetch("https://places.googleapis.com/v1/" + photos[i].name + "/media?maxWidthPx=1024&skipHttpRedirect=true&key=" +
+      encodeURIComponent(gmapsKey()))).json();
+    var d = m && m.photoUri ? await picData(m.photoUri) : null;
+    if (d) out.push(d);
+  }
+  return out;
+}
+async function placePics(ch, w){
+  var isHome = w.kind === "home", h = ch.home || {};
+  var key = isHome ? "h:" + ch.id + ":" + (h.addr || h.lat) : "p:" + (w.place.osm || w.place.name);
+  if (PLACEPIC[key]) return PLACEPIC[key];
+  var label = isHome ? "the street outside their home" + (h.street ? " on " + h.street : "") : w.place.name;
+  var pics = [], src = "";
+  try {
+    if (gmapsKey()) {
+      if (!isHome) { pics = await googlePlacePics(w.place, 2); src = "Google Maps photos"; }
+      if (!pics.length) {
+        var sv = await streetViewPic(isHome && h.addr ? h.addr + (h.city ? ", " + h.city : "") + (h.zip ? " " + h.zip : "") : w.lat + "," + w.lon);
+        if (sv) { pics = [sv]; src = "Street View"; if (!isHome) label = "the street outside " + w.place.name; }
+      }
+    } else if (!isHome && braveKey()) {
+      var area = areaOf(ch), hit = await braveImage(w.place.name + (area ? " " + String(area.name).split(",")[0] : ""));
+      var d = hit ? (await picData(hit.src)) || (hit.alt ? await picData(hit.alt) : null) : null;
+      if (d) { pics = [d]; src = "a web image search"; }
+    } else return {pics: [], label: label};                  // no key: nothing to remember
+  } catch (e) {
+    L("img", "couldn't get a real picture of " + label + ": " + String(e && e.message || e), true);
+    return {pics: [], label: label};
+  }
+  L("img", pics.length ? pics.length + " real picture" + (pics.length > 1 ? "s" : "") + " of " + label + " from " + src
+                       : "no real picture found for " + label, true);
+  return (PLACEPIC[key] = {pics: pics, label: label, home: isHome});
+}
+/* is the photo being asked for one taken where they are right now? A
+   throwback, a picture of somewhere else, a screenshot — those keep their own
+   background. Unsure counts as yes. */
+function sceneIsHere(desc, w){
+  return new Promise(function(res){
+    if (!useLLM()) { res(true); return; }
+    completeOnce(REMOTE, [{role: "user", content:
+      "Someone is " + (w.kind === "home" ? "at home" : "at " + w.label) + " right now. They are sending a photo described as:\n\"" +
+      String(desc || "").slice(0, 500) + "\"\n\nIs that a photo taken right now, where they are? Answer no only if it is clearly " +
+      "of somewhere else or another time (an old photo, a different place, a screenshot, a picture of a picture). Reply yes or no."}], 8,
+      function(err, text){ res(err ? true : !/^\s*no\b/i.test(String(text || "").replace(/<think>[\s\S]*?<\/think>/g, ""))); });
+  });
+}
+function placeRefs(ch, desc, cid, cb){
+  var done = false, fin = function(pics, label){ if (done) return; done = true; cb(pics || [], label || ""); };
+  var w = null;
+  try { w = ch && (gmapsKey() || braveKey()) ? whereAt(ch) : null; } catch (e) { w = null; }
+  if (!w || (w.kind !== "place" && w.kind !== "home") || (w.kind === "home" && !gmapsKey())) { fin(); return; }
+  if (cid) setStage(cid, "looking at where they are");
+  setTimeout(function(){ if (!done) { L("img", "real picture of the place took too long — painting without it", true); fin(); } }, 12000);
+  Promise.all([placePics(ch, w), sceneIsHere(desc, w)]).then(function(r){
+    if (!r[0].pics.length) { fin(); return; }
+    if (!r[1]) { L("img", "the photo isn't of where they are now — not using the real pictures of " + r[0].label, true); fin(); return; }
+    /* indoors at home, Street View is only the outside of the building */
+    fin(r[0].pics, r[0].label + (r[0].home ? " (only use it if the photo is outdoors or shows a window view; an indoor photo keeps its own room)" : ""));
+  }).catch(function(){ fin(); });
+}
 function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
   var bars = isMature && showsNudity(desc);
   /* this log line describes bars computed from the ORIGINAL description —
@@ -1888,11 +1977,18 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   if (isMature && promptOverride == null) L("img", "censor bars " + (bars ? "on — the description shows nudity" :
     "off — 18+ but nothing in the description is bare"), true);
   var refs = isSelfie ? (ch && ch.refimgs || []).slice(0, 5) : [];
+  var faces = refs.length, locs = [], locName = "";
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
   function run(styleNote){
     var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, bars, styleNote);
-    var withRefs = "The same person as in the reference photo" + (refs.length > 1 ? "s" : "") +
-      ", in this pose and scene: " + scene;
+    /* real pictures of the place ride along after the pictures of the person */
+    if (locs.length) { faces = Math.min(faces, 5 - locs.length); refs = refs.slice(0, faces).concat(locs); }
+    var locNote = locs.length ? " The last " + (locs.length > 1 ? locs.length + " reference photos show" : "reference photo shows") +
+      " the real place this is taken: " + locName + ". Set the picture there — its actual look, layout, colours and details as " +
+      "the surroundings and background — from a new, natural angle, not a copy of that photo's framing, and without " +
+      "any people who appear in it." : "";
+    var withRefs = (faces ? "The same person as in the " + (locs.length ? "first " + (faces > 1 ? faces + " reference photos" : "reference photo")
+        : "reference photo" + (faces > 1 ? "s" : "")) + ", in this pose and scene: " : "") + scene + locNote;
     /* why each attempt failed, and the last prompt actually sent — so a photo
        that never arrives leaves one entry saying why and what was asked,
        instead of a bare "gave up" far below the prompt it was about */
@@ -1936,7 +2032,8 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
       if (!sent[prompt]) {
         sent[prompt] = true;
         L("img", "grok " + kind + " ×" + (useRefs ? GROK_TRIES - 1 : refs.length ? 1 : GROK_TRIES) +
-          (useRefs ? " with " + refs.length + " reference photo" + (refs.length > 1 ? "s" : "") : "") +
+          (useRefs ? " with " + refs.length + " reference photo" + (refs.length > 1 ? "s" : "") +
+            (locs.length ? " (" + locs.length + " of the place)" : "") : "") +
           " ↓\n" + prompt, true, 4000);
       }
       imgResponse(fetch(useRefs ? XAI_EDIT_URL : XAI_GEN_URL,
@@ -1949,7 +2046,10 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
         });
     })(n);
   }
-  if (promptOverride != null) run(""); else if (!isSelfie) refStyleNote(ch, run); else run("");
+  placeRefs(ch, desc, cid, function(pics, label){
+    locs = pics.slice(0, 2); locName = label;
+    if (promptOverride != null) run(""); else if (!isSelfie) refStyleNote(ch, run); else run("");
+  });
 }
 /* a cheap request that proves the key and the photo reader model name */
 function xaiProbe(cb){
@@ -4483,6 +4583,11 @@ function glmSectionHTML(){
        'they can still search the web for facts, just not pictures. Free monthly credit at brave.com/search/api.</div>';
   h += '<input id="glm-brave" class="srvinput" type="password" autocomplete="off" ' +
        'placeholder="Brave Search API key (optional)" value="' + esc(g.brave || "") + '">';
+  h += '<div class="ds" style="padding:8px 0 4px">Google Maps API key — lets a character\u2019s photos use the real ' +
+       'place they are in as the background: Google\u2019s photos of the venue, or Street View of the address. ' +
+       'Needs a Google Cloud key with Places API (New) and Street View Static API turned on.</div>';
+  h += '<input id="glm-gmaps" class="srvinput" type="password" autocomplete="off" ' +
+       'placeholder="Google Maps API key (optional)" value="' + esc(g.gmaps || "") + '">';
   h += '<div class="srvbtns"><button class="use" id="glm-test"' + (glmReady() ? "" : " disabled") +
        '>Test key</button></div>';
   if (g.err)
@@ -4533,6 +4638,8 @@ function wireGlmUI(card){
   };
   var gb = card.querySelector("#glm-brave");
   if (gb) gb.oninput = function(){ glm().brave = gb.value.trim(); save(); };
+  var gg = card.querySelector("#glm-gmaps");
+  if (gg) gg.oninput = function(){ glm().gmaps = gg.value.trim(); PLACEPIC = {}; save(); };
   var gs = card.querySelector("#glm-search");
   if (gs) gs.onchange = function(){ glm().search = gs.checked; save(); };
   var test = card.querySelector("#glm-test");

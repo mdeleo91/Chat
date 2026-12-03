@@ -1,6 +1,6 @@
 {
-  "versionCode": 236,
-  "versionName": "0.99.21",
+  "versionCode": 237,
+  "versionName": "0.99.22",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters now have a real home address: a numbered residential building in their town, shown on the map and known to them. Anyone already placed gets one automatically the next time the app is open."
+  "notes": "Photos now use the real place a character is in. Add a Google Maps API key under Settings > Engines & keys: Google's own photos of the venue (or Street View of the address) are given to the image model as the setting and background. Photos of somewhere else or another time keep their own background."
 }
