@@ -1,6 +1,6 @@
 {
-  "versionCode": 227,
-  "versionName": "0.99.12",
+  "versionCode": 228,
+  "versionName": "0.99.13",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Busy no longer means unreachable. Characters now text each other from work, class or a quiet shift — a bit slower and a bit distracted — and only go quiet during things where a phone really isn't possible, like swim practice, driving or an exam. Which is which is worked out per activity from the character's own life. The same applies to you: text someone who can't get to their phone and the message sits unread with a line saying why and until when; they answer once they're out, having seen everything you sent. On a story clock that line has a Skip to button. Their status shows away instead of busy."
+  "notes": "Characters now talk to each other without you pressing anything. While the app is open, someone is asked every few minutes whether they feel like reaching out. When you come back after being away, the app looks at how long you were gone and fills in what happened in the meantime — more the longer it was. This works on a story clock too: the daily limits there now reset each real day instead of each story day, so they no longer run out for good."
 }

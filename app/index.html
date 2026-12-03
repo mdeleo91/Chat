@@ -8030,7 +8030,7 @@ function socReply(d, t, done){
 }
 /* ---- does anyone feel like reaching out? ---- */
 function socImpulse(t, done){
-  var day = ymd(new Date(t));
+  var day = socDayKey(t);
   var pool = S.chars.filter(function(ch){
     if (socAvail(ch, t) || socBusyWith(ch)) return false;
     if (ch.socDay === day && (ch.socN || 0) >= SOC_INIT_DAY) return false;
@@ -8047,7 +8047,7 @@ function socImpulse(t, done){
   /* not the person they only just finished talking to */
   var cands = contactsOf(ch).filter(function(c){
     var dd = getDuo(duoId(ch.id, c.ch.id));
-    return !socBusyWith(c.ch) && !(dd && dd.lastEnd && t - dd.lastEnd < 90 * 6e4 && t >= dd.lastEnd);
+    return !socBusyWith(c.ch) && !(dd && dd.lastEnd && !socSince(dd.lastEnd, dd.lastEndR || 0, 90, t));
   }).slice(0, 8);
   var rooms = socGroupsFor(ch, t);
   if (!cands.length && !rooms.length) { socSay("Nobody has anyone to talk to yet"); done(); return; }
@@ -8139,7 +8139,7 @@ function socImpulse(t, done){
 }
 /* ---- an exchange is over: what did each of them take away? ---- */
 function socFinish(d, t, done){
-  d.x = null; d.lastEnd = t; save();
+  d.x = null; d.lastEnd = t; d.lastEndR = Date.now(); save();
   var a = getChar(d.a), b = getChar(d.b);
   var arr = (S.msgs[d.id] || []).filter(function(m){ return m.ts > (d.memTs || 0); });
   if (!a || !b || !arr.length) { done(); return; }
@@ -8235,6 +8235,16 @@ function socApply(d, a, b, r, conf, t, from){
 
 /* ---- the loop ---- */
 function socGap(){ return rnd(20, 60) * 6e4; }
+/* On a story clock the story day can last for weeks of real time, and a
+   limit counted per story day would be spent once and never come back. So
+   on a story clock the limits and the pacing run on real time: how long
+   the app has been open, and how long it was closed. */
+function socDayKey(t){ return clockLive() ? ymd(new Date(t)) : "r" + ymd(new Date()); }
+/* has long enough passed since `st` (story) / `rt` (real)? */
+function socSince(st, rt, mins, t){
+  if (clockLive()) return t - st > mins * 6e4 && t >= st;
+  return (t - st > mins * 6e4 && t >= st) || Date.now() - rt > mins * 6e4 / 2;
+}
 function socialTick(){
   var s = soc();
   if (!s.on || SOC_BUSY || !useLLM() || !S.onboarded) { socHold(); return; }
@@ -8242,8 +8252,24 @@ function socialTick(){
   if (s.t === undefined || now < s.t) { s.t = now; s.nextImp = now + rnd(2, 5) * 6e4; }
   if (now - s.t > SOC_CATCHUP) s.t = now - SOC_CATCHUP;
   if (!s.nextImp || s.nextImp < s.t) s.nextImp = s.t + rnd(2, 20) * 6e4;
-  var day = ymd(new Date(now));
+  var day = socDayKey(now);
   if (s.day !== day) { s.day = day; s.used = 0; }
+  /* story clock: the app being open is what moves things along. A check
+     every few real minutes while it is open; and on coming back, a few in
+     a row for the time it was closed — more the longer that was. Everything
+     is still stamped at the story's current moment. */
+  var real = Date.now(), realImp = false;
+  if (!clockLive()) {
+    if (!s.rNext) s.rNext = real + rnd(1, 3) * 6e4;
+    var gone = s.rSeen ? real - s.rSeen : 0;
+    if (gone > 10 * 6e4) {
+      s.rBurst = Math.min(4, 1 + Math.floor(gone / (30 * 6e4)));
+      s.rNext = real;
+      L("social", "back after " + Math.round(gone / 6e4) + " min away \u2014 catching up on what they were up to (" + s.rBurst + " check" + (s.rBurst === 1 ? "" : "s") + ")", true);
+    }
+    realImp = real >= s.rNext;
+  }
+  s.rSeen = real;
   var act = null;
   if ((s.used || 0) < s.cap) {
     liveDuos().forEach(function(d){
@@ -8255,6 +8281,7 @@ function socialTick(){
       if (gt !== null && (!act || gt < act.t)) act = {t: gt, g: g};
     });
     if (s.nextImp <= now && (!act || s.nextImp < act.t)) act = {t: s.nextImp, imp: true};
+    else if (realImp && !act) act = {t: now, imp: true, real: true};
   }
   if (!act) { s.t = now; socHold(); return; }
   SOC_BUSY = true;
@@ -8262,7 +8289,13 @@ function socialTick(){
     SOC_BUSY = false; s.t = Math.max(s.t, Math.min(act.t, storyNow())); save();
     setTimeout(socialTick, 500);
   };
-  if (act.imp) { s.nextImp = act.t + socGap(); socImpulse(act.t, fin); }
+  if (act.imp) {
+    if (act.real) {
+      s.rBurst = Math.max(0, (s.rBurst || 0) - 1);
+      s.rNext = Date.now() + (s.rBurst > 0 ? rnd(20, 50) * 1000 : rnd(4, 9) * 6e4);
+    } else s.nextImp = act.t + socGap();
+    socImpulse(act.t, fin);
+  }
   else if (act.g) socGroupReply(act.g, Math.max(act.t, s.t), fin);
   else socReply(act.d, Math.max(act.t, s.t), fin);
 }
@@ -8284,7 +8317,7 @@ function socGroupsFor(ch, t){
     if (g.burstMe !== lastMe) { g.burstMe = lastMe; g.bursts = 0; }
     if ((g.bursts || 0) >= 2) return false;
     var lm = arr[arr.length - 1];
-    return !lm || (t - msgStory(lm) > 45 * 6e4 && t >= msgStory(lm));
+    return !lm || socSince(msgStory(lm), lm.ts, 45, t);
   });
 }
 function socGroupClean(text, g, ch){
