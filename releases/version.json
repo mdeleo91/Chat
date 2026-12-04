@@ -1,6 +1,6 @@
 {
-  "versionCode": 244,
-  "versionName": "0.99.29",
+  "versionCode": 245,
+  "versionName": "0.99.30",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Better-sounding calls. Characters now get instructions written for speaking rather than texting, so they talk more like a person on the phone. Playback is buffered slightly so replies no longer stutter on an uneven connection. New option in a character's Voice settings: Headphones sound, for full-quality audio when you are wearing headphones."
+  "notes": "Swipe through pictures. In a chat, swipe a picture left or right to move between its versions instead of aiming for the arrows. Opened full screen, swipe to move through the same set, or through a character's photos. Also in this build: better-sounding calls, with a Headphones sound option under a character's Voice."
 }

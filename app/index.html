@@ -323,7 +323,7 @@
   .msg .imgwrap{position:relative;display:block;margin:2px 0 6px}
   .msg .imgwrap .mimg{display:block;margin:0}
   .msg .imgwrap video.mimg{background:#000}
-  .imgnav{position:absolute;top:50%;transform:translateY(-50%);width:26px;height:26px;
+  .imgnav{position:absolute;top:50%;transform:translateY(-50%);width:34px;height:34px;
     border-radius:50%;border:none;background:rgba(0,0,0,.45);color:#fff;
     display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
   .imgnav .msr{font-size:15px}
@@ -699,7 +699,16 @@
   .lbox{position:absolute;inset:0;z-index:80;background:rgba(0,0,0,.94);display:none;
     flex-direction:column;align-items:center;justify-content:center}
   .lbox.on{display:flex}
+  .lbox{touch-action:pan-y}
   .lbox img{max-width:100%;max-height:78vh;object-fit:contain}
+  .lbox img.in{animation:lbin .18s ease-out}
+  @keyframes lbin{from{opacity:.35;transform:scale(.985)}to{opacity:1;transform:none}}
+  .lbox .lbnav{position:absolute;top:44%;width:40px;height:40px;border-radius:50%;border:none;
+    background:rgba(255,255,255,.14);color:#fff;display:none;align-items:center;justify-content:center;cursor:pointer}
+  .lbox .lbnav .msr{font-size:20px}
+  .lbox #lb-prev{left:10px} .lbox #lb-next{right:10px}
+  .lbox .lbcount{position:absolute;top:24px;left:0;right:0;text-align:center;color:#fff;font-size:13.5px;
+    font-weight:600;opacity:.8;pointer-events:none}
   .lbox .lbacts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:16px 12px}
   .lbox .lbacts button{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.09);
     color:#fff;font:inherit;font-size:13px;font-weight:600;border-radius:999px;padding:9px 16px;
@@ -1195,6 +1204,9 @@
   <div class="lbox" id="lbox">
     <button class="lbx" id="lb-x"><span class="msr" style="font-size:22px">close</span></button>
     <img id="lb-img" alt="">
+    <button class="lbnav" id="lb-prev"><span class="msr">arrow_back_ios_new</span></button>
+    <button class="lbnav" id="lb-next"><span class="msr">chevron_right</span></button>
+    <div class="lbcount" id="lb-count"></div>
     <div class="lbacts" id="lb-acts"></div>
   </div>
 
@@ -5530,6 +5542,10 @@ function wireMsgBubble(b, msg, idx){
     var iprev = wrap.querySelector(".iprev"), inext = wrap.querySelector(".inext");
     if (iprev) iprev.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, -1); };
     if (inext) inext.onclick = function(e){ e.stopPropagation(); cycleMsg(idx, 1); };
+    if (msg.alts && msg.alts.length > 1) {
+      wrap.style.touchAction = "pan-y";
+      onSwipeX(wrap, function(dir){ cycleMsg(idx, dir); });
+    }
     var shot = wrap.querySelector(".mimg");
     if (shot) watchMediaSize(shot, msg);
     /* a real <video> already has its own controls (play, scrub, fullscreen)
@@ -7108,13 +7124,44 @@ function openProfile(id){
 function galOf(id){ return (S.gal && S.gal[id]) || []; }
 /* a picture in the thread opens full-screen, and if a character sent it,
    offers to keep it — which is where most of a gallery comes from */
+/* a sideways swipe, told apart from a scroll and from a tap. The tap that
+   the browser sends after the finger lifts is ignored by anything that asks
+   justSwiped(), so swiping a picture never also opens it. */
+var SWIPED = 0;
+function justSwiped(){ return Date.now() - SWIPED < 450; }
+function onSwipeX(el, cb){
+  var x0 = null, y0 = 0;
+  el.addEventListener("touchstart", function(e){
+    if (e.touches.length !== 1) { x0 = null; return; }
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+  }, {passive: true});
+  el.addEventListener("touchend", function(e){
+    if (x0 === null) return;
+    var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
+    if (Math.abs(dx) > 36 && Math.abs(dx) > 1.4 * Math.abs(dy)) { SWIPED = Date.now(); cb(dx < 0 ? 1 : -1); }
+  }, {passive: true});
+  el.addEventListener("touchcancel", function(){ x0 = null; }, {passive: true});
+}
 function wirePhoto(el, msg){
   el.style.cursor = "zoom-in";
   el.onclick = function(e){
     e.stopPropagation();
+    if (justSwiped()) return;
     var c = getConvo(cur);
     var owner = msg.who === "them" ? (msg.by || (c && !c.grp ? c.id : null)) : null;
-    openViewer(msg.img, owner && getChar(owner) ? {owner: owner} : {});
+    var o = owner && getChar(owner) ? {owner: owner} : {};
+    /* every version of this picture comes along, so the full-screen view
+       swipes through the same carousel — and the chat follows it */
+    var at = [];
+    (msg.alts || []).forEach(function(a, i){ if (a.img) at.push(i); });
+    if (at.length > 1 && at.indexOf(msg.altIdx || 0) >= 0) {
+      o.items = at.map(function(i){ return {src: msg.alts[i].img}; });
+      o.i = at.indexOf(msg.altIdx || 0);
+      o.onMove = function(k){
+        msg.altIdx = at[k]; applySnapshot(msg, msg.alts[at[k]]); save(); patchMsg(msg);
+      };
+    }
+    openViewer(msg.img, o);
   };
 }
 function picId(){ return "p-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -7288,14 +7335,27 @@ function shareMedia(src, who){
 var lbCtx = null;
 function openViewer(src, opts){
   opts = opts || {};
-  lbCtx = opts;
-  if (!src && opts.owner && opts.pid) {
-    var p = galOf(opts.owner).filter(function(x){ return x.id === opts.pid; })[0];
-    if (!p) return;
-    src = p.src;
+  /* a photo from someone's gallery brings the whole gallery, in the order
+     the grid shows it */
+  if (!opts.items && opts.owner && opts.pid) {
+    var g = galOf(opts.owner).slice().reverse();
+    opts.items = g.map(function(x){ return {src: x.src, pid: x.id}; });
+    opts.i = Math.max(0, g.map(function(x){ return x.id; }).indexOf(opts.pid));
+    if (!src && opts.items[opts.i]) src = opts.items[opts.i].src;
   }
   if (!src) return;
-  $("lb-img").src = src;
+  lbCtx = opts;
+  viewerShow(src);
+  $("lbox").classList.add("on");
+}
+function viewerShow(src){
+  var opts = lbCtx || {}, img = $("lb-img");
+  img.src = src;
+  img.classList.remove("in"); void img.offsetWidth; img.classList.add("in");
+  var n = (opts.items || []).length;
+  $("lb-count").textContent = n > 1 ? (opts.i + 1) + " / " + n : "";
+  $("lb-prev").style.display = n > 1 && opts.i > 0 ? "flex" : "none";
+  $("lb-next").style.display = n > 1 && opts.i < n - 1 ? "flex" : "none";
   var acts = $("lb-acts"), html = "";
   html += '<button data-op="phone"><span class="msr" style="font-size:17px">download</span>Save to phone</button>' +
     '<button data-op="share"><span class="msr" style="font-size:17px">send</span>Share…</button>';
@@ -7309,7 +7369,15 @@ function openViewer(src, opts){
   acts.querySelectorAll("[data-op]").forEach(function(b){
     b.onclick = function(){ viewerAct(b.getAttribute("data-op"), src); };
   });
-  $("lbox").classList.add("on");
+}
+function viewerMove(dir){
+  var o = lbCtx; if (!o || !o.items || o.items.length < 2) return;
+  var k = o.i + dir;
+  if (k < 0 || k >= o.items.length) return;
+  o.i = k;
+  if (o.items[k].pid) o.pid = o.items[k].pid;
+  if (o.onMove) o.onMove(k);
+  viewerShow(o.items[k].src);
 }
 function closeViewer(){ $("lbox").classList.remove("on"); $("lb-img").src = ""; lbCtx = null; }
 function viewerAct(op, src){
@@ -10678,7 +10746,10 @@ $("gal-back").onclick = function(){ hide("v-gal"); };
 $("gal-add").onclick = function(){ $("gal-file").click(); };
 $("gal-file").onchange = function(){ addGalleryPhotos(this.files); this.value = ""; };
 $("lb-x").onclick = closeViewer;
-$("lbox").onclick = function(e){ if (e.target === this || e.target.id === "lb-img") closeViewer(); };
+$("lbox").onclick = function(e){ if (justSwiped()) return; if (e.target === this || e.target.id === "lb-img") closeViewer(); };
+$("lb-prev").onclick = function(e){ e.stopPropagation(); viewerMove(-1); };
+$("lb-next").onclick = function(e){ e.stopPropagation(); viewerMove(1); };
+onSwipeX($("lbox"), viewerMove);
 /* back closes whatever is on top before it leaves the screen underneath */
 document.addEventListener("keydown", function(e){
   if (e.key !== "Escape") return;
