@@ -1,6 +1,6 @@
 {
-  "versionCode": 240,
-  "versionName": "0.99.25",
+  "versionCode": 241,
+  "versionName": "0.99.26",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Fixes \"Storage full\". Long chat histories outgrew the small store the app kept text in; the text now moves to the phone's large storage automatically (where pictures already live) and saving carries on. Also in this build: trial voice calls through Grok Voice from the phone button in a chat."
+  "notes": "Voices in the profile. Each character's profile now has a Voice row: tap Listen to hear any voice say their opening line before you call, tap a name to choose it. Voices you clone in the xAI console appear at the top of the list. Also fixes characters' opening lines, which the last build broke."
 }
