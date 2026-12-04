@@ -236,6 +236,35 @@ public class MainActivity extends Activity {
      * requestPermissions is API 23, newer than the stubs — called by
      * reflection; minSdk is 24 so it always exists at runtime.
      */
+    /** The page's microphone request, held while Android's own dialog is open. */
+    private android.webkit.PermissionRequest micRequest;
+    private static final int REQ_MIC = 10;
+
+    private boolean hasMic() {
+        try {
+            Object r = android.content.Context.class.getMethod("checkSelfPermission", String.class)
+                .invoke(this, "android.permission.RECORD_AUDIO");
+            return r instanceof Integer && ((Integer) r) == 0;
+        } catch (Throwable t) { return false; }
+    }
+
+    private static void grantMic(android.webkit.PermissionRequest request) {
+        try { request.grant(new String[]{"android.webkit.resource.AUDIO_CAPTURE"}); }
+        catch (Throwable ignored) { }
+    }
+
+    /**
+     * Activity.onRequestPermissionsResult (API 23). Not in the API 16 stubs,
+     * so there is no @Override — the matching signature is what makes the
+     * framework call it.
+     */
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        if (requestCode != REQ_MIC || micRequest == null) return;
+        android.webkit.PermissionRequest r = micRequest;
+        micRequest = null;
+        if (hasMic()) grantMic(r); else r.deny();
+    }
+
     private void askStorage() {
         runOnUiThread(new Runnable() {
             @Override public void run() {
@@ -279,6 +308,32 @@ public class MainActivity extends Activity {
         // It also has to forward <input type="file"> to the system picker, or
         // choosing a contact photo silently does nothing.
         web.setWebChromeClient(new WebChromeClient() {
+            /**
+             * Voice calls: the page asks for the microphone. Only audio
+             * capture is ever granted, and only once Android itself has
+             * given the app the microphone — if it hasn't yet, the request
+             * is parked while the system dialog is up.
+             */
+            @Override
+            public void onPermissionRequest(final android.webkit.PermissionRequest request) {
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        boolean audio = false;
+                        for (String r : request.getResources())
+                            if ("android.webkit.resource.AUDIO_CAPTURE".equals(r)) audio = true;
+                        if (!audio) { request.deny(); return; }
+                        if (hasMic()) { grantMic(request); return; }
+                        if (micRequest != null) micRequest.deny();
+                        micRequest = request;
+                        try {
+                            Activity.class.getMethod("requestPermissions", String[].class, int.class)
+                                .invoke(MainActivity.this,
+                                    new String[]{"android.permission.RECORD_AUDIO"}, REQ_MIC);
+                        } catch (Throwable t) { micRequest = null; request.deny(); }
+                    }
+                });
+            }
+
             @Override
             public boolean onShowFileChooser(WebView view,
                                              ValueCallback<Uri[]> callback,

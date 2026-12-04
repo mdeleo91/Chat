@@ -25,6 +25,9 @@ public class WebChromeClient {
         return false;
     }
 
+    /** Added in API 21; called when the page asks for the microphone or camera. */
+    public void onPermissionRequest(PermissionRequest request) { }
+
     public static abstract class FileChooserParams {
         public static final int MODE_OPEN = 0;
         /** The page's input carries the multiple attribute. */

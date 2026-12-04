@@ -577,6 +577,14 @@
     border:2px solid var(--acc);opacity:.35;animation:pulse 2s infinite}
   @keyframes pulse{0%{transform:scale(.92);opacity:.5}70%{transform:scale(1.08);opacity:0}100%{opacity:0}}
   .callname{font-size:26px;font-weight:800}
+  .callstat{font-size:14px;color:var(--acc-deep);margin-top:10px;min-height:20px;padding:0 24px}
+  .callvoice{background:none;border:none;font:inherit;font-size:12.5px;color:var(--mist);padding:4px 10px;cursor:pointer}
+  .wave.quiet i{animation-play-state:paused;height:6px;opacity:.35}
+  .callcap{width:100%;max-width:420px;padding:0 22px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;
+    font-size:14.5px;line-height:1.35;min-height:84px;text-align:left}
+  .callcap .me{color:var(--mist);text-align:right}
+  .callcap .them{color:var(--ink)}
+  .calllat{font-size:12px;color:var(--mist);margin-top:8px;min-height:16px}
   .calltime{font-size:15px;color:var(--mist);margin-top:4px;font-variant-numeric:tabular-nums}
   .wave{display:flex;gap:4px;align-items:center;justify-content:center;height:56px;margin:34px 0}
   .wave i{width:4px;border-radius:2px;background:var(--acc);animation:wv 1.1s ease-in-out infinite}
@@ -1062,18 +1070,22 @@
 
   <!-- ============ VOICE CALL ============ -->
   <div class="view right" id="v-call">
-    <div class="callhead">Voice Call · on-device</div>
+    <div class="callhead">Voice call · Grok Voice · trial</div>
     <div class="callav" id="call-av"></div>
     <div class="callname" id="call-name"></div>
+    <button class="callvoice" id="call-voice"></button>
     <div class="calltime" id="call-time">00:00</div>
+    <div class="callstat" id="call-status"></div>
     <div class="wave" id="wave"></div>
+    <div class="callcap" id="call-cap"></div>
+    <div class="calllat" id="call-lat"></div>
     <div class="callbtns">
       <button class="cbtn" id="call-mute" title="Mute">
         <span class="msr">mic</span></button>
       <button class="cbtn end" id="call-end" title="End call">
         <span class="msr" style="font-size:26px">call_end</span></button>
-      <button class="cbtn" id="call-spk" title="Speaker">
-        <span class="msr">volume_down</span></button>
+      <button class="cbtn" id="call-voice-btn" title="Voice">
+        <span class="msr">settings</span></button>
     </div>
   </div>
 
@@ -9568,35 +9580,290 @@ function saveMe(){
   toast(me.name ? "Saved — they'll know you as " + me.name : "Persona saved");
 }
 
-/* ================= voice call ================= */
-var callTimer = null, callChar = null;
+/* ================= voice call =================
+   A live call with one character over xAI's realtime speech-to-speech API
+   (Grok Voice): one WebSocket carries the microphone up and the character's
+   voice down. The server listens for the end of a turn and for the user
+   talking over the character, so interrupting works like a phone call. The
+   character's whole prompt — who they are, memories, where they are, the
+   mature setting — goes in as the session's instructions, the last few
+   messages are seeded as history, and when the call ends what was said is
+   written into the chat so it is remembered like anything else.
+   This is a trial: every call logs how fast replies started ("call" in the
+   log), which is the thing being measured. */
+var XAI_RT_URL = "wss://api.x.ai/v1/realtime", XAI_SECRET_URL = "https://api.x.ai/v1/realtime/client_secrets",
+    XAI_VOICES_URL = "https://api.x.ai/v1/tts/voices", XAI_VOICE_MODEL = "grok-voice-latest";
+var CALL_RATES = [8000, 16000, 22050, 24000, 32000, 44100, 48000];
+var CALL = null, callTimer = null;
+function callStatus(t, bad){ var el = $("call-status"); if (el) { el.textContent = t; el.style.color = bad ? "var(--danger)" : ""; } }
+function callPrompt(ch, convo){
+  var u = userName();
+  return sysPrompt(ch, convo) +
+    "\n\nTHIS IS A LIVE VOICE CALL, NOT TEXT. " + u + " has phoned you and you have picked up. Everything above about " +
+    "typing, texting, message length, emojis, photos, links, tags in [brackets] or actions in *asterisks* does not apply " +
+    "now: you are speaking out loud and they hear your voice. Talk the way you really talk on the phone — short turns, " +
+    "natural rhythm, reactions, a laugh or a pause where one belongs, questions back. One or two sentences most of the " +
+    "time; longer only when you are telling them something. Never say punctuation, stage directions or descriptions of " +
+    "what you are doing — if you are doing something, it is heard in how you sound. Stay yourself: same personality, " +
+    "same memories, same relationship with " + u + ". If they talk over you, stop and listen.";
+}
+function callCaption(){
+  var el = $("call-cap"); if (!el || !CALL) return;
+  var ls = CALL.lines.filter(function(l){ return l.text; }).slice(-3);
+  el.innerHTML = ls.map(function(l){
+    return '<div class="' + (l.who === "me" ? "me" : "them") + '">' + esc(l.text) + '</div>'; }).join("");
+}
+function b64OfPcm(f32, inRate, outRate){
+  /* float samples -> 16-bit little-endian, resampled by nearest neighbour only
+     when the device will not record at a rate the service accepts */
+  var k = inRate / outRate, n = Math.floor(f32.length / k), u8 = new Uint8Array(n * 2), dv = new DataView(u8.buffer);
+  for (var i = 0; i < n; i++) {
+    var s = f32[Math.min(f32.length - 1, Math.floor(i * k))];
+    s = s < -1 ? -1 : s > 1 ? 1 : s;
+    dv.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  var bin = "";
+  for (var j = 0; j < u8.length; j += 0x2000) bin += String.fromCharCode.apply(null, u8.subarray(j, j + 0x2000));
+  return btoa(bin);
+}
+function callPlay(b64){
+  var c = CALL; if (!c || !c.ctx) return;
+  var bin = atob(b64), n = bin.length >> 1; if (!n) return;
+  var buf = c.ctx.createBuffer(1, n, 24000), ch0 = buf.getChannelData(0);
+  for (var i = 0; i < n; i++) {
+    var v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8);
+    ch0[i] = (v >= 0x8000 ? v - 0x10000 : v) / 0x8000;
+  }
+  var src = c.ctx.createBufferSource(); src.buffer = buf; src.connect(c.ctx.destination);
+  var at = Math.max(c.ctx.currentTime + 0.03, c.playAt || 0);
+  if (!c.playAt || c.playAt < c.ctx.currentTime) c.itemT0 = at;       // this utterance starts here
+  src.start(at); c.playAt = at + buf.duration;
+  c.srcs.push(src);
+  src.onended = function(){ var k = c.srcs.indexOf(src); if (k >= 0) c.srcs.splice(k, 1); callPaintState(); };
+}
+function callSpeaking(){ return !!(CALL && CALL.ctx && CALL.playAt && CALL.playAt > CALL.ctx.currentTime + 0.02); }
+function callPaintState(){
+  if (!CALL || !CALL.live) return;
+  callStatus(callSpeaking() ? CALL.ch.name + " is speaking" : CALL.heard ? "Thinking…" : "Listening");
+  $("wave").classList.toggle("quiet", !callSpeaking());
+}
+function callSend(o){ var c = CALL; if (c && c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify(o)); }
+/* the user started talking over the character: stop the audio now, and tell
+   the service how much of the sentence was actually heard */
+function callBargeIn(){
+  var c = CALL; if (!c) return;
+  var speaking = callSpeaking();
+  c.srcs.splice(0).forEach(function(s){ try { s.onended = null; s.stop(); } catch (e) {} });
+  if (speaking && c.item) {
+    c.cuts++;
+    callSend({type: "conversation.item.truncate", item_id: c.item, content_index: 0,
+      audio_end_ms: Math.max(0, Math.round((c.ctx.currentTime - (c.itemT0 || c.ctx.currentTime)) * 1000))});
+    c.dropResp = c.resp;                       // audio still on its way for that reply is not played
+  }
+  c.playAt = 0;
+}
+function callLine(who, id){
+  var c = CALL, l = null;
+  if (id) l = c.lines.filter(function(x){ return x.id === id; })[0];
+  if (!l) { l = {who: who, id: id || "", text: ""}; c.lines.push(l); }
+  return l;
+}
+function callEvent(ev){
+  var c = CALL; if (!c) return;
+  var t = ev.type;
+  if (t === "session.updated") {
+    if (c.live) return;
+    c.live = true;
+    c.seed.forEach(function(m){
+      callSend({type: "conversation.item.create", item: {type: "message", role: m.who === "me" ? "user" : "assistant",
+        content: [{type: m.who === "me" ? "input_text" : "output_text", text: m.text}]}});
+    });
+    callSend({type: "conversation.item.create", item: {type: "message", role: "system",
+      content: [{type: "input_text", text: "The call has just connected: " + userName() + " is calling you. Answer it the way you would " +
+        "pick up a call from them right now, given what you are in the middle of. A few words."}]}});
+    callSend({type: "response.create"});
+    c.askAt = Date.now();
+    callStatus("Ringing\u2026");
+  }
+  else if (t === "input_audio_buffer.speech_started") { c.heard = false; callBargeIn(); callStatus("Listening"); }
+  else if (t === "input_audio_buffer.speech_stopped") { c.heard = true; c.askAt = Date.now(); callLine("me", ev.item_id); callPaintState(); }
+  else if (t === "conversation.item.input_audio_transcription.completed" || t === "conversation.item.input_audio_transcription.updated") {
+    var ul = callLine("me", ev.item_id); ul.text = String(ev.transcript || "").trim(); callCaption();
+  }
+  else if (t === "response.created") { c.resp = (ev.response && ev.response.id) || ev.response_id || ""; }
+  else if (t === "response.output_audio.delta" || t === "response.audio.delta") {
+    if (ev.response_id && ev.response_id === c.dropResp) return;
+    if (c.askAt) { c.lat.push(Date.now() - c.askAt); c.askAt = 0; $("call-lat").textContent = "reply started in " + (c.lat[c.lat.length - 1] / 1000).toFixed(1) + " s"; }
+    c.heard = false; c.item = ev.item_id || c.item; c.resp = ev.response_id || c.resp;
+    if (ev.delta) callPlay(ev.delta);
+    callPaintState();
+  }
+  else if (t === "response.output_audio_transcript.delta" || t === "response.audio_transcript.delta") {
+    if (ev.response_id && ev.response_id === c.dropResp) return;
+    var al = callLine("them", ev.item_id); al.text += ev.delta || ""; callCaption();
+  }
+  else if (t === "conversation.item.truncated") {
+    /* what they actually got out before being cut off */
+    var tl = c.lines.filter(function(x){ return x.id === ev.item_id; })[0];
+    if (tl && typeof ev.transcript === "string") { tl.text = ev.transcript.trim() + "—"; callCaption(); }
+  }
+  else if (t === "response.done") { c.turns++; setTimeout(callPaintState, 50); }
+  else if (t === "error") {
+    var e = ev.error || {}, msg = String(e.message || e.code || "unknown error").slice(0, 200);
+    L("call", "error from the voice service: " + (e.code ? e.code + " — " : "") + msg, true);
+    /* a truncate that arrives after the reply already finished is harmless */
+    if (!/truncat/i.test(msg + (e.code || ""))) callStatus(msg, true);
+  }
+}
 function startCall(id){
-  var ch = getChar(id); if (!ch) return;
-  callChar = ch;
+  var ch = getChar(id), convo = getConvo(id); if (!ch || !convo || CALL) return;
+  if (!xaiReady()) { toast("Voice calls use Grok Voice — add your xAI key under Settings › Engines & keys"); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.WebSocket) { toast("This device can’t open the microphone here"); return; }
   setAvatar($("call-av"), ch);
   $("call-name").textContent = ch.name;
-  var wave = $("wave"); wave.innerHTML = "";
-  for (var i=0;i<26;i++){
+  var wave = $("wave"); wave.innerHTML = ""; wave.classList.add("quiet");
+  for (var i = 0; i < 26; i++) {
     var bar = document.createElement("i");
-    bar.style.animationDelay = (Math.random()*1.1).toFixed(2)+"s";
-    bar.style.animationDuration = (0.8+Math.random()*0.7).toFixed(2)+"s";
+    bar.style.animationDelay = (Math.random() * 1.1).toFixed(2) + "s";
+    bar.style.animationDuration = (0.8 + Math.random() * 0.7).toFixed(2) + "s";
     wave.appendChild(bar);
   }
-  var t0 = Date.now();
-  $("call-time").textContent = "00:00";
-  callTimer = setInterval(function(){
-    var s = Math.floor((Date.now()-t0)/1000);
-    $("call-time").textContent = ("0"+Math.floor(s/60)).slice(-2)+":"+("0"+(s%60)).slice(-2);
-  }, 500);
-  $("call-mute").classList.remove("on"); $("call-spk").classList.remove("on");
-  $("call-mute").querySelector(".msr").textContent = "mic";
-  $("call-spk").querySelector(".msr").textContent = "volume_down";
-  show("v-call");
+  $("call-time").textContent = "00:00"; $("call-cap").innerHTML = ""; $("call-lat").textContent = "";
+  $("call-mute").classList.remove("on"); $("call-mute").querySelector(".msr").textContent = "mic";
+  $("call-voice").textContent = "Voice: " + (ch.voice || "eve");
+  var c = CALL = {ch: ch, id: id, t0: 0, lines: [], srcs: [], lat: [], turns: 0, cuts: 0, muted: false,
+    seed: (S.msgs[id] || []).filter(function(m){ return (m.who === "me" || m.who === "them") && (m.text || "").trim(); }).slice(-10)
+      .map(function(m){ return {who: m.who, text: String(m.text).slice(0, 600)}; })};
+  show("v-call"); callStatus("Opening the microphone…");
+  setBusyShell(true);
+  var fail = function(why){
+    if (CALL !== c) return;
+    L("call", "call with " + ch.name + " didn’t connect: " + why, true);
+    callStatus(why, true); callCleanup();
+  };
+  navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
+  .then(function(stream){
+    if (CALL !== c) { stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+    c.stream = stream;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    try { c.ctx = new AC({sampleRate: 24000}); } catch (e) { c.ctx = new AC(); }
+    if (c.ctx.state === "suspended") c.ctx.resume();
+    c.inRate = CALL_RATES.indexOf(c.ctx.sampleRate) >= 0 ? c.ctx.sampleRate : 24000;
+    callStatus("Connecting…");
+    return fetch(XAI_SECRET_URL, {method: "POST", headers: xaiHeaders(), body: JSON.stringify({expires_after: {seconds: 300}})})
+    .then(function(r){ return r.text().then(function(tx){
+      var j = null; try { j = JSON.parse(tx); } catch (e) {}
+      if (!r.ok || !j || !j.value) throw new Error("xAI wouldn’t start a call (HTTP " + r.status + "): " + String(tx).slice(0, 160));
+      return j.value;
+    }); })
+    .then(function(secret){
+      if (CALL !== c) return;
+      var ws = c.ws = new WebSocket(XAI_RT_URL + "?model=" + encodeURIComponent(XAI_VOICE_MODEL), ["xai-client-secret." + secret]);
+      ws.onopen = function(){
+        callSend({type: "session.update", session: {
+          voice: ch.voice || "eve", instructions: callPrompt(ch, convo),
+          reasoning: {effort: xai().callThink ? "high" : "none"},
+          turn_detection: {type: "server_vad"},
+          audio: {input: {format: {type: "audio/pcm", rate: c.inRate}, transcription: {model: "grok-transcribe"}},
+                  output: {format: {type: "audio/pcm", rate: 24000}}}}});
+        c.t0 = Date.now();
+        callTimer = setInterval(function(){
+          var s = Math.floor((Date.now() - c.t0) / 1000);
+          $("call-time").textContent = ("0" + Math.floor(s / 60)).slice(-2) + ":" + ("0" + (s % 60)).slice(-2);
+        }, 500);
+        /* microphone -> 16-bit PCM -> the socket, a few dozen ms at a time */
+        var srcNode = c.ctx.createMediaStreamSource(stream);
+        var proc = c.proc = c.ctx.createScriptProcessor(c.ctx.sampleRate >= 44100 ? 2048 : 1024, 1, 1);
+        var hush = c.ctx.createGain(); hush.gain.value = 0;
+        proc.onaudioprocess = function(e){
+          if (CALL !== c || c.muted || !c.live || ws.readyState !== 1) return;
+          ws.send(JSON.stringify({type: "input_audio_buffer.append", audio: b64OfPcm(e.inputBuffer.getChannelData(0), c.ctx.sampleRate, c.inRate)}));
+        };
+        srcNode.connect(proc); proc.connect(hush); hush.connect(c.ctx.destination);
+        c.nodes = [srcNode, proc, hush];
+      };
+      ws.onmessage = function(m){
+        if (typeof m.data !== "string") return;
+        var ev = null; try { ev = JSON.parse(m.data); } catch (e) { return; }
+        try { callEvent(ev); } catch (e) { L("call", "event " + ev.type + " threw: " + e.message, true); }
+      };
+      ws.onerror = function(){ c.wsErr = true; };
+      ws.onclose = function(e){
+        if (CALL !== c || c.ending) return;
+        if (!c.live) fail("The voice service closed the connection" + (e && e.code ? " (" + e.code + (e.reason ? ": " + e.reason : "") + ")" : "") +
+          ". Check that your xAI key has voice access.");
+        else { callStatus("The call dropped", true); endCall(true); }
+      };
+    });
+  }).catch(function(e){
+    var m = String(e && e.message || e);
+    fail(/NotAllowed|Permission|denied/i.test((e && e.name) + m) ? "Microphone permission was refused. Allow it for this app and call again." : m);
+  });
 }
-function endCall(){
-  clearInterval(callTimer); callTimer = null; callChar = null;
-  hide("v-call");
+function setBusyShell(on){
+  try { if (window.PocketShell && PocketShell.keepAwake) PocketShell.keepAwake(on); } catch (e) {}
 }
+function callCleanup(){
+  var c = CALL; if (!c) return;
+  clearInterval(callTimer); callTimer = null;
+  c.ending = true;
+  try { c.srcs.forEach(function(s){ s.onended = null; s.stop(); }); } catch (e) {}
+  try { if (c.proc) c.proc.onaudioprocess = null; (c.nodes || []).forEach(function(n){ n.disconnect(); }); } catch (e) {}
+  try { if (c.stream) c.stream.getTracks().forEach(function(t){ t.stop(); }); } catch (e) {}
+  try { if (c.ws) c.ws.close(); } catch (e) {}
+  try { if (c.ctx) c.ctx.close(); } catch (e) {}
+  setBusyShell(false);
+  CALL = null;
+}
+function endCall(keepOpen){
+  var c = CALL;
+  if (!c) { hide("v-call"); return; }
+  var secsOn = c.t0 ? Math.round((Date.now() - c.t0) / 1000) : 0;
+  var said = c.lines.filter(function(l){ return (l.text || "").trim(); });
+  callCleanup();
+  if (keepOpen !== true) hide("v-call");
+  if (!secsOn) return;
+  var lat = c.lat.slice().sort(function(a, b){ return a - b; }), med = lat.length ? lat[Math.floor(lat.length / 2)] : 0;
+  L("call", "call with " + c.ch.name + ": " + Math.floor(secsOn / 60) + "m" + ("0" + secsOn % 60).slice(-2) + ", " + c.turns + " replies" +
+    (lat.length ? ", replies started in " + (med / 1000).toFixed(1) + " s typically (slowest " + (lat[lat.length - 1] / 1000).toFixed(1) + " s)" : "") +
+    ", interrupted " + c.cuts + " time" + (c.cuts === 1 ? "" : "s") + " — about $" + (secsOn / 60 * 0.08).toFixed(2), true);
+  /* the call becomes part of the conversation, so it is remembered */
+  if (said.length) {
+    (S.msgs[c.id] = S.msgs[c.id] || []).push({who: "time", text: "Voice call · " + (secsOn < 60 ? secsOn + " sec" : Math.round(secsOn / 60) + " min"),
+      ts: Date.now(), st: storyNow()});
+    said.forEach(function(l){
+      pushMsg(c.id, l.who === "me" ? "me" : "them", l.text.trim(), l.who === "me" ? null : c.ch.id);
+      var arr = S.msgs[c.id]; arr[arr.length - 1].call = 1; if (l.who === "me") arr[arr.length - 1].rd = 1;
+    });
+    save();
+    if (cur === c.id) renderStream();
+    renderHome();
+    try { var cv = getConvo(c.id); if (cv) scheduleMemory(cv, c.ch); } catch (e) {}
+  }
+}
+function openVoiceSheet(){
+  var ch = CALL && CALL.ch; if (!ch) return;
+  var sh = $("asheet");
+  function paint(list, note){
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">' + esc(ch.name) + '’s voice on calls. A change applies from the next call.</div>' +
+      (note ? '<div class="phint" style="padding:8px 4px">' + esc(note) + '</div>' : '') +
+      '<div class="nw-opts">' + list.map(function(v){
+        return '<button class="nw-opt' + ((ch.voice || "eve") === v.voice_id ? " on" : "") + '" data-v="' + esc(v.voice_id) + '" style="padding:10px 14px">' +
+          '<span class="nw-ot"><b style="font-weight:600">' + esc(v.name || v.voice_id) + '</b></span></button>'; }).join("") + '</div>' +
+      '<button class="srow" id="call-think"><span class="ic msr">psychology</span><span class="lbl">Think before answering</span>' +
+      '<span class="val">' + (xai().callThink ? "on — slower" : "off — fastest") + '</span></button>';
+    sh.querySelectorAll("[data-v]").forEach(function(b){
+      b.onclick = function(){ ch.voice = b.dataset.v; if (ch.custom || ch.edited) ch.edited = true; save(); $("call-voice").textContent = "Voice: " + ch.voice; paint(list, note); };
+    });
+    $("call-think").onclick = function(){ xai().callThink = !xai().callThink; save(); paint(list, note); };
+  }
+  paint(VOICES || [{voice_id: ch.voice || "eve", name: ch.voice || "eve"}], VOICES ? "" : "Loading voices…");
+  openSheet();
+  if (!VOICES) fetch(XAI_VOICES_URL, {headers: xaiHeaders()}).then(function(r){ return r.json(); }).then(function(j){
+    if (j && Array.isArray(j.voices) && j.voices.length) { VOICES = j.voices; if ($("call-think")) paint(VOICES, ""); }
+  }).catch(function(){ if ($("call-think")) paint([{voice_id: ch.voice || "eve", name: ch.voice || "eve"}], "Couldn’t load the voice list."); });
+}
+var VOICES = null;
 
 /* ================= settings / update flow ================= */
 /* ================= backdating an existing history =================
@@ -9999,7 +10266,7 @@ else {
       if (ch.lifeDay) merged.lifeDay = ch.lifeDay;
       if (ch.calWritten) merged.calWritten = true;
       if (ch.lifeLogT) merged.lifeLogT = ch.lifeLogT;
-      ["bond","reach","owed","socDay","socN","places","placeFor","home","area"].forEach(function(k){
+      ["bond","reach","owed","socDay","socN","places","placeFor","home","area","voice"].forEach(function(k){
         if (ch[k] !== undefined) merged[k] = ch[k];
       });
       if (ch.refimgs) merged.refimgs = ch.refimgs;
@@ -10241,12 +10508,11 @@ $("nc-create").onclick = saveChar;
 $("call-end").onclick = endCall;
 $("call-mute").onclick = function(){
   this.classList.toggle("on");
+  if (CALL) CALL.muted = this.classList.contains("on");
   this.querySelector(".msr").textContent = this.classList.contains("on") ? "mic_off" : "mic";
 };
-$("call-spk").onclick = function(){
-  this.classList.toggle("on");
-  this.querySelector(".msr").textContent = this.classList.contains("on") ? "volume_up" : "volume_down";
-};
+$("call-voice").onclick = openVoiceSheet;
+$("call-voice-btn").onclick = openVoiceSheet;
 
 /* photo pickers — character editor and persona */
 $("nc-refs").addEventListener("click", function(e){

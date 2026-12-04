@@ -1,6 +1,6 @@
 {
-  "versionCode": 238,
-  "versionName": "0.99.23",
+  "versionCode": 239,
+  "versionName": "0.99.24",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "\"See if anyone feels like talking\" now asks every character who is free, not one at random, and leans towards them actually reaching out. The answer stays on the page and says what happened: who was asked and why they passed, who is busy, or that nothing links your characters yet."
+  "notes": "Voice calls (trial). The phone button in a chat now places a live call with the character through Grok Voice, using your xAI key: they pick up, you talk, and you can talk over them. What was said is saved into the chat. Tap the voice name on the call screen to change their voice. Also: the \"see if anyone feels like talking\" button now asks every free character and says what happened."
 }
