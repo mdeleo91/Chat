@@ -1,6 +1,6 @@
 {
-  "versionCode": 241,
-  "versionName": "0.99.26",
+  "versionCode": 242,
+  "versionName": "0.99.27",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Voices in the profile. Each character's profile now has a Voice row: tap Listen to hear any voice say their opening line before you call, tap a name to choose it. Voices you clone in the xAI console appear at the top of the list. Also fixes characters' opening lines, which the last build broke."
+  "notes": "Fixes the voice list in a character's profile, which showed every voice squashed into a thin line. The list now scrolls."
 }
