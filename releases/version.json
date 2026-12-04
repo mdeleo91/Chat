@@ -1,6 +1,6 @@
 {
-  "versionCode": 242,
-  "versionName": "0.99.27",
+  "versionCode": 243,
+  "versionName": "0.99.28",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Fixes the voice list in a character's profile, which showed every voice squashed into a thin line. The list now scrolls."
+  "notes": "New character profile. Tapping a character at the top of a chat now opens their profile directly, and the profile has been redesigned: their picture, relationships and opening line up top, quick actions, recent photos, and their description, personality and interests shown in full."
 }

@@ -413,6 +413,45 @@
   .pdesc{margin:0 18px 4px;font-size:13.5px;line-height:1.55;color:var(--mist);display:none;white-space:pre-wrap}
   .pdesc.on{display:block}
   .pdesc b{display:block;font-size:11px;font-weight:800;letter-spacing:1px;margin-bottom:4px}
+  /* the profile page: one calm column — who they are, what you can do,
+     then the detail, grouped in cards instead of a wall of rows */
+  .pf{padding-bottom:36px}
+  .pf-hero{display:flex;flex-direction:column;align-items:center;gap:5px;padding:28px 24px 4px;text-align:center}
+  .pf-hero .bigav{width:112px;height:112px;margin-bottom:10px;cursor:zoom-in;border-width:0;
+    box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--ring,var(--acc))}
+  .pf-hero .pname{font-size:24px;letter-spacing:-.2px}
+  .pf-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:8px}
+  .pf-chips:empty{display:none}
+  .pf-chips span{font-size:12px;font-weight:600;color:var(--mist);background:var(--card);
+    border:1px solid var(--line);border-radius:999px;padding:4px 11px}
+  .pf-acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:20px 18px 6px}
+  .pf-act{display:flex;flex-direction:column;align-items:center;gap:7px;background:none;border:0;
+    font:inherit;color:var(--ink);cursor:pointer;padding:0}
+  .pf-act .msr{width:50px;height:50px;border-radius:50%;background:var(--acc-soft);color:var(--acc-deep);
+    display:flex;align-items:center;justify-content:center;font-size:22px}
+  .pf-act:active .msr{background:var(--acc);color:#fff}
+  .pf-act i{font-style:normal;font-size:12px;font-weight:600;color:var(--mist)}
+  .pf-quote{margin:18px 26px 2px;padding-left:14px;border-left:3px solid var(--acc);
+    font-size:14.5px;line-height:1.55;color:var(--ink);opacity:.85;font-style:italic}
+  .pf-quote:empty{display:none}
+  .pf-sec{display:flex;align-items:baseline;justify-content:space-between;margin:26px 22px 8px;
+    font-size:11.5px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase;color:var(--mist)}
+  .pf-sec button{background:none;border:0;font:inherit;font-size:12.5px;font-weight:700;letter-spacing:0;
+    text-transform:none;color:var(--acc-deep);cursor:pointer;padding:0}
+  .pf-card{margin:0 16px;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+  .pf-card .srow{padding:14px 16px}
+  .pf-card .srow:last-child{border-bottom:0}
+  .pf-card .srow .val{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pf-ab{padding:13px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+  .pf-ab:last-child{border-bottom:0}
+  .pf-ab b{display:block;font-size:12px;font-weight:700;color:var(--mist);margin-bottom:3px}
+  .pf-ab p{margin:0;font-size:14.5px;line-height:1.55;white-space:pre-wrap;
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+  .pf-ab.open p{display:block}
+  .pf-strip{display:flex;gap:8px;overflow-x:auto;padding:0 16px 2px;scrollbar-width:none}
+  .pf-strip::-webkit-scrollbar{display:none}
+  .pf-strip img{width:92px;height:118px;border-radius:14px;object-fit:cover;flex:0 0 auto;cursor:pointer}
+  .pf-foot{text-align:center;font-size:12px;color:var(--mist);padding:22px 20px 0}
   .pacts{display:flex;gap:10px;justify-content:center;padding:6px 18px 14px}
   .pact{flex:1;max-width:96px;background:var(--card);border:1px solid var(--line);border-radius:14px;
     padding:11px 6px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;
@@ -870,35 +909,38 @@
       <div class="cwrap"><div class="cname">Profile</div></div>
       <button class="icb" id="prof-fav" title="Favorite"><span class="msr" id="prof-fav-ic" style="font-size:20px">star</span></button>
     </div>
-    <div class="rows">
-      <div class="profile">
+    <div class="rows pf">
+      <div class="pf-hero">
         <div class="bigav" id="pf-av"></div>
         <div class="pname"><span id="pf-name"></span><span class="live"></span></div>
         <div class="ptag" id="pf-tag"></div>
+        <div class="pf-chips" id="pf-chips"></div>
       </div>
-      <div class="pquote" id="pf-quote"></div>
-      <div class="pdesc" id="pf-desc"></div>
-      <div class="pacts">
-        <button class="pact" id="pf-msg"><span class="msr" style="font-size:21px">chat_bubble</span>Message</button>
-        <button class="pact" id="pf-call"><span class="msr" style="font-size:21px">call</span>Voice Call</button>
-        <button class="pact" id="pf-edit"><span class="msr" style="font-size:21px">edit</span>Edit</button>
+      <div class="pf-acts">
+        <button class="pf-act" id="pf-msg"><span class="msr">chat_bubble</span><i>Message</i></button>
+        <button class="pf-act" id="pf-call"><span class="msr">call</span><i>Call</i></button>
+        <button class="pf-act" id="pf-gal"><span class="msr">image</span><i>Photos</i></button>
+        <button class="pf-act" id="pf-edit"><span class="msr">edit</span><i>Edit</i></button>
       </div>
-      <button class="srow"><span class="ic msr">auto_awesome</span><span class="lbl">Personality</span>
-        <span class="val" id="pf-pers"></span></button>
-      <button class="srow"><span class="ic msr">target</span><span class="lbl">Interests</span>
-        <span class="val" id="pf-int"></span></button>
-      <button class="srow" id="pf-gal"><span class="ic msr">image</span><span class="lbl">Photos</span>
-        <span class="val" id="pf-galcount"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
-      <button class="srow" id="pf-mem"><span class="ic msr">psychology</span><span class="lbl">Memory</span>
-        <span class="val" id="pf-memcount"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
-      <button class="srow" id="pf-voice"><span class="ic msr">mic</span><span class="lbl">Voice</span>
-        <span class="val" id="pf-voice-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
-      <button class="srow" id="pf-les"><span class="ic msr">history_edu</span><span class="lbl">Lessons</span>
-        <span class="val" id="pf-lescount"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
-      <button class="srow"><span class="ic msr">calendar_month</span><span class="lbl">Created</span>
-        <span class="val" id="pf-created"></span></button>
-      <button class="srow" id="pf-clear"><span class="ic msr">delete_sweep</span><span class="lbl">Clear chat history</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
-      <button class="srow danger" id="pf-del"><span class="ic msr">delete</span><span class="lbl">Delete character</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+      <div class="pf-quote" id="pf-quote"></div>
+      <div id="pf-pics"></div>
+      <div class="pf-sec">About</div>
+      <div class="pf-card" id="pf-about"></div>
+      <div class="pf-sec">With you</div>
+      <div class="pf-card">
+        <button class="srow" id="pf-mem"><span class="ic msr">psychology</span><span class="lbl">Memory</span>
+          <span class="val" id="pf-memcount"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <button class="srow" id="pf-voice"><span class="ic msr">mic</span><span class="lbl">Voice</span>
+          <span class="val" id="pf-voice-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <button class="srow" id="pf-les"><span class="ic msr">history_edu</span><span class="lbl">Lessons</span>
+          <span class="val" id="pf-lescount"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+      </div>
+      <div class="pf-sec">Manage</div>
+      <div class="pf-card">
+        <button class="srow" id="pf-clear"><span class="ic msr">delete_sweep</span><span class="lbl">Clear chat history</span></button>
+        <button class="srow danger" id="pf-del"><span class="ic msr">delete</span><span class="lbl">Delete character</span></button>
+      </div>
+      <div class="pf-foot" id="pf-created"></div>
     </div>
   </div>
 
@@ -7018,21 +7060,43 @@ function openProfile(id){
   if (!ch) return;
   setAvatar($("pf-av"), ch);
   $("pf-name").textContent = ch.name;
-  $("pf-tag").innerHTML = '<span class="msr" style="font-size:15px">smart_toy</span> AI Character · ' + esc(fill(ch.tag, ch) || "Companion");
-  $("pf-quote").textContent = "“" + (greetingOf(ch)||"").replace(/\*[^*]*\*/g,"").trim().slice(0,120) + "”";
-  var pd = $("pf-desc");
-  pd.classList.toggle("on", !!ch.back);
-  if (ch.back) pd.innerHTML = "<b>DESCRIPTION</b>" + esc(fill(ch.back, ch));
-  $("pf-pers").textContent = fill(ch.pers, ch) || "—";
-  $("pf-int").textContent = fill(ch.ints, ch) || "—";
-  $("pf-memcount").textContent = (S.mems[id]||[]).length + " memories";
+  $("pf-tag").textContent = fill(ch.tag, ch) || "Companion";
+  $("pf-av").onclick = function(){ var k = getChar(id); if (k && k.photo) openViewer(k.photo, {owner: id}); };
+  /* who they are to the rest of the cast, and their age when the tagline
+     does not already say it */
+  var chips = [];
+  if (ch.age && String(fill(ch.tag, ch) || "").indexOf(String(ch.age)) < 0) chips.push(ch.age + " years old");
+  relsOf(ch).slice(0, 4).forEach(function(r){
+    var o = getChar(r.who);
+    if (o) { var w = String(relWord(r.type, o) || ""); chips.push(w.charAt(0).toUpperCase() + w.slice(1) + ": " + o.name); }
+  });
+  $("pf-chips").innerHTML = chips.map(function(t){ return '<span>' + esc(t) + '</span>'; }).join("");
+  var q = (greetingOf(ch) || "").replace(/\*[^*]*\*/g, "").replace(/\s+/g, " ").trim();
+  $("pf-quote").textContent = q ? "\u201c" + (q.length > 160 ? q.slice(0, 157).replace(/\s+\S*$/, "") + "\u2026" : q) + "\u201d" : "";
+  var g = galOf(id);
+  $("pf-pics").innerHTML = g.length ? '<div class="pf-sec"><span>Photos \u00b7 ' + g.length + '</span>' +
+      '<button id="pf-allpics">See all</button></div><div class="pf-strip">' +
+      g.slice(-10).reverse().map(function(p){ return '<img src="' + p.src + '" data-pid="' + p.id + '" alt="">'; }).join("") +
+      '</div>' : "";
+  $("pf-pics").querySelectorAll("[data-pid]").forEach(function(el){
+    el.onclick = function(){ openViewer(null, {owner: id, pid: el.getAttribute("data-pid")}); };
+  });
+  if ($("pf-allpics")) $("pf-allpics").onclick = function(){ openGallery(id); };
+  var about = [["Description", fill(ch.back, ch)], ["Personality", fill(ch.pers, ch)], ["Interests", fill(ch.ints, ch)]]
+    .filter(function(x){ return x[1] && String(x[1]).trim(); });
+  $("pf-about").innerHTML = about.length ? about.map(function(x){
+      return '<div class="pf-ab"><b>' + x[0] + '</b><p>' + esc(x[1]) + '</p></div>'; }).join("")
+    : '<div class="pf-ab"><p style="color:var(--mist)">Nothing written yet. Tap Edit to describe them.</p></div>';
+  $("pf-about").querySelectorAll(".pf-ab").forEach(function(el){ el.onclick = function(){ el.classList.toggle("open"); }; });
+  var nmem = (S.mems[id] || []).length;
+  $("pf-memcount").textContent = nmem ? nmem + (nmem === 1 ? " thing remembered" : " things remembered") : "nothing yet";
   var nl = lessonsOf(id).length;
   $("pf-lescount").textContent = nl ? nl + (nl === 1 ? " lesson" : " lessons") : "none yet";
-  var ng = galOf(id).length;
-  $("pf-galcount").textContent = ng ? ng + (ng === 1 ? " photo" : " photos") : "none yet";
   $("pf-voice-val").textContent = voiceLabel(ch);
-  $("pf-created").textContent = ch.created ? new Date(ch.created).toLocaleDateString() : "Built-in";
+  $("pf-created").textContent = ch.created ? "Created " + new Date(ch.created).toLocaleDateString() : "Built-in character";
   $("prof-fav-ic").className = "msr" + (ch.fav ? " fill gold" : "");
+  $("v-prof").querySelector(".rows").scrollTop = 0;
+  show("v-prof");  $("prof-fav-ic").className = "msr" + (ch.fav ? " fill gold" : "");
   show("v-prof");
 }
 
@@ -7067,14 +7131,13 @@ function actBtn(op, icon, label, hint, cls){
 function openContact(id){
   var c = getConvo(id), ch = getChar(id), sh = $("asheet");
   if (c && c.grp) sh.innerHTML = contactGroup(c);
-  else if (ch) sh.innerHTML = contactChar(ch);
-  else return;
+  else { if (ch) openProfile(id); return; }
   sh.querySelectorAll("[data-op]").forEach(function(el){
     el.onclick = function(){
       var op = el.getAttribute("data-op");
       if (op === "face") { var k = getChar(id); if (k && k.photo) openViewer(k.photo, {owner: id}); return; }
       if (op === "pic") { openViewer(null, {owner: id, pid: el.getAttribute("data-pid")}); return; }
-      if (op === "who") { openContact(el.getAttribute("data-cid")); return; }
+      if (op === "who") { closeSheet(); openProfile(el.getAttribute("data-cid")); return; }
       closeSheet();
       if (op === "gal") openGallery(id);
       else if (op === "mem") openMems(id, function(){ openChat(id); });
@@ -7083,32 +7146,6 @@ function openContact(id){
     };
   });
   openSheet();
-}
-function contactChar(ch){
-  var g = galOf(ch.id), nm = (S.mems[ch.id] || []).length, chips = [];
-  /* most taglines already read "Mom · 42"; a bare "42" chip beside it is noise */
-  if (ch.age && String(fill(ch.tag, ch) || "").indexOf(String(ch.age)) < 0)
-    chips.push(ch.age + " years old");
-  /* who they are to the rest of the cast — the thing the profile page makes
-     you hunt for, and the thing you want when a name comes up */
-  relsOf(ch).slice(0, 3).forEach(function(r){
-    var o = getChar(r.who);
-    if (o) chips.push(relWord(r.type, o) + ": " + o.name);
-  });
-  return '<div class="grip"></div>' +
-    '<div class="sh-head"><div data-op="face">' + avatarEl(ch, "") + '</div>' +
-      '<div class="t"><div class="n">' + esc(ch.name) + '</div>' +
-      '<div class="s">' + esc(fill(ch.tag, ch) || "Companion") + '</div></div></div>' +
-    (chips.length ? '<div class="sh-chips">' +
-      chips.map(function(t){ return '<span>' + esc(t) + '</span>'; }).join("") + '</div>' : "") +
-    (g.length ? '<div class="sh-strip">' + g.slice(-7).reverse().map(function(p){
-        return '<img src="' + p.src + '" data-op="pic" data-pid="' + p.id + '" alt="">'; }).join("") +
-      (g.length > 7 ? '<div class="more" data-op="gal">+' + (g.length - 7) + '</div>' : "") +
-      '</div>' : "") +
-    actBtn("gal", "image", g.length ? "Photos" : "Add photos",
-      g.length ? g.length + (g.length === 1 ? " photo" : " photos") : "none yet") +
-    actBtn("mem", "psychology", "Memories", nm + (nm === 1 ? " thing" : " things") + " remembered") +
-    actBtn("prof", "person", "Full profile", "");
 }
 function contactGroup(c){
   var members = (c.members || []).map(function(mid){ return getChar(mid); }).filter(Boolean);
@@ -10571,7 +10608,11 @@ $("q-mem").oninput = renderMemHub;
 $("scene-pill").onclick = openSceneSheet;
 $("chat-back").onclick = function(){ hide("v-chat"); cur=null; renderHome(); };
 $("chat-contact").onclick = function(){ var c = getConvo(cur); if (c && !c.grp) openProfile(c.id); };
-$("chat-av").onclick = function(){ if (cur) openContact(cur); };
+$("chat-av").onclick = function(){
+  if (!cur) return;
+  var c = getConvo(cur);
+  if (c && c.grp) openContact(cur); else openProfile(cur);
+};
 $("gal-back").onclick = function(){ hide("v-gal"); };
 $("gal-add").onclick = function(){ $("gal-file").click(); };
 $("gal-file").onchange = function(){ addGalleryPhotos(this.files); this.value = ""; };
