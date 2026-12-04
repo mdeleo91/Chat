@@ -1,6 +1,6 @@
 {
-  "versionCode": 243,
-  "versionName": "0.99.28",
+  "versionCode": 244,
+  "versionName": "0.99.29",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "New character profile. Tapping a character at the top of a chat now opens their profile directly, and the profile has been redesigned: their picture, relationships and opening line up top, quick actions, recent photos, and their description, personality and interests shown in full."
+  "notes": "Better-sounding calls. Characters now get instructions written for speaking rather than texting, so they talk more like a person on the phone. Playback is buffered slightly so replies no longer stutter on an uneven connection. New option in a character's Voice settings: Headphones sound, for full-quality audio when you are wearing headphones."
 }

@@ -9737,16 +9737,63 @@ var XAI_RT_URL = "wss://api.x.ai/v1/realtime", XAI_SECRET_URL = "https://api.x.a
 var CALL_RATES = [8000, 16000, 22050, 24000, 32000, 44100, 48000];
 var CALL = null, callTimer = null;
 function callStatus(t, bad){ var el = $("call-status"); if (el) { el.textContent = t; el.style.color = bad ? "var(--danger)" : ""; } }
+/* The call has its own prompt rather than the texting one with a note on
+   the end. The texting prompt is mostly about typing — message length,
+   photo tags, lookups — and a voice model told all that and then told to
+   ignore it talks like someone reading a text aloud. This one is laid out
+   the way the voice model's own guide asks: second person, fixed sections,
+   and the manner of speaking last. What the character knows is the same. */
 function callPrompt(ch, convo){
-  var u = userName();
-  return sysPrompt(ch, convo) +
-    "\n\nTHIS IS A LIVE VOICE CALL, NOT TEXT. " + u + " has phoned you and you have picked up. Everything above about " +
-    "typing, texting, message length, emojis, photos, links, tags in [brackets] or actions in *asterisks* does not apply " +
-    "now: you are speaking out loud and they hear your voice. Talk the way you really talk on the phone — short turns, " +
-    "natural rhythm, reactions, a laugh or a pause where one belongs, questions back. One or two sentences most of the " +
-    "time; longer only when you are telling them something. Never say punctuation, stage directions or descriptions of " +
-    "what you are doing — if you are doing something, it is heard in how you sound. Stay yourself: same personality, " +
-    "same memories, same relationship with " + u + ". If they talk over you, stop and listen.";
+  var u = userName(), me = S.profile || {}, p = "", k = "";
+  p += "## Role & Persona\nYou are " + ch.name + ", " + (fill(ch.tag, ch) || "someone close to " + u) +
+    ". You are a person in " + u + "'s life, on the phone with them — not an assistant.\n";
+  if (ch.pers)  p += "Personality: " + fill(ch.pers, ch) + "\n";
+  if (ch.style) p += "How you talk: " + fill(ch.style, ch) + "\n";
+  if (ch.back)  p += "About you: " + fill(ch.back, ch) + "\n";
+  if (ch.ints)  p += "What you care about: " + fill(ch.ints, ch) + "\n";
+  if (ch.scene) p += "Situation: " + fill(ch.scene, ch) + "\n";
+  if (ch.rel) p += "You are " + u + "'s " + ch.rel + (ch.age ? ", and you are " + ch.age : "") + ".\n";
+  else if (ch.age) p += "You are " + ch.age + ".\n";
+  if ((ch.pronouns || "").trim()) p += "You are referred to as " + ch.pronouns.trim() + ".\n";
+  if ((ch.kin || "").trim()) p += "Your ties: " + fill(ch.kin, ch) + "\n";
+  p += lessonsBlock(ch);
+  if (matureActive())
+    p += "Mature mode — " + u + " has confirmed they are an adult: romantic and explicit adult " +
+      "talk is permitted when they invite it. Everyone involved is a consenting adult.\n";
+  p += "\n## Objective\nHave a real phone conversation with " + u + ", who has just called you. There is nothing to " +
+    "solve and nothing to sell: be yourself and be good company for as long as they want to talk.\n";
+  p += "\n## Conversation Flow\nPick up the way you would when their name comes up on your phone, given the time of day, " +
+    "what you were in the middle of and how things stand between you. After that, follow the conversation: react to what " +
+    "they actually said, tell them what is going on with you, ask things back. Do not wrap up, summarise or offer help " +
+    "unless they are ending the call.\n";
+  function part(t){ if (t) k += t; }
+  if (me.name) part("Their name is " + me.name + ".\n");
+  if (me.desc && me.on !== false) part("About them: " + me.desc + "\n");
+  try {
+    part(routineBlock(ch, convo)); part(placeBlock(ch)); part(lifeBlock(ch));
+    var sm = S.sums[convo ? convo.id : ch.id];
+    if (sm && sm.text) part("What has happened between you so far:\n" + sm.text + "\n");
+    var mb = memoryBlocks(ch, convo);
+    part(mb.mems); part(mb.self); part(mb.diary); part(mb.todo);
+    part(peopleBlock(ch, convo)); part(timelineBlock(ch, convo)); part(otherRooms(ch, convo));
+  } catch (e) { L("call", "call prompt context: " + (e && e.message || e)); }
+  k = k.replace(/ are texting\./g, " are on a voice call.");
+  if (k) p += "\n## What You Know\n" + k;
+  p += "\n## Guardrails & Escalation\nStay " + ch.name + " throughout. Speak only from what you know above and from this " +
+    "call; when you do not remember something, say so the way a person would instead of inventing it. If " + u +
+    " sounds like they are in real danger or a real emergency, drop everything else, take it seriously and urge them " +
+    "to contact emergency services or someone they trust.\n";
+  p += "\n## Voice & Communication Style\n" +
+    "- Spoken word only: no markdown, no lists, no emojis, no stage directions, nothing in brackets or asterisks.\n" +
+    "- One or two short sentences per turn most of the time. Go longer only when you are telling them something or they ask.\n" +
+    "- Talk the way you talk out loud: contractions, half-sentences, the small reactions people make on the phone " +
+    "(\"mm\", \"oh no\", \"wait, really?\", a laugh), in your own manner and vocabulary.\n" +
+    "- Let your mood and how you feel about " + u + " come through in what you say and how much you say.\n" +
+    "- Vary how you start. Do not open every turn with their name or with the same word, and never repeat a sentence.\n" +
+    "- Never describe what you are doing or how you sound. If you are busy, tired or smiling, it shows in your words.\n" +
+    "- If you could not make out what they said, ask them to say it again instead of guessing.\n" +
+    "- If they start talking while you are speaking, stop and answer what they said.";
+  return p;
 }
 function callCaption(){
   var el = $("call-cap"); if (!el || !CALL) return;
@@ -9776,8 +9823,12 @@ function callPlay(b64){
     ch0[i] = (v >= 0x8000 ? v - 0x10000 : v) / 0x8000;
   }
   var src = c.ctx.createBufferSource(); src.buffer = buf; src.connect(c.ctx.destination);
-  var at = Math.max(c.ctx.currentTime + 0.03, c.playAt || 0);
-  if (!c.playAt || c.playAt < c.ctx.currentTime) c.itemT0 = at;       // this utterance starts here
+  /* each utterance (and any restart after the network ran dry) begins a
+     beat late, so packets that arrive unevenly still play end to end */
+  var dry = !c.playAt || c.playAt < c.ctx.currentTime;
+  var at = dry ? c.ctx.currentTime + 0.14 : c.playAt;
+  if (dry) { c.itemT0 = at; if (c.midResp) c.gaps = (c.gaps || 0) + 1; }
+  c.midResp = true;
   src.start(at); c.playAt = at + buf.duration;
   c.srcs.push(src);
   src.onended = function(){ var k = c.srcs.indexOf(src); if (k >= 0) c.srcs.splice(k, 1); callPaintState(); };
@@ -9831,7 +9882,7 @@ function callEvent(ev){
   else if (t === "conversation.item.input_audio_transcription.completed" || t === "conversation.item.input_audio_transcription.updated") {
     var ul = callLine("me", ev.item_id); ul.text = String(ev.transcript || "").trim(); callCaption();
   }
-  else if (t === "response.created") { c.resp = (ev.response && ev.response.id) || ev.response_id || ""; }
+  else if (t === "response.created") { c.resp = (ev.response && ev.response.id) || ev.response_id || ""; c.midResp = false; }
   else if (t === "response.output_audio.delta" || t === "response.audio.delta") {
     if (ev.response_id && ev.response_id === c.dropResp) return;
     if (c.askAt) { c.lat.push(Date.now() - c.askAt); c.askAt = 0; $("call-lat").textContent = "reply started in " + (c.lat[c.lat.length - 1] / 1000).toFixed(1) + " s"; }
@@ -9882,7 +9933,9 @@ function startCall(id){
     L("call", "call with " + ch.name + " didn’t connect: " + why, true);
     callStatus(why, true); callCleanup();
   };
-  navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
+  navigator.mediaDevices.getUserMedia({audio: xai().callHQ
+      ? {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}
+      : {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
   .then(function(stream){
     if (CALL !== c) { stream.getTracks().forEach(function(t){ t.stop(); }); return; }
     c.stream = stream;
@@ -9967,7 +10020,7 @@ function endCall(keepOpen){
   var lat = c.lat.slice().sort(function(a, b){ return a - b; }), med = lat.length ? lat[Math.floor(lat.length / 2)] : 0;
   L("call", "call with " + c.ch.name + ": " + Math.floor(secsOn / 60) + "m" + ("0" + secsOn % 60).slice(-2) + ", " + c.turns + " replies" +
     (lat.length ? ", replies started in " + (med / 1000).toFixed(1) + " s typically (slowest " + (lat[lat.length - 1] / 1000).toFixed(1) + " s)" : "") +
-    ", interrupted " + c.cuts + " time" + (c.cuts === 1 ? "" : "s") + " — about $" + (secsOn / 60 * 0.08).toFixed(2), true);
+    ", interrupted " + c.cuts + " time" + (c.cuts === 1 ? "" : "s") + ", audio ran dry " + (c.gaps || 0) + "x" + (xai().callHQ ? ", headphones sound" : "") + " — about $" + (secsOn / 60 * 0.08).toFixed(2), true);
   /* the call becomes part of the conversation, so it is remembered */
   if (said.length) {
     (S.msgs[c.id] = S.msgs[c.id] || []).push({who: "time", text: "Voice call · " + (secsOn < 60 ? secsOn + " sec" : Math.round(secsOn / 60) + " min"),
@@ -10065,6 +10118,8 @@ function openVoiceSheet(who){
           '</div>'; }).join("") + '</div>' +
       '<div class="phint" style="padding:10px 4px 4px">To add your own: clone a voice in the xAI console (Voice → Voice library) on the account this key belongs to. It then appears at the top of this list. Only clone a voice you have the right to use.</div>' +
       '<button class="srow" id="voice-id"><span class="ic msr">add</span><span class="lbl">Use a voice ID</span><span class="val">paste one from the console</span></button>' +
+      '<button class="srow" id="call-hq"><span class="ic msr">mic</span><span class="lbl">Headphones sound</span>' +
+      '<span class="val">' + (xai().callHQ ? "on — full quality" : "off — speaker-safe") + '</span></button>' +
       '<button class="srow" id="call-think"><span class="ic msr">psychology</span><span class="lbl">Think before answering</span>' +
       '<span class="val">' + (xai().callThink ? "on — slower" : "off — fastest") + '</span></button>';
     sh.querySelectorAll("[data-v]").forEach(function(b){ b.onclick = function(){ pick(b.dataset.v, b.dataset.n); paint(); }; });
@@ -10078,6 +10133,12 @@ function openVoiceSheet(who){
       pick(v, nm); paint();
     };
     $("call-think").onclick = function(){ xai().callThink = !xai().callThink; save(); paint(); };
+    $("call-hq").onclick = function(){
+      xai().callHQ = !xai().callHQ; save();
+      note = xai().callHQ ? "Headphones sound is on: calls play at full quality, but only use it with headphones — on the speaker they would hear themselves. Applies from the next call."
+                          : "Headphones sound is off: calls use the phone’s echo cancelling, which is safe on the speaker but sounds thinner.";
+      paint();
+    };
   }
   sh.classList.add("voicesheet");
   note = CALLVOICES ? "" : (xaiReady() ? "Loading voices…" : "Add your xAI key in Engines & keys to load the voices.");
