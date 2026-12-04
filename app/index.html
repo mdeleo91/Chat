@@ -5217,7 +5217,8 @@ function renderHome(){
       (soc().on ? "Characters who know each other talk as story time passes \u2014 " +
         (clockLive() ? "check back in a while" : "as you play, or when you move the clock forward") + ". Or ask now."
        : "Characters talking to each other is turned off in Settings.") + '</div>') +
-      (soc().on ? '<button class="btn ghost" id="soc-nudge"><span class="msr" style="font-size:17px;vertical-align:-3px">refresh</span> See if anyone feels like talking</button>' : "");
+      (soc().on ? '<button class="btn ghost" id="soc-nudge"><span class="msr" style="font-size:17px;vertical-align:-3px">refresh</span> See if anyone feels like talking</button>' +
+        '<div class="listnote" id="soc-last" style="text-align:center;padding:10px 18px 0">' + esc(SOC_LAST) + '</div>' : "");
     list.appendChild(foot);
     if ($("soc-nudge")) $("soc-nudge").onclick = socNudge;
     return;
@@ -8755,20 +8756,43 @@ function socReply(d, t, done){
   });
 }
 /* ---- does anyone feel like reaching out? ---- */
-function socImpulse(t, done){
+/* asked: set when the user pressed the button. Then it is not one random
+   character having one free moment — everyone who could talk is asked in
+   turn until somebody does, the daily start limit is waived, and the
+   question leans towards yes. tried collects who passed and why, so the
+   answer on screen says what actually happened. */
+function socImpulse(t, done, asked, tried){
+  tried = tried || [];
   var day = socDayKey(t);
+  var spent = function(ch){ return !asked && ch.socDay === day && (ch.socN || 0) >= SOC_INIT_DAY; };
+  var was = function(ch){ return tried.some(function(x){ return x.ch === ch; }); };
   var pool = S.chars.filter(function(ch){
-    if (socAvail(ch, t) || socBusyWith(ch)) return false;
-    if (ch.socDay === day && (ch.socN || 0) >= SOC_INIT_DAY) return false;
+    if (was(ch) || socAvail(ch, t) || socBusyWith(ch) || spent(ch)) return false;
     return contactsOf(ch).length > 0;
   });
   pool = pool.concat(S.chars.filter(function(ch){
-    return pool.indexOf(ch) < 0 && !socAvail(ch, t) && !(ch.socDay === day && (ch.socN || 0) >= SOC_INIT_DAY) && socGroupsFor(ch, t).length;
+    return pool.indexOf(ch) < 0 && !was(ch) && !socAvail(ch, t) && !spent(ch) && socGroupsFor(ch, t).length;
   }));
-  if (!pool.length) {
-    socSay(S.chars.some(function(c){ return contactsOf(c).length; }) ? "Nobody is free to talk right now" : "None of your characters know each other yet");
+  if (!pool.length || tried.length >= 6) {
+    if (tried.length) {
+      var names = tried.map(function(x){ return x.ch.name; }), w = tried.filter(function(x){ return x.why; })[0];
+      socSay("Asked " + (names.length > 2 ? names.slice(0, -1).join(", ") + " and " + names[names.length - 1] : names.join(" and ")) +
+        " \u2014 " + (names.length > 1 ? "nobody" : "they didn\u2019t") + " reach" + (names.length > 1 ? "ed" : "") + " out." +
+        (w ? " " + w.ch.name + ": \u201c" + w.why + "\u201d" : ""));
+    } else if (!S.chars.some(function(c){ return contactsOf(c).length; }))
+      socSay("Nothing says your characters know each other yet. Link them under Settings \u203a Relationships, or put them in a group chat together, and they\u2019ll start talking.");
+    else {
+      var held = S.chars.filter(function(c){ return contactsOf(c).length; }).map(function(c){
+        var y = socBusyWith(c) ? "already mid-conversation" : socAvail(c, t); return y ? c.name + " is " + y : ""; }).filter(Boolean);
+      socSay("Nobody is free to talk right now" + (held.length ? ": " + held.slice(0, 4).join(", ") + "." : "."));
+    }
     done(); return;
   }
+  var pass = function(ch, why){
+    L("social", ch.name + " has a free moment and keeps to themselves" + (why ? " (" + why + ")" : ""), !!asked);
+    if (asked) { tried.push({ch: ch, why: why || ""}); socImpulse(t, done, asked, tried); return; }
+    socSay(ch.name + " had a free moment and kept to themselves"); done();
+  };
   var ch = pool[Math.floor(Math.random() * pool.length)];
   /* not the person they only just finished talking to */
   var cands = contactsOf(ch).filter(function(c){
@@ -8776,7 +8800,7 @@ function socImpulse(t, done){
     return !socBusyWith(c.ch) && !(dd && dd.lastEnd && !socSince(dd.lastEnd, dd.lastEndR || 0, 90, t));
   }).slice(0, 8);
   var rooms = socGroupsFor(ch, t);
-  if (!cands.length && !rooms.length) { socSay("Nobody has anyone to talk to yet"); done(); return; }
+  if (!cands.length && !rooms.length) { pass(ch, "only just finished talking to the people they know"); return; }
   var u = userName(), r = routineNow(ch, t);
   var here = cands.filter(function(c){ return togetherAt(ch, c.ch, t); })[0];
   var mine = (S.msgs[ch.id] || []).slice(-8), fresh = mine.length && t - msgStory(mine[mine.length - 1]) < 2 * 864e5 &&
@@ -8807,8 +8831,11 @@ function socImpulse(t, done){
     " right now? Only someone they would " +
     "really have a way to reach and a reason to — news, a plan, something on their mind, wanting " +
     "company, or simply because that is what the two of them do. A name that has only been mentioned " +
-    "to them is not someone they can message. Most free moments, most people message nobody; saying " +
-    "no is a normal answer.\n\n" +
+    "to them is not someone they can message. " + (asked
+      ? "Lean towards yes: if there is anyone listed they really could reach, pick the one they would most naturally " +
+        "message and find the ordinary reason \u2014 checking in, something from their day, a plan, a joke. Answer nobody " +
+        "only if there is truly no one here they could reach."
+      : "Most free moments, most people message nobody; saying no is a normal answer.") + "\n\n" +
     "Reply with ONLY a JSON object: {\"to\": \"the exact name of the person" + (rooms.length ? " or of the group chat" : "") +
     ", or empty for nobody\", \"why\": \"a few " +
     "words\", \"message\": \"" + (here ? "if it is " + here.ch.name + ", who is right there: what " + ch.name +
@@ -8818,7 +8845,8 @@ function socImpulse(t, done){
   enqueue(function(qdone){
     completeOnce(REMOTE, [{role: "user", content: q}], 300, function(err, text){
       qdone();
-      if (err) { L("social", "impulse failed: " + String(err && err.message || err).slice(0, 140), true); socSay("Couldn't check \u2014 the request failed"); done(); return; }
+      if (err) { L("social", "impulse failed: " + String(err && err.message || err).slice(0, 140), true);
+        socSay("Couldn\u2019t check \u2014 the request failed: " + String(err && err.message || err).slice(0, 90)); done(); return; }
       var res = null;
       try {
         var raw = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, ""), mo = raw.match(/\{[\s\S]*\}/);
@@ -8845,8 +8873,9 @@ function socImpulse(t, done){
       })[0];
       var msg = pick && duoClean(res.message, ch).text;
       if (!pick || !msg || socBusyWith(pick.ch)) {
-        L("social", ch.name + " has a free moment and keeps to themselves" + (res && res.why ? " (" + String(res.why).slice(0, 80) + ")" : ""));
-        socSay(ch.name + " had a free moment and kept to themselves"); done(); return;
+        pass(ch, !res ? "the answer came back unreadable" : to && !pick ? "wanted to reach " + String(res.to).slice(0, 30) + ", who isn\u2019t someone they can message"
+          : String(res.why || "").slice(0, 90));
+        return;
       }
       var other = pick.ch, d = duoOf(ch, other, true), mode = togetherAt(ch, other, t) ? "person" : "text";
       if (ch.socDay !== day) { ch.socDay = day; ch.socN = 0; }
@@ -9011,7 +9040,7 @@ function socialTick(){
   if (act.imp) {
     if (act.play) { s.plays = 0; s.playNext = Math.round(rnd(20, 40)); }
     else s.nextImp = act.t + socGap();
-    socImpulse(act.t, fin);
+    socImpulse(act.t, fin, SOC_SAY);
   }
   else if (act.g) socGroupReply(act.g, Math.max(act.t, s.t), fin);
   else socReply(act.d, Math.max(act.t, s.t), fin);
@@ -9090,7 +9119,14 @@ function socGroupReply(g, t, done){
 }
 /* said out loud only when the user asked to see what anyone is up to */
 var SOC_SAY = false;
-function socSay(t){ if (SOC_SAY) { SOC_SAY = false; toast(t); } }
+var SOC_LAST = "";
+/* the answer to a press of the button stays on the page, not just in a toast */
+function socSay(t){
+  if (!SOC_SAY) return;
+  SOC_SAY = false; SOC_LAST = t;
+  var el = $("soc-last"); if (el) el.textContent = t; else toast(t);
+  renderHome();
+}
 function socNudge(){
   var s = soc();
   if (!useLLM()) { toast("Add your Z.ai key in Settings first"); return; }
@@ -9099,7 +9135,8 @@ function socNudge(){
   if (SOC_BUSY) { toast("Someone is already typing\u2026"); return; }
   var now = storyNow();
   SOC_SAY = true; s.nextImp = now; if (s.t === undefined || s.t > now) s.t = now;
-  toast("Seeing if anyone feels like talking\u2026");
+  SOC_LAST = "Asking around\u2026";
+  var el = $("soc-last"); if (el) el.textContent = SOC_LAST;
   socialTick();
 }
 /* a conversation in full flow carries on for a while after the app is put

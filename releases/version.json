@@ -1,6 +1,6 @@
 {
-  "versionCode": 237,
-  "versionName": "0.99.22",
+  "versionCode": 238,
+  "versionName": "0.99.23",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Photos now use the real place a character is in. Add a Google Maps API key under Settings > Engines & keys: Google's own photos of the venue (or Street View of the address) are given to the image model as the setting and background. Photos of somewhere else or another time keep their own background."
+  "notes": "\"See if anyone feels like talking\" now asks every character who is free, not one at random, and leans towards them actually reaching out. The answer stays on the page and says what happened: who was asked and why they passed, who is busy, or that nothing links your characters yet."
 }
