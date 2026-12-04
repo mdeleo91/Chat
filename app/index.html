@@ -1305,6 +1305,15 @@ function load(){
   }
   var wsraw = null;
   try { wsraw = JSON.parse(localStorage.getItem(wsKey(acct.activeWorkspace))); } catch(e){ wsraw = null; }
+  /* a profile that outgrew localStorage leaves only this marker behind; its
+     text is fetched from device storage before anything else runs, and
+     nothing may be saved over it in the meantime */
+  if (wsraw && wsraw.$idb) { TEXT_IDB = true; TEXT_LOADING = true; wsraw = null; }
+  ACCT = acct;
+  settle(acct, wsraw);
+}
+var ACCT = null;
+function settle(acct, wsraw){
   S = Object.assign({}, acct, wsraw || {});
   if (!S.chars) S.chars = []; if (!S.msgs) S.msgs = {}; if (!S.mems) S.mems = {};
   if (!S.profile) S.profile = {}; if (S.seeded === undefined) S.seeded = false;
@@ -1360,9 +1369,85 @@ function load(){
 /* returns false when the write was refused, so a caller that just added
    something big (a gallery photo) can put the state back rather than leave
    it sitting in memory looking saved until the next reload eats it */
+/* ---- when the text itself outgrows localStorage ----
+   localStorage holds about 5MB per app and that is all it will ever hold.
+   Pictures left it long ago; months of conversation eventually fill it on
+   their own. When a save is refused for size, the profile's text moves to
+   the same device store the pictures use (hundreds of MB), a small marker
+   stays behind, and from then on saves go there. */
+var TEXT_IDB = false, TEXT_LOADING = false, TEXT_BUSY = false, TEXT_NEXT = null, TEXT_LEN = 0, TEXT_WAIT = [];
+function textKey(id){ return "text/" + id; }   // the "/" keeps it out of every picture sweep
+function textDone(){ var w = TEXT_WAIT; TEXT_WAIT = []; w.forEach(function(f){ f(); }); }
+function textFlush(cb){ if (TEXT_BUSY) TEXT_WAIT.push(cb); else cb(); }
+function textPut(json){
+  TEXT_NEXT = json;
+  if (TEXT_BUSY) return;
+  TEXT_BUSY = true;
+  var mine = TEXT_NEXT, id = S.activeWorkspace, over = false; TEXT_NEXT = null;
+  function fail(why){
+    if (over) return; over = true; TEXT_BUSY = false;
+    L("store", "couldn't write chats to device storage: " + why, true);
+    if (typeof toast === "function") toast("Couldn't save — see Troubleshooting logs");
+    textDone();
+  }
+  idbOpen(function(db){
+    if (!db) { fail("no device storage here"); return; }
+    var tx;
+    try { tx = db.transaction(IDB_STORE, "readwrite"); tx.objectStore(IDB_STORE).put(mine, textKey(id)); }
+    catch (e) { fail(String(e && e.name || e)); return; }
+    tx.oncomplete = function(){
+      over = true; TEXT_BUSY = false;
+      if (!TEXT_IDB) {
+        TEXT_IDB = true;
+        try { localStorage.setItem(wsKey(id), '{"$idb":1}'); } catch (e) {}
+        saveAccount();
+        L("store", "chats moved to device storage (" + (mine.length / 1048576).toFixed(1) +
+          "MB of text) — the small store was full", true);
+      }
+      if (TEXT_NEXT != null) textPut(TEXT_NEXT); else textDone();
+    };
+    tx.onerror = tx.onabort = function(){ fail(tx.error && tx.error.name || "aborted"); };
+  });
+}
+function textLoad(cb){
+  if (!TEXT_LOADING) { cb(); return; }
+  function stuck(why){
+    L("store", "couldn't read chats from device storage: " + why, true);
+    alert("Couldn't read your saved chats from device storage (" + why + "). Nothing has been changed — close the app and open it again.");
+  }
+  idbOpen(function(db){
+    if (!db) { stuck("store unavailable"); return; }
+    var req = db.transaction(IDB_STORE, "readonly").objectStore(IDB_STORE).get(textKey(ACCT.activeWorkspace));
+    req.onsuccess = function(){
+      var ws = null;
+      try { ws = JSON.parse(req.result); } catch (e) {}
+      if (!ws || typeof ws !== "object") { stuck("nothing stored"); return; }
+      TEXT_LEN = req.result.length;
+      settle(ACCT, ws);
+      TEXT_LOADING = false;
+      cb();
+    };
+    req.onerror = function(){ stuck(req.error && req.error.name || "read failed"); };
+  });
+}
+/* what is taking the room, biggest first — pictures not counted */
+function sizeBrief(){
+  function len(v){ return (JSON.stringify(v === undefined ? null : v, function(k, x){ return isPic(x) ? "" : x; }) || "").length; }
+  function mb(n){ return n > 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.round(n / 1024) + "KB"; }
+  var keys = PKEYS.map(function(k){ return [k, len(S[k])]; }).sort(function(a, b){ return b[1] - a[1]; }).slice(0, 5);
+  var convs = Object.keys(S.msgs || {}).map(function(id){
+    var c = (S.chars || []).concat(S.groups || []).filter(function(x){ return x.id === id; })[0];
+    return [(c && c.name) || id, len(S.msgs[id]), (S.msgs[id] || []).length];
+  }).sort(function(a, b){ return b[1] - a[1]; }).slice(0, 4);
+  return keys.map(function(x){ return x[0] + " " + mb(x[1]); }).join(", ") + " · longest chats: " +
+    convs.map(function(x){ return x[0] + " " + mb(x[1]) + " (" + x[2] + " msgs)"; }).join(", ");
+}
 function save(){
+  if (TEXT_LOADING) return false;
   var r = slimJSON(), ok;
-  try { localStorage.setItem(wsKey(S.activeWorkspace), r.json); saveAccount(); ok = true; }
+  TEXT_LEN = r.json.length;
+  if (TEXT_IDB) { textPut(r.json); saveAccount(); ok = true; }
+  else try { localStorage.setItem(wsKey(S.activeWorkspace), r.json); saveAccount(); ok = true; }
   catch(e){
     /* pictures still travelling to the picture store are the only thing
        here big enough to fill the quota — say so, with the size, rather
@@ -1374,11 +1459,12 @@ function save(){
       L("store", "save failed: " + (full ? "storage full" : String(e && e.name || e)) +
         " — " + mb + " of text" + (r.fresh.length ? " with " + r.fresh.length + " picture(s) still " +
         "inline while they move to device storage" : "") + "; pictures in device storage: " +
-        IMGID.size, true);
-    if (typeof toast === "function" && !r.fresh.length)
+        IMGID.size + " · " + sizeBrief(), true);
+    ok = false;
+    if (full && !r.fresh.length && window.indexedDB && IDB_OK !== false) { textPut(r.json); ok = true; }
+    else if (typeof toast === "function" && !r.fresh.length)
       toast(full ? "Storage full (" + mb + " in use) — see Troubleshooting logs"
                  : "Couldn't save to this device");
-    ok = false;
   }
   if (r.fresh.length) imgStore(r.fresh);
   else if (ok && IDB_OK) idbSweepLater(r.used);
@@ -1543,12 +1629,19 @@ function storageBrief(){
   var text = 0;
   try { text += (localStorage.getItem(KEY) || "").length; } catch (e) {}
   try { text += (localStorage.getItem(wsKey(S.activeWorkspace)) || "").length; } catch (e) {}
+  if (TEXT_IDB) return storageBriefBig();
   var pics = 0, bytes = 0;
   IMGID.forEach(function(id, pic){ pics++; bytes += pic.length; });
   return "Storage: text " + Math.round(text / 1024) + "KB in localStorage (this profile) · " + pics +
     " picture" + (pics === 1 ? "" : "s") + ", " + (bytes * 0.75 / 1048576).toFixed(1) +
     "MB in device storage" + (IDB_OK === false ? " (unavailable here — pictures stay in localStorage)" : "") +
     (((S.workspaces || []).length > 1) ? " · " + S.workspaces.length + " profiles on this device" : "");
+}
+function storageBriefBig(){
+  var pics = 0, bytes = 0;
+  IMGID.forEach(function(id, pic){ pics++; bytes += pic.length; });
+  return "Storage: text " + (TEXT_LEN / 1048576).toFixed(1) + "MB in device storage (moved there when the small store filled) · " +
+    pics + " picture" + (pics === 1 ? "" : "s") + ", " + (bytes * 0.75 / 1048576).toFixed(1) + "MB · " + sizeBrief();
 }
 
 /* ================= theming ================= */
@@ -10247,7 +10340,7 @@ load();
 applyTheme();
 /* the state is text now; the pictures come from the device store, and
    nothing that shows them runs until they are back */
-inflatePictures(bootState);
+textLoad(function(){ inflatePictures(bootState); });
 function bootState(){
 if (!S.seeded) { S.chars = CAST.slice(); S.seeded = true; save(); }
 else {
@@ -10925,9 +11018,11 @@ $("set-update").onclick = doUpdateFlow;
 function switchWorkspace(id){
   if (id === S.activeWorkspace) return;
   save();
-  S.activeWorkspace = id;
-  saveAccount();
-  location.reload();
+  textFlush(function(){
+    S.activeWorkspace = id;
+    saveAccount();
+    location.reload();
+  });
 }
 function createWorkspace(name){
   var id = "w" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -10956,6 +11051,7 @@ function deleteWorkspace(id){
       var req = st.getAllKeys();
       req.onsuccess = function(){
         (req.result || []).forEach(function(k){ if (picMine(k, prefix)) st.delete(k); });
+        st.delete(textKey(id));
       };
     }
     S.workspaces = (S.workspaces || []).filter(function(x){ return x.id !== id; });

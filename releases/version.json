@@ -1,6 +1,6 @@
 {
-  "versionCode": 239,
-  "versionName": "0.99.24",
+  "versionCode": 240,
+  "versionName": "0.99.25",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Voice calls (trial). The phone button in a chat now places a live call with the character through Grok Voice, using your xAI key: they pick up, you talk, and you can talk over them. What was said is saved into the chat. Tap the voice name on the call screen to change their voice. Also: the \"see if anyone feels like talking\" button now asks every free character and says what happened."
+  "notes": "Fixes \"Storage full\". Long chat histories outgrew the small store the app kept text in; the text now moves to the phone's large storage automatically (where pictures already live) and saving carries on. Also in this build: trial voice calls through Grok Voice from the phone button in a chat."
 }
