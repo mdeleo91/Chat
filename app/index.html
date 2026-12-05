@@ -10080,7 +10080,7 @@ function callStatus(t, bad){ var el = $("call-status"); if (el) { el.textContent
    ignore it talks like someone reading a text aloud. This one is laid out
    the way the voice model's own guide asks: second person, fixed sections,
    and the manner of speaking last. What the character knows is the same. */
-function callPrompt(ch, convo){
+function callPrompt(ch, convo, el){
   var u = userName(), me = S.profile || {}, p = "", k = "";
   p += "## Role & Persona\nYou are " + ch.name + ", " + (fill(ch.tag, ch) || "someone close to " + u) +
     ". You are a person in " + u + "'s life, on the phone with them — not an assistant.\n";
@@ -10115,11 +10115,14 @@ function callPrompt(ch, convo){
     part(peopleBlock(ch, convo)); part(timelineBlock(ch, convo)); part(otherRooms(ch, convo));
   } catch (e) { L("call", "call prompt context: " + (e && e.message || e)); }
   k = k.replace(/ are texting\./g, " are on a voice call.");
+  if (el) k = k.replace(/text back the way someone does mid-activity: shorter/g, "talk the way someone does mid-activity: shorter")
+               .replace(/You were asleep and the phone woke you/g, "You were asleep and the call woke you");
   if (k) p += "\n## What You Know\n" + k;
   p += "\n## Guardrails & Escalation\nStay " + ch.name + " throughout. Speak only from what you know above and from this " +
     "call; when you do not remember something, say so the way a person would instead of inventing it. If " + u +
     " sounds like they are in real danger or a real emergency, drop everything else, take it seriously and urge them " +
     "to contact emergency services or someone they trust.\n";
+  if (el) return p + callStyleEl(ch);
   p += "\n## Voice & Communication Style\n" +
     "- Spoken word only: no markdown, no lists, no emojis, no stage directions, nothing in brackets or asterisks.\n" +
     "- One or two short sentences per turn most of the time. Go longer only when you are telling them something or they ask.\n" +
@@ -10244,9 +10247,447 @@ function callEvent(ev){
     if (!/truncat/i.test(msg + (e.code || ""))) callStatus(msg, true);
   }
 }
+/* ================= calls on ElevenLabs =================
+   Three parts, where Grok Voice was one: ElevenLabs hears the user (Scribe,
+   live, and decides when they have finished a thought), the character's own
+   text model writes what they say — the same model, memories and lessons as
+   in text, so they are the same person on the phone — and ElevenLabs speaks
+   it in the character's voice, a sentence at a time while the rest is still
+   being written. The text model can also act the line: with a v3 voice
+   model, tags like [laughs] or [sighs] shape how it is delivered. */
+var EL_API = "https://api.elevenlabs.io", EL_WSS = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
+var EL_STT_MODEL = "scribe_v2_realtime", EL_V3 = "eleven_v3_conversational", EL_FAST = "eleven_flash_v2_5";
+var EL_MODEL = "", ELVOICES = null;
+function callEngine(){ return elevenKey() && !(xai().callGrok && xaiReady()) ? "el" : xaiReady() ? "grok" : elevenKey() ? "el" : ""; }
+function elHeaders(json){
+  var h = {"xi-api-key": elevenKey()};
+  if (json) h["Content-Type"] = "application/json";
+  return h;
+}
+function elWhy(status, tx){
+  var j = null; try { j = JSON.parse(tx); } catch (e) {}
+  var d = j && j.detail, m = d && (d.message || d.status || (typeof d === "string" ? d : "")) || (j && j.message) || tx || "";
+  return status === 401 ? "ElevenLabs didn’t accept that API key."
+    : "ElevenLabs said no (HTTP " + status + "): " + clip(m, 180);
+}
+function elJSON(path, opts){
+  return fetch(EL_API + path, opts).then(function(r){ return r.text().then(function(tx){
+    if (!r.ok) { var e = new Error(elWhy(r.status, tx)); e.status = r.status; e.body = tx; throw e; }
+    try { return JSON.parse(tx); } catch (e2) { return {}; }
+  }); });
+}
+function elTagsOK(){ return /v3/i.test(EL_MODEL || xai().elModel || EL_V3); }
+/* which voice model speaks: the one typed in by hand, else the low-latency
+   expressive one if the account has it, else the fast plain one */
+function elPickModel(){
+  var forced = (xai().elModel || "").trim();
+  if (forced) { EL_MODEL = forced; return Promise.resolve(forced); }
+  if (EL_MODEL) return Promise.resolve(EL_MODEL);
+  return elJSON("/v1/models", {headers: elHeaders()}).then(function(list){
+    var ids = (Array.isArray(list) ? list : (list.models || [])).filter(function(m){ return m && m.can_do_text_to_speech !== false; })
+      .map(function(m){ return m.model_id; });
+    var conv = ids.indexOf(EL_V3) >= 0 ? EL_V3 : ids.filter(function(x){ return /v3/i.test(x) && /conv|turbo|flash|realtime/i.test(x); })[0];
+    EL_MODEL = conv || (ids.indexOf(EL_FAST) >= 0 ? EL_FAST : EL_V3);
+    L("call", "ElevenLabs voice model: " + EL_MODEL + (conv ? "" : " (no low-latency v3 model on this account)"));
+    return EL_MODEL;
+  }).catch(function(e){ L("call", "couldn’t list ElevenLabs models (" + (e && e.message || e) + ") — trying " + EL_V3); EL_MODEL = EL_V3; return EL_MODEL; });
+}
+function elVoicesFetch(cb){
+  elJSON("/v1/voices", {headers: elHeaders()}).then(function(j){
+    var own = [], rest = [];
+    (j.voices || []).forEach(function(v){
+      var lb = v.labels || {};
+      var o = {voice_id: v.voice_id, name: v.name, gender: lb.gender, accent: lb.accent, tone: lb.descriptive || lb.description,
+               description: lb.use_case || "", preview: v.preview_url || "", mine: /cloned|generated|professional/i.test(v.category || "") ? 1 : 0};
+      (o.mine ? own : rest).push(o);
+    });
+    ELVOICES = own.concat(rest); cb(null);
+  }).catch(function(e){ L("call", "ElevenLabs voice list failed: " + (e && e.message || e), true); cb(e); });
+}
+/* an audio file -> a cloned voice on the ElevenLabs account */
+function elClone(ch, blob, fname, cb){
+  var fd = new FormData();
+  fd.append("name", (ch.name + " · Chat").slice(0, 60));
+  fd.append("files", blob, fname || "sample.mp3");
+  fd.append("description", clip(ch.voiceDesc || ("Voice for " + ch.name), 400));
+  elJSON("/v1/voices/add", {method: "POST", headers: elHeaders(), body: fd}).then(function(j){
+    if (!j.voice_id) throw new Error("ElevenLabs answered without a voice ID.");
+    L("call", "voice cloned for " + ch.name + ": " + j.voice_id, true);
+    cb(null, j.voice_id, ch.name + "’s voice");
+  }).catch(function(e){
+    L("call", "voice clone failed: " + (e && e.message || e), true);
+    cb(/can_not_use_instant_voice_cloning|subscription|upgrade|plan/i.test((e && e.body) || "")
+      ? "Your ElevenLabs plan doesn’t include voice cloning (it starts at the Starter plan)." : String(e && e.message || e));
+  });
+}
+/* a generated candidate -> a saved voice; if that is refused, clone its clip instead */
+function elKeepDesigned(ch, cand, desc, cb){
+  elJSON("/v1/text-to-voice", {method: "POST", headers: elHeaders(true),
+    body: JSON.stringify({voice_name: (ch.name + " · Chat").slice(0, 60), voice_description: clip(desc, 1000), generated_voice_id: cand.id})})
+  .then(function(j){
+    if (!j.voice_id) throw new Error("no voice ID");
+    L("call", "designed voice saved for " + ch.name + ": " + j.voice_id, true);
+    cb(null, j.voice_id, ch.name + "’s voice");
+  }).catch(function(e){
+    L("call", "saving the designed voice failed (" + (e && e.message || e) + ") — cloning its sample instead", true);
+    elClone(ch, b64Blob(cand.b64, cand.type), "designed.mp3", cb);
+  });
+}
+/* one spoken line, as a file, for trying a voice out */
+function elSay(vid, text){
+  return elPickModel().then(function(model){
+    return fetch(EL_API + "/v1/text-to-speech/" + encodeURIComponent(vid) + "?output_format=mp3_44100_128",
+      {method: "POST", headers: elHeaders(true), body: JSON.stringify({text: text, model_id: model})});
+  }).then(function(r){
+    if (!r.ok) return r.text().then(function(t){ throw new Error(elWhy(r.status, t)); });
+    return r.blob();
+  });
+}
+/* what colours the voice at this moment, said to the text model before a call */
+function callMoodNow(ch, convo){
+  var p = "", h = new Date(storyNow()).getHours(), r = null;
+  try { r = routineNow(ch, storyNow()); } catch (e) {}
+  if (r && r.state === "asleep") p += "The call woke you. Your voice is low, slow and thick with sleep; short answers, long pauses, and you warm up only gradually. ";
+  else if (h >= 23 || h < 5) p += "It is the middle of the night: you are quieter and slower than in the day, a little tired or a little too awake. ";
+  else if (h < 9) p += "It is early. You are not fully up to speed yet. ";
+  if (r && r.state === "busy" && r.doing) p += "You picked up in the middle of this: " + r.doing + ". It is in your voice — a bit distracted, out of breath or hushed, whatever fits it — and you may have to go back to it. ";
+  else if (r && r.doing && r.state !== "asleep") p += "You were " + r.doing + " when the phone rang; you sound like someone who was just doing that. ";
+  return p || "Nothing special is going on; you sound like yourself on an ordinary day. ";
+}
+function callStyleEl(ch){
+  var u = userName(), tags = elTagsOK();
+  return "\n## How You Sound Right Now\n" + callMoodNow(ch) + "Let this change as the call goes: if something they say lifts you, worries you or makes you laugh, your delivery follows.\n" +
+    "\n## Voice & Communication Style\n" +
+    "- Everything you write is spoken aloud in your voice. Spoken words only: no markdown, lists, emojis, asterisks or stage directions.\n" +
+    "- Turns are uneven, like a real call. Often a few words or one sentence. Sometimes just \"mm\" or \"yeah?\". Now and then, when you are telling them something, you go on for a while. Never the same length twice in a row.\n" +
+    "- Begin each turn with a short first sentence or reaction; say the rest after it.\n" +
+    "- Talk the way you talk out loud: contractions, half-sentences, false starts, the small reactions people make on the phone (\"oh no\", \"wait, really?\"), in your own vocabulary.\n" +
+    (tags
+      ? "- Acting the line: you may put ONE delivery tag in square brackets right before the words it colours, and the voice will perform it: " +
+        "[laughs] [chuckles] [sighs] [whispers] [excited] [curious] [sad] [tired] [annoyed] [teasing] [warmly] [nervous]. Use one when the feeling is really there — " +
+        "many turns have none, no turn has more than two. Pauses come from punctuation: a dash or \"...\" for a beat. No other brackets.\n"
+      : "- Nothing in brackets. Feeling comes through your choice of words, your pauses (a dash or \"...\") and how much you say.\n") +
+    "- Your mood and how you feel about " + u + " are audible in every turn, not described.\n" +
+    "- Vary how you start. Do not open every turn with their name or the same word, and never repeat a sentence.\n" +
+    "- If what they said makes no sense, you probably misheard: ask them to say it again.\n" +
+    "- Silence is allowed. If they are thinking, or there is nothing to add, you may answer with only [quiet] and say nothing.\n" +
+    "- You can end the call yourself, as people do: say your goodbye and put [hangup] at the very end.";
+}
+/* the text model, streamed; resolves when it has finished */
+function callLLM(messages, onDelta, signal){
+  var body = JSON.stringify({model: glm().model, messages: messages, stream: true, temperature: 0.9, top_p: 0.95,
+    max_tokens: 320, presence_penalty: 0.3, frequency_penalty: 0.3, thinking: {type: "disabled"}});
+  return fetch(GLM_URL, {method: "POST", headers: apiHeaders(), body: body, signal: signal}).then(function(r){
+    if (!r.ok) return r.text().then(function(t){ throw new Error("the text model answered HTTP " + r.status + (t ? " — " + t.slice(0, 160) : "")); });
+    var reader = r.body.getReader(), dec = new TextDecoder(), buf = "";
+    function step(){
+      return reader.read().then(function(ck){
+        if (ck.done) return;
+        buf += dec.decode(ck.value, {stream: true});
+        var lines = buf.split("\n"); buf = lines.pop();
+        for (var i = 0; i < lines.length; i++) {
+          var ln = lines[i].trim(); if (ln.indexOf("data:") !== 0) continue;
+          var pl = ln.slice(5).trim(); if (pl === "[DONE]") return;
+          try { var j = JSON.parse(pl), c0 = j.choices && j.choices[0], d = c0 && c0.delta && c0.delta.content; if (d) onDelta(d); } catch (e) {}
+        }
+        return step();
+      });
+    }
+    return step();
+  });
+}
+function callPlayPcm(u8){
+  var c = CALL; if (!c || !c.ctx) return 0;
+  var n = u8.length >> 1; if (!n) return 0;
+  var buf = c.ctx.createBuffer(1, n, 24000), ch0 = buf.getChannelData(0), dv = new DataView(u8.buffer, u8.byteOffset, n * 2);
+  for (var i = 0; i < n; i++) ch0[i] = dv.getInt16(i * 2, true) / 0x8000;
+  return callPlayBuf(buf);
+}
+function callPlayBuf(buf){
+  var c = CALL, src = c.ctx.createBufferSource(); src.buffer = buf; src.connect(c.ctx.destination);
+  var dry = !c.playAt || c.playAt < c.ctx.currentTime;
+  var at = dry ? c.ctx.currentTime + 0.12 : c.playAt;
+  if (dry && c.midResp) c.gaps = (c.gaps || 0) + 1;
+  c.midResp = true;
+  src.start(at); c.playAt = at + buf.duration;
+  c.srcs.push(src);
+  src.onended = function(){ var k = c.srcs.indexOf(src); if (k >= 0) c.srcs.splice(k, 1); c.quietAt = Date.now(); callPaintState(); };
+  return at;
+}
+function callSpoken(t){ return String(t || "").replace(/\[[^\]\n]{0,40}\]/g, " ").replace(/[*_#`]+/g, "").replace(/\s+/g, " ").trim(); }
+/* one stretch of text -> audio, played as it arrives. Resolves once it has all arrived. */
+function ecallSpeak(c, my, text){
+  var shown = callSpoken(text), send = elTagsOK() ? text.replace(/\[(?:hangup|quiet)\]/gi, "").replace(/\s+/g, " ").trim() : shown;
+  if (!shown) return Promise.resolve();
+  var part = {text: shown, at: 0};
+  function first(at){
+    if (part.at) return;
+    part.at = at; c.said.push(part);
+    if (c.askAt) { c.lat.push(Date.now() - c.askAt); c.askAt = 0; $("call-lat").textContent = "reply started in " + (c.lat[c.lat.length - 1] / 1000).toFixed(1) + " s"; }
+    c.heard = false;
+    c.userLine = null; c.userHeld = "";          // their turn is over: what they say next is a new one
+    var l = c.replyLine; if (!l) { l = c.replyLine = {who: "them", id: "r" + my, text: ""}; c.lines.push(l); }
+    l.text = (l.text + " " + shown).trim(); callCaption(); callPaintState();
+  }
+  function go(retry){
+    var mp3 = c.mp3, ctl = new AbortController(); c.aborts.push(ctl);
+    var body = {text: send, model_id: EL_MODEL};
+    if (!elTagsOK() && c.prevSaid) body.previous_text = c.prevSaid.slice(-300);
+    return fetch(EL_API + "/v1/text-to-speech/" + encodeURIComponent(c.voice) + "/stream?output_format=" + (mp3 ? "mp3_44100_128" : "pcm_24000"),
+      {method: "POST", headers: elHeaders(true), body: JSON.stringify(body), signal: ctl.signal})
+    .then(function(r){
+      if (!r.ok) return r.text().then(function(tx){
+        var e = new Error(elWhy(r.status, tx)); e.status = r.status;
+        /* two things an account may not have: raw audio output, and the expressive model */
+        if (!retry && !mp3 && /output_format|pcm|subscription|tier/i.test(tx)) { c.mp3 = true; L("call", "raw audio isn’t available on this plan — using MP3 (a little slower to start)", true); return go(true); }
+        if (!retry && EL_MODEL !== EL_FAST && !(xai().elModel || "").trim() && /model/i.test(tx)) {
+          L("call", EL_MODEL + " was refused (" + clip(tx, 120) + ") — switching to " + EL_FAST, true);
+          EL_MODEL = EL_FAST; send = shown; return go(true);
+        }
+        throw e;
+      });
+      c.chars += send.length;
+      if (mp3) return r.arrayBuffer().then(function(ab){
+        return c.ctx.decodeAudioData(ab).then(function(buf){
+          if (my !== c.gen || CALL !== c) return;
+          first(callPlayBuf(buf));
+        });
+      });
+      var reader = r.body.getReader(), hold = new Uint8Array(0);
+      function flush(all){
+        var n = all ? hold.length & ~1 : (hold.length >= 4800 ? hold.length & ~1 : 0);
+        if (!n || my !== c.gen || CALL !== c) return;
+        var at = callPlayPcm(hold.subarray(0, n)); hold = hold.slice(n); first(at);
+      }
+      function step(){
+        return reader.read().then(function(ck){
+          if (my !== c.gen || CALL !== c) { try { reader.cancel(); } catch (e) {} return; }
+          if (ck.done) { flush(true); return; }
+          var nb = new Uint8Array(hold.length + ck.value.length); nb.set(hold); nb.set(ck.value, hold.length); hold = nb;
+          flush(false);
+          return step();
+        });
+      }
+      return step();
+    });
+  }
+  return go(false).then(function(){ c.prevSaid = (c.prevSaid || "") + " " + shown; });
+}
+/* the character answers: text streams in, and is spoken a sentence or more at a time */
+function ecallReply(note){
+  var c = CALL; if (!c || !c.el || !c.live) return;
+  var my = ++c.gen, convo = getConvo(c.id);
+  c.askAt = Date.now(); c.heard = true; c.replyLine = null; c.replyHist = null; c.said = []; c.midResp = false; c.prevSaid = "";
+  callPaintState();
+  var msgs = [{role: "system", content: callPrompt(c.ch, convo, true)}];
+  function add(role, text){
+    var last = msgs[msgs.length - 1];
+    if (last.role === role) last.content += "\n" + text; else msgs.push({role: role, content: text});
+  }
+  c.seed.forEach(function(m){ add(m.who === "me" ? "user" : "assistant", m.text); });
+  if (c.seed.length) add("user", "[That was your recent text conversation. Now the phone call:]");
+  c.hist.forEach(function(m){ add(m.role, m.content); });
+  if (note) add("user", note);
+  var st = {buf: "", ready: "", done: false, running: false, raw: "", failed: false};
+  var ctl = new AbortController(); c.aborts.push(ctl);
+  function finish(){
+    if (my !== c.gen || CALL !== c) return;
+    c.busy = false; c.turns++; c.userLine = null; c.userHeld = "";
+    var raw = st.raw.replace(/\[quiet\]/gi, "").trim(), hang = /\[hang\s*up\]|\[hangup\]/i.test(raw);
+    raw = raw.replace(/\[hang\s*up\]|\[hangup\]/gi, "").trim();
+    if (callSpoken(raw)) c.hist.push(c.replyHist = {role: "assistant", content: raw});
+    else if (!st.failed) c.hist.push({role: "assistant", content: "[quiet]"});
+    c.quietAt = Date.now();
+    callPaintState();
+    if (hang) {
+      L("call", c.ch.name + " ended the call", true);
+      c.hangT = setInterval(function(){ if (CALL !== c) { clearInterval(c.hangT); return; } if (!callSpeaking()) { clearInterval(c.hangT); callStatus(c.ch.name + " hung up"); endCall(); } }, 200);
+    }
+  }
+  function pump(){
+    if (my !== c.gen || CALL !== c || st.running) return;
+    var text = st.ready; st.ready = "";
+    if (st.done) { text += st.buf; st.buf = ""; }
+    if (!callSpoken(text)) { if (st.done) finish(); return; }
+    st.running = true;
+    ecallSpeak(c, my, text).catch(function(e){
+      if (my !== c.gen || CALL !== c) return;
+      st.failed = true;
+      L("call", "speaking failed: " + (e && e.message || e), true);
+      callStatus(String(e && e.message || e), true);
+    }).then(function(){ st.running = false; pump(); });
+  }
+  c.busy = true;
+  callLLM(msgs, function(d){
+    if (my !== c.gen) return;
+    st.raw += d; st.buf += d;
+    /* everything up to the last sentence end is ready to be spoken */
+    var m = st.buf.match(/^[\s\S]*[.!?…]["'”’)\]]*(?=\s)/);
+    if (m && callSpoken(m[0]).length >= 2) { st.ready += m[0]; st.buf = st.buf.slice(m[0].length); pump(); }
+  }, ctl.signal).then(function(){ st.done = true; pump(); }).catch(function(e){
+    if (my !== c.gen || CALL !== c) return;
+    st.done = true; st.failed = true;
+    L("call", "the text model failed mid-call: " + (e && e.message || e), true);
+    if (!st.raw) callStatus("Couldn’t get an answer — say it again", true);
+    pump();
+  });
+}
+/* the user is talking: whatever the character was saying or about to say stops */
+function ecallInterrupt(){
+  var c = CALL; if (!c || !c.el) return;
+  var speaking = callSpeaking(), was = c.busy || speaking;
+  if (!was) return;
+  c.gen++; c.busy = false;
+  c.aborts.splice(0).forEach(function(a){ try { a.abort(); } catch (e) {} });
+  c.srcs.splice(0).forEach(function(s){ try { s.onended = null; s.stop(); } catch (e) {} });
+  var now = c.ctx.currentTime, heard = c.said.filter(function(p){ return p.at && p.at <= now; }).map(function(p){ return p.text; }).join(" ").trim();
+  c.playAt = 0;
+  if (c.replyLine) {
+    var cutNote = heard + "— [" + userName() + " cut in here]";
+    if (heard) {
+      c.replyLine.text = heard + "—"; c.cuts++;
+      if (c.replyHist) c.replyHist.content = cutNote; else c.hist.push({role: "assistant", content: cutNote});
+    } else {
+      var k = c.lines.indexOf(c.replyLine); if (k >= 0) c.lines.splice(k, 1);
+      var hk = c.replyHist ? c.hist.indexOf(c.replyHist) : -1; if (hk >= 0) c.hist.splice(hk, 1);
+    }
+    c.replyLine = null; c.replyHist = null; c.said = []; callCaption();
+  }
+  c.heard = false;
+}
+function ecallEvent(ev){
+  var c = CALL; if (!c) return;
+  var t = String(ev.message_type || ev.type || ""), text = String(ev.text || ev.transcript || "").trim();
+  if (t === "session_started") { ecallLive(); }
+  else if (t === "partial_transcript") {
+    if (text.length < 3) return;
+    c.nudged = false; c.quietAt = 0;
+    ecallInterrupt();
+    if (!c.userLine) { c.userLine = {who: "me", id: "u" + Date.now(), text: ""}; c.lines.push(c.userLine); }
+    c.userLine.text = ((c.userHeld ? c.userHeld + " " : "") + text).trim(); callCaption(); callStatus("Listening");
+  }
+  else if (/^committed_transcript/.test(t)) {
+    if (!text || (c.lastCommit === text && Date.now() - c.lastCommitAt < 1500)) return;   // both the plain and the timestamped form may arrive
+    c.lastCommit = text; c.lastCommitAt = Date.now();
+    ecallInterrupt();
+    /* they went on talking before the answer began: it is one turn, not two */
+    var lastH = c.hist[c.hist.length - 1];
+    if (lastH && lastH.role === "user") lastH.content += " " + text; else c.hist.push({role: "user", content: text});
+    if (!c.userLine) { c.userLine = {who: "me", id: "u" + Date.now(), text: ""}; c.lines.push(c.userLine); }
+    c.userLine.text = c.hist[c.hist.length - 1].content; c.userHeld = c.userLine.text;
+    callCaption();
+    ecallReply();
+  }
+  else if (/error/i.test(t)) {
+    var msg = String(ev.error || ev.message || ev.detail || t).slice(0, 200);
+    L("call", "error from ElevenLabs listening: " + t + " — " + msg, true);
+    if (!c.live) c.failWith("ElevenLabs wouldn’t start listening: " + msg);
+    else callStatus(msg, true);
+  }
+}
+function ecallLive(){
+  var c = CALL; if (!c || c.live) return;
+  c.live = true; c.t0 = Date.now();
+  callTimer = setInterval(function(){
+    if (CALL !== c) return;
+    var s = Math.floor((Date.now() - c.t0) / 1000);
+    $("call-time").textContent = ("0" + Math.floor(s / 60)).slice(-2) + ":" + ("0" + (s % 60)).slice(-2);
+    /* a long silence on the line: they may say something, or let it be */
+    if (!c.busy && !callSpeaking() && !c.nudged && c.quietAt && Date.now() - c.quietAt > 25000 && !c.muted) {
+      c.nudged = true;
+      ecallReply("[Neither of you has said anything for about half a minute. If it is a comfortable silence, answer only [quiet]. Otherwise say something small, the way you would on the phone — check they are still there, or pick up a thread.]");
+    }
+  }, 500);
+  callStatus("Ringing…");
+  ecallReply("[The call has just connected: " + userName() + " is calling you. Pick up the way you would right now, given what you are in the middle of. A few words.]");
+}
+function startCallEl(ch, convo){
+  var id = ch.id;
+  if (!useLLM()) { toast("Calls need the text model — add its key under Settings › Engines & keys"); return; }
+  if (!ch.evoice) { openVoiceSheet(ch); toast("Choose a voice for " + ch.name + " first"); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.WebSocket) { toast("This device can’t open the microphone here"); return; }
+  callScreen(ch);
+  var c = CALL = {el: true, ch: ch, id: id, voice: ch.evoice, t0: 0, lines: [], srcs: [], lat: [], turns: 0, cuts: 0, muted: false,
+    hist: [], said: [], aborts: [], gen: 0, chars: 0, busy: false, quietAt: 0,
+    seed: (S.msgs[id] || []).filter(function(m){ return (m.who === "me" || m.who === "them") && (m.text || "").trim(); }).slice(-10)
+      .map(function(m){ return {who: m.who, text: String(m.text).slice(0, 600)}; })};
+  show("v-call"); callStatus("Opening the microphone…");
+  setBusyShell(true);
+  var fail = c.failWith = function(why){
+    if (CALL !== c) return;
+    L("call", "call with " + ch.name + " didn’t connect: " + why, true);
+    callStatus(why, true); callCleanup();
+  };
+  navigator.mediaDevices.getUserMedia({audio: xai().callHQ
+      ? {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}
+      : {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
+  .then(function(stream){
+    if (CALL !== c) { stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+    c.stream = stream;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    try { c.ctx = new AC({sampleRate: 24000}); } catch (e) { c.ctx = new AC(); }
+    if (c.ctx.state === "suspended") c.ctx.resume();
+    c.inRate = [8000, 16000, 22050, 24000, 44100, 48000].indexOf(c.ctx.sampleRate) >= 0 ? c.ctx.sampleRate : 16000;
+    callStatus("Connecting…");
+    return Promise.all([
+      elJSON("/v1/single-use-token/realtime_scribe", {method: "POST", headers: elHeaders()}),
+      elPickModel()
+    ]).then(function(r){
+      if (CALL !== c) return;
+      var token = r[0] && r[0].token;
+      if (!token) throw new Error("ElevenLabs gave no listening token.");
+      var ws = c.ws = new WebSocket(EL_WSS + "?model_id=" + EL_STT_MODEL + "&token=" + encodeURIComponent(token) +
+        "&audio_format=pcm_" + c.inRate + "&commit_strategy=vad&vad_silence_threshold_secs=0.7");
+      ws.onopen = function(){
+        var srcNode = c.ctx.createMediaStreamSource(stream);
+        var proc = c.proc = c.ctx.createScriptProcessor(c.ctx.sampleRate >= 44100 ? 4096 : 2048, 1, 1);
+        var hush = c.ctx.createGain(); hush.gain.value = 0;
+        proc.onaudioprocess = function(e){
+          if (CALL !== c || ws.readyState !== 1) return;
+          var f = e.inputBuffer.getChannelData(0);
+          if (c.muted) f = new Float32Array(f.length);          // silence keeps the line open
+          ws.send(JSON.stringify({message_type: "input_audio_chunk", audio_base_64: b64OfPcm(f, c.ctx.sampleRate, c.inRate), commit: false, sample_rate: c.inRate}));
+        };
+        srcNode.connect(proc); proc.connect(hush); hush.connect(c.ctx.destination);
+        c.nodes = [srcNode, proc, hush];
+        /* the service says when it is ready; if that message has another name, carry on anyway */
+        setTimeout(function(){ if (CALL === c && !c.live && ws.readyState === 1) ecallLive(); }, 1500);
+      };
+      ws.onmessage = function(m){
+        if (typeof m.data !== "string") return;
+        var ev = null; try { ev = JSON.parse(m.data); } catch (e) { return; }
+        try { ecallEvent(ev); } catch (e) { L("call", "event " + (ev.message_type || "?") + " threw: " + e.message, true); }
+      };
+      ws.onclose = function(e){
+        if (CALL !== c || c.ending) return;
+        if (!c.live) fail("ElevenLabs closed the listening connection" + (e && e.code ? " (" + e.code + (e.reason ? ": " + e.reason : "") + ")" : "") + ".");
+        else { callStatus("The call dropped", true); endCall(true); }
+      };
+    });
+  }).catch(function(e){
+    var m = String(e && e.message || e);
+    fail(/NotAllowed|Permission|denied/i.test((e && e.name) + m) ? "Microphone permission was refused. Allow it for this app and call again." : m);
+  });
+}
+function callScreen(ch){
+  setAvatar($("call-av"), ch);
+  $("call-name").textContent = ch.name;
+  var wave = $("wave"); wave.innerHTML = ""; wave.classList.add("quiet");
+  for (var i = 0; i < 26; i++) {
+    var bar = document.createElement("i");
+    bar.style.animationDelay = (Math.random() * 1.1).toFixed(2) + "s";
+    bar.style.animationDuration = (0.8 + Math.random() * 0.7).toFixed(2) + "s";
+    wave.appendChild(bar);
+  }
+  $("call-time").textContent = "00:00"; $("call-cap").innerHTML = ""; $("call-lat").textContent = "";
+  $("call-mute").classList.remove("on"); $("call-mute").querySelector(".msr").textContent = "mic";
+  $("call-voice").textContent = "Voice: " + voiceLabel(ch);
+}
 function startCall(id){
   var ch = getChar(id), convo = getConvo(id); if (!ch || !convo || CALL) return;
-  if (!xaiReady()) { toast("Voice calls use Grok Voice — add your xAI key under Settings › Engines & keys"); return; }
+  var eng = callEngine();
+  if (!eng) { openVoiceSheet(ch); toast("Calls use ElevenLabs — add your key here"); return; }
+  if (eng === "el") { startCallEl(ch, convo); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.WebSocket) { toast("This device can’t open the microphone here"); return; }
   setAvatar($("call-av"), ch);
   $("call-name").textContent = ch.name;
@@ -10338,6 +10779,7 @@ function callCleanup(){
   var c = CALL; if (!c) return;
   clearInterval(callTimer); callTimer = null;
   c.ending = true;
+  try { (c.aborts || []).forEach(function(a){ a.abort(); }); clearInterval(c.hangT); } catch (e) {}
   try { c.srcs.forEach(function(s){ s.onended = null; s.stop(); }); } catch (e) {}
   try { if (c.proc) c.proc.onaudioprocess = null; (c.nodes || []).forEach(function(n){ n.disconnect(); }); } catch (e) {}
   try { if (c.stream) c.stream.getTracks().forEach(function(t){ t.stop(); }); } catch (e) {}
@@ -10357,7 +10799,8 @@ function endCall(keepOpen){
   var lat = c.lat.slice().sort(function(a, b){ return a - b; }), med = lat.length ? lat[Math.floor(lat.length / 2)] : 0;
   L("call", "call with " + c.ch.name + ": " + Math.floor(secsOn / 60) + "m" + ("0" + secsOn % 60).slice(-2) + ", " + c.turns + " replies" +
     (lat.length ? ", replies started in " + (med / 1000).toFixed(1) + " s typically (slowest " + (lat[lat.length - 1] / 1000).toFixed(1) + " s)" : "") +
-    ", interrupted " + c.cuts + " time" + (c.cuts === 1 ? "" : "s") + ", audio ran dry " + (c.gaps || 0) + "x" + (xai().callHQ ? ", headphones sound" : "") + " — about $" + (secsOn / 60 * 0.08).toFixed(2), true);
+    ", interrupted " + c.cuts + " time" + (c.cuts === 1 ? "" : "s") + ", audio ran dry " + (c.gaps || 0) + "x" + (xai().callHQ ? ", headphones sound" : "") +
+    (c.el ? " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken" : " — about $" + (secsOn / 60 * 0.08).toFixed(2)), true);
   /* the call becomes part of the conversation, so it is remembered */
   if (said.length) {
     (S.msgs[c.id] = S.msgs[c.id] || []).push({who: "time", text: "Voice call · " + (secsOn < 60 ? secsOn + " sec" : Math.round(secsOn / 60) + " min"),
@@ -10377,7 +10820,10 @@ function endCall(keepOpen){
    saying the character's own opening line. Voices cloned in the xAI console
    belong to the key's team and are listed first. */
 var CALLVOICES = null, VOICE_PLAY = null;
-function voiceLabel(ch){ return (ch && (ch.voiceName || ch.voice)) || "Eve"; }
+function voiceLabel(ch){
+  if (callEngine() === "grok") return (ch && (ch.voiceName || ch.voice)) || "Eve";
+  return (ch && ch.evoice && (ch.evoiceName || "Chosen")) || "Not chosen";
+}
 function voiceStop(){
   if (!VOICE_PLAY) return;
   try { VOICE_PLAY.a.pause(); URL.revokeObjectURL(VOICE_PLAY.a.src); } catch (e) {}
@@ -10428,10 +10874,10 @@ function voicePreview(ch, vid, done){
   });
 }
 /* ---- making a voice ----
-   Two ways in, both ending at the same place: an audio sample becomes the
-   character's voice through xAI's voice cloning. The sample is either a file
-   the user already has, or one made here by describing the voice to
-   ElevenLabs' voice design. */
+   Two ways in, both on ElevenLabs: clone a voice from an audio file the user
+   already has, or describe one and have it designed. Either way the result
+   is a voice on their ElevenLabs account, which is what the character speaks
+   with on calls. */
 var ELEVEN_DESIGN_URL = "https://api.elevenlabs.io/v1/text-to-voice/design";
 var VOICE_SAMPLE_TEXT = "Hey, it's me. I was just thinking about you, actually. So, okay, you will not believe the day I've had. " +
   "I woke up late, which never happens, and then the coffee machine decided today was the day to give up. Honestly? I laughed. " +
@@ -10445,29 +10891,6 @@ function b64Blob(b64, type){
   var bin = atob(b64 || ""), u = new Uint8Array(bin.length);
   for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
   return new Blob([u], {type: type || "audio/mpeg"});
-}
-/* an audio file -> a voice on the xAI account */
-function voiceClone(ch, blob, fname, cb){
-  if (!xaiReady()) { cb("Add your xAI key in Engines & keys first."); return; }
-  var fd = new FormData();
-  fd.append("file", blob, fname || "sample.mp3");
-  fd.append("name", (ch.name + " voice").slice(0, 60));
-  fd.append("use_case", "characters");
-  fetch(XAI_CUSTOM_URL, {method: "POST", headers: {"Authorization": "Bearer " + xai().key.trim()}, body: fd})
-  .then(function(r){ return r.text().then(function(tx){
-    var j = null; try { j = JSON.parse(tx); } catch (e) {}
-    if (!r.ok) {
-      L("call", "voice clone refused (HTTP " + r.status + "): " + String(tx).slice(0, 300), true);
-      throw new Error(r.status === 401 || r.status === 403 || r.status === 404
-        ? "xAI refused to create the voice (HTTP " + r.status + "). Creating voices from the app needs API access that xAI gives to Enterprise teams; on other accounts, clone it in the xAI console and paste the voice ID."
-        : r.status === 413 ? "That file is too large. xAI takes up to 120 seconds of audio."
-        : "xAI couldn’t create the voice (HTTP " + r.status + "): " + clip((j && (j.error && (j.error.message || j.error) || j.message)) || tx, 160));
-    }
-    var v = j && (j.voice || j), id = v && (v.voice_id || v.id);
-    if (!id) { L("call", "voice clone: no id in " + String(tx).slice(0, 300), true); throw new Error("xAI answered without a voice ID — see Troubleshooting logs."); }
-    L("call", "voice created for " + ch.name + ": " + id, true);
-    cb(null, id, v.name || (ch.name + " voice"));
-  }); }).catch(function(e){ cb(String(e && e.message || e)); });
 }
 /* a description -> a few candidate voices, each as an audio clip */
 function voiceDesign(desc, cb){
@@ -10529,22 +10952,45 @@ function openVoiceSheet(who){
   var inCall = !!(CALL && CALL.ch === ch && $("v-call").classList.contains("on"));
   var sh = $("asheet"), note = "", view = "main", busy = "";
   var gen = {desc: ch.voiceDesc || "", list: []};
+  function grok(){ return callEngine() === "grok"; }
   function pick(v, name){
-    ch.voice = v; ch.voiceName = name || v;
+    if (grok()) { ch.voice = v; ch.voiceName = name || v; }
+    else { ch.evoice = v; ch.evoiceName = name || "Chosen"; }
     if (ch.custom || ch.edited) ch.edited = true;
     save();
     if ($("pf-voice-val") && profId === ch.id) $("pf-voice-val").textContent = voiceLabel(ch);
     if (CALL && CALL.ch === ch) $("call-voice").textContent = "Voice: " + voiceLabel(ch);
   }
+  function done(err, id, name){
+    busy = "";
+    if (err) note = err;
+    else { pick(id, name); ELVOICES = null; note = "Voice ready. Tap Listen to hear it."; elVoicesFetch(function(){ paint(); }); }
+    paint();
+  }
   function clone(blob, fname){
     if (busy) return;
-    if (blob.size > 25 * 1024 * 1024) { note = "That file is too large. Use a clip of up to two minutes."; paint(); return; }
+    if (!elevenKey()) { note = "Add your ElevenLabs API key first."; paint(); return; }
+    if (blob.size > 11 * 1024 * 1024) { note = "That file is too large. Use a clean clip of one to two minutes."; paint(); return; }
     view = "main"; busy = "Creating " + ch.name + "’s voice from the sample…"; note = ""; voiceStop(); paint();
-    voiceClone(ch, blob, fname, function(err, id, name){
-      busy = "";
-      if (err) note = err;
-      else { pick(id, name); CALLVOICES = null; note = "Voice created. Tap Listen to hear it."; voiceFetch(function(){ paint(); }); }
-      paint();
+    elClone(ch, blob, fname, done);
+  }
+  /* plays a clip from a link or from a request that returns one; tapping again stops it */
+  function play(key, src){
+    var same = VOICE_PLAY && VOICE_PLAY.v === key;
+    voiceStop();
+    if (same) { paint(); return; }
+    var tok = VOICE_PLAY = {v: key, a: new Audio()};
+    note = ""; paint();
+    Promise.resolve(typeof src === "function" ? src() : src).then(function(x){
+      if (VOICE_PLAY !== tok) return;
+      tok.a.src = typeof x === "string" ? x : URL.createObjectURL(x);
+      tok.a.onended = function(){ if (VOICE_PLAY === tok) { voiceStop(); paint(); } };
+      return tok.a.play();
+    }).catch(function(e){
+      if (VOICE_PLAY !== tok) return;
+      voiceStop();
+      L("call", "voice sample failed (" + key + "): " + (e && e.message || e), true);
+      note = String(e && e.message || "Couldn’t play that voice."); paint();
     });
   }
   function row(id, icon, lbl, val){
@@ -10564,37 +11010,51 @@ function openVoiceSheet(who){
         (inCall ? '' : '<button class="vplay" data-p="' + esc(v.voice_id) + '">' + (VOICE_PLAY && VOICE_PLAY.v === v.voice_id ? "Stop" : "Listen") + '</button>') +
         '</div>'; }).join("") + '</div>';
   }
-  function wireRows(){
+  function wireRows(list){
     sh.querySelectorAll("[data-v]").forEach(function(b){ b.onclick = function(){ pick(b.dataset.v, b.dataset.n); paint(); }; });
     sh.querySelectorAll("[data-p]").forEach(function(b){
-      b.onclick = function(){ voicePreview(ch, b.dataset.p, function(msg){ note = msg; paint(); }); };
+      b.onclick = function(){
+        var vid = b.dataset.p;
+        if (grok()) { voicePreview(ch, vid, function(msg){ note = msg; paint(); }); return; }
+        var v = (list || []).filter(function(x){ return x.voice_id === vid; })[0];
+        play(vid, v && v.preview ? v.preview : function(){ return elSay(vid, voiceLine(ch)); });
+      };
     });
   }
+  function askKey(){
+    var k = prompt("ElevenLabs API key:", elevenKey());
+    if (k === null) return;
+    xai().eleven = k.trim(); EL_MODEL = ""; ELVOICES = null; save();
+    note = elevenKey() ? "" : "Key removed.";
+    if (elevenKey()) elVoicesFetch(function(err){ if (err) note = String(err.message || err); paint(); });
+    paint();
+  }
   function paintMain(){
-    var cur = ch.voice || "eve";
-    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">' + esc(ch.name) + '’s voice' + (inCall ? '. Applies from the next call.' : '') + '</div>' +
-      noteHTML() +
-      voiceRows([{voice_id: cur, name: voiceLabel(ch)}], cur) +
-      '<div class="vmake">' +
+    var g = grok(), cur = g ? (ch.voice || "eve") : ch.evoice;
+    var h = '<div class="grip"></div><div class="as-msg full">' + esc(ch.name) + '’s voice' + (inCall ? '. Applies from the next call.' : '') + '</div>' + noteHTML();
+    if (cur) h += voiceRows([{voice_id: cur, name: voiceLabel(ch)}], cur);
+    else if (elevenKey()) h += '<div class="phint" style="padding:8px 4px">No voice yet. Make one below, or pick from the list.</div>';
+    if (!elevenKey()) h += '<div class="phint" style="padding:8px 4px">Voices and calls use ElevenLabs.</div>' + row("voice-key", "add", "Add your ElevenLabs key", "");
+    else h += '<div class="vmake">' +
       '<button class="vopt" id="voice-sample"><span class="msr">mic</span><b>Voice sample</b><small>Clone from an audio file</small></button>' +
-      '<button class="vopt" id="voice-gen"><span class="msr">edit</span><b>Voice generator</b><small>Describe a voice, then clone it</small></button>' +
+      '<button class="vopt" id="voice-gen"><span class="msr">edit</span><b>Voice generator</b><small>Describe a voice and create it</small></button>' +
       '</div><input type="file" id="voice-file" accept="audio/*" style="display:none">' +
-      row("voice-built", "person", "Built-in voices", CALLVOICES ? String(CALLVOICES.length) : "") +
-      row("voice-id", "add", "Use a voice ID", "from the xAI console") +
-      row("call-hq", "mic", "Headphones sound", xai().callHQ ? "on — full quality" : "off — speaker-safe") +
-      row("call-think", "psychology", "Think before answering", xai().callThink ? "on — slower" : "off — fastest");
+      row("voice-built", "person", g ? "Grok voices" : "ElevenLabs voices", (g ? CALLVOICES : ELVOICES) ? String((g ? CALLVOICES : ELVOICES).length) : "") +
+      row("voice-key", "lock", "ElevenLabs key", "saved");
+    if (xaiReady() && elevenKey()) h += row("call-engine", "call", "Calls run on", g ? "Grok Voice" : "ElevenLabs");
+    h += row("call-hq", "mic", "Headphones sound", xai().callHQ ? "on — full quality" : "off — speaker-safe");
+    if (g) h += row("call-think", "psychology", "Think before answering", xai().callThink ? "on — slower" : "off — fastest");
+    sh.innerHTML = h;
     wireRows();
-    $("voice-sample").onclick = function(){ if (!busy) $("voice-file").click(); };
-    $("voice-file").onchange = function(){ var f = this.files && this.files[0]; this.value = ""; if (f) clone(f, f.name); };
-    $("voice-gen").onclick = function(){ if (busy) return; view = "gen"; note = ""; voiceStop(); paint(); };
-    $("voice-built").onclick = function(){ view = "built"; note = CALLVOICES ? "" : (xaiReady() ? "Loading voices…" : "Add your xAI key in Engines & keys to load the voices."); paint(); };
-    $("voice-id").onclick = function(){
-      var v = (prompt("Voice ID from the xAI console (three-dot menu on the voice → Copy Voice ID):", "") || "").trim();
-      if (!v) return;
-      var nm = (prompt("A name to show for this voice:", v) || v).trim();
-      pick(v, nm); paint();
-    };
-    $("call-think").onclick = function(){ xai().callThink = !xai().callThink; save(); paint(); };
+    $("voice-key").onclick = askKey;
+    if ($("voice-sample")) {
+      $("voice-sample").onclick = function(){ if (!busy) $("voice-file").click(); };
+      $("voice-file").onchange = function(){ var f = this.files && this.files[0]; this.value = ""; if (f) clone(f, f.name); };
+      $("voice-gen").onclick = function(){ if (busy) return; view = "gen"; note = ""; voiceStop(); paint(); };
+      $("voice-built").onclick = function(){ view = "built"; note = (grok() ? CALLVOICES : ELVOICES) ? "" : "Loading voices…"; paint(); load(); };
+    }
+    if ($("call-engine")) $("call-engine").onclick = function(){ xai().callGrok = !xai().callGrok; save(); note = ""; paint(); load(); if ($("pf-voice-val") && profId === ch.id) $("pf-voice-val").textContent = voiceLabel(ch); };
+    if ($("call-think")) $("call-think").onclick = function(){ xai().callThink = !xai().callThink; save(); paint(); };
     $("call-hq").onclick = function(){
       xai().callHQ = !xai().callHQ; save();
       note = xai().callHQ ? "Headphones sound is on: only use it with headphones. Applies from the next call."
@@ -10603,17 +11063,16 @@ function openVoiceSheet(who){
     };
   }
   function paintBuilt(){
-    var list = CALLVOICES || [], cur = ch.voice || "eve";
-    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">Built-in voices. Listen to try one, tap a name to choose it.</div>' +
+    var g = grok(), list = (g ? CALLVOICES : ELVOICES) || [], cur = g ? (ch.voice || "eve") : ch.evoice;
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">Listen to try a voice, tap its name to choose it.</div>' +
       noteHTML() + voiceRows(list, cur) + row("voice-back", "arrow_back_ios_new", "Back", "");
-    wireRows();
+    wireRows(list);
     $("voice-back").onclick = function(){ view = "main"; note = ""; voiceStop(); paint(); };
   }
   function paintGen(){
     sh.innerHTML = '<div class="grip"></div><div class="as-msg full">Voice generator. Describe how ' + esc(ch.name) + ' sounds.</div>' +
       noteHTML() +
       '<textarea id="vg-desc" class="srvinput vgdesc" rows="5" maxlength="1000" placeholder="e.g. A woman in her thirties with a soft Irish accent, warm and a little husky, unhurried, smiling as she talks. Clean studio recording.">' + esc(gen.desc) + '</textarea>' +
-      (elevenKey() ? '' : '<input id="vg-key" class="srvinput" type="password" autocomplete="off" placeholder="ElevenLabs API key" style="margin-top:8px">') +
       '<div class="srvbtns"><button class="vghost" id="vg-suggest"' + (busy ? " disabled" : "") + '>Suggest description</button>' +
       '<button class="use" id="vg-make"' + (busy ? " disabled" : "") + '>Generate</button></div>' +
       (gen.list.length ? '<div class="vlist">' + gen.list.map(function(p, i){
@@ -10624,42 +11083,34 @@ function openVoiceSheet(who){
       row("voice-back", "arrow_back_ios_new", "Back", "");
     var ta = $("vg-desc");
     ta.oninput = function(){ gen.desc = ta.value; };
-    if ($("vg-key")) $("vg-key").onchange = function(){ xai().eleven = this.value.trim(); save(); };
     $("voice-back").onclick = function(){ view = "main"; note = ""; voiceStop(); paint(); };
     $("vg-suggest").onclick = function(){
       busy = "Drafting a description…"; note = ""; paint();
       voiceSuggest(ch, function(err, text){ busy = ""; if (err) note = err; else gen.desc = text; if (view === "gen") paint(); });
     };
     $("vg-make").onclick = function(){
-      if ($("vg-key") && $("vg-key").value.trim()) { xai().eleven = $("vg-key").value.trim(); save(); }
       var d = (gen.desc || "").trim();
-      if (!elevenKey()) { note = "Add your ElevenLabs API key to generate a voice."; paint(); return; }
       if (d.length < 20) { note = "Describe the voice in a little more detail (at least 20 characters)."; paint(); return; }
       ch.voiceDesc = d; save();
       busy = "Generating voices… this takes a little while."; note = ""; voiceStop(); paint();
       voiceDesign(d, function(err, list){
         busy = "";
-        if (err) note = err; else { gen.list = list; note = "Listen, then tap Use to make it " + ch.name + "’s voice."; }
+        if (err) note = err; else { gen.list = list; note = "Listen, then tap Use to make it " + ch.name + "’s voice. Save keeps the audio file."; }
         if (view === "gen") paint();
       });
     };
-    sh.querySelectorAll("[data-gp]").forEach(function(b){ b.onclick = function(){
-      var i = +b.dataset.gp, same = VOICE_PLAY && VOICE_PLAY.v === "gen" + i;
-      voiceStop();
-      if (!same) {
-        var tok = VOICE_PLAY = {v: "gen" + i, a: new Audio()};
-        tok.a.src = URL.createObjectURL(b64Blob(gen.list[i].b64, gen.list[i].type));
-        tok.a.onended = function(){ if (VOICE_PLAY === tok) { voiceStop(); if (view === "gen") paint(); } };
-        var pr = tok.a.play(); if (pr && pr.catch) pr.catch(function(){});
-      }
-      paint();
-    }; });
     function fname(i){ return ch.name.replace(/[^\w-]+/g, "_") + "-voice-" + (i + 1) + ".mp3"; }
+    sh.querySelectorAll("[data-gp]").forEach(function(b){ b.onclick = function(){
+      var i = +b.dataset.gp; play("gen" + i, b64Blob(gen.list[i].b64, gen.list[i].type));
+    }; });
     sh.querySelectorAll("[data-gs]").forEach(function(b){ b.onclick = function(){
       var i = +b.dataset.gs; voiceShare(b64Blob(gen.list[i].b64, gen.list[i].type), fname(i));
     }; });
     sh.querySelectorAll("[data-gu]").forEach(function(b){ b.onclick = function(){
-      var i = +b.dataset.gu; clone(b64Blob(gen.list[i].b64, gen.list[i].type), fname(i));
+      if (busy) return;
+      var i = +b.dataset.gu;
+      view = "main"; busy = "Saving " + ch.name + "’s voice…"; note = ""; voiceStop(); paint();
+      elKeepDesigned(ch, gen.list[i], ch.voiceDesc || gen.desc, done);
     }; });
   }
   function paint(){
@@ -10668,13 +11119,15 @@ function openVoiceSheet(who){
     if (view === "gen") paintGen(); else if (view === "built") paintBuilt(); else paintMain();
     sh.scrollTop = st;
   }
+  function load(){
+    function fin(err){ if (view === "built") note = err ? "Couldn’t load the voice list." : ""; paint(); }
+    if (grok()) { if (!CALLVOICES) voiceFetch(fin); }
+    else if (elevenKey() && !ELVOICES) elVoicesFetch(fin);
+  }
   sh.classList.add("voicesheet");
   paint();
   openSheet();
-  if (xaiReady()) voiceFetch(function(err){
-    if (view === "built") note = err ? "Couldn’t load the voice list." : "";
-    paint();
-  });
+  load();
 }
 
 /* ================= settings / update flow ================= */
@@ -10927,7 +11380,7 @@ function initSettings(){
   }
   applyTheme();
   $("about-note").innerHTML =
-    "Everything is stored on this device. Text goes to Z.ai, pictures and calls to xAI.";
+    "Everything is stored on this device. Text goes to Z.ai, pictures to xAI, calls to ElevenLabs.";
 }
 function doUpdateFlow(){
   var card = $("upcard");
@@ -11072,7 +11525,7 @@ else {
       if (ch.lifeDay) merged.lifeDay = ch.lifeDay;
       if (ch.calWritten) merged.calWritten = true;
       if (ch.lifeLogT) merged.lifeLogT = ch.lifeLogT;
-      ["bond","reach","owed","linger","socDay","socN","places","placeFor","home","area","voice","voiceName","voiceDesc"].forEach(function(k){
+      ["bond","reach","owed","linger","socDay","socN","places","placeFor","home","area","voice","voiceName","voiceDesc","evoice","evoiceName"].forEach(function(k){
         if (ch[k] !== undefined) merged[k] = ch[k];
       });
       if (ch.refimgs) merged.refimgs = ch.refimgs;
