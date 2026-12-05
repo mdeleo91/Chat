@@ -10752,7 +10752,7 @@ function startCallEl(ch, convo){
       var token = r[0] && r[0].token;
       if (!token) throw new Error("ElevenLabs gave no listening token.");
       var ws = c.ws = new WebSocket(EL_WSS + "?model_id=" + EL_STT_MODEL + "&token=" + encodeURIComponent(token) +
-        "&audio_format=pcm_" + c.inRate + "&commit_strategy=vad&vad_silence_threshold_secs=0.7");
+        "&audio_format=pcm_" + c.inRate + callLangParam() + "&commit_strategy=vad&vad_silence_threshold_secs=0.7");
       ws.onopen = function(){
         var srcNode = c.ctx.createMediaStreamSource(stream);
         var proc = c.proc = c.ctx.createScriptProcessor(c.ctx.sampleRate >= 44100 ? 4096 : 2048, 1, 1);
@@ -10784,7 +10784,14 @@ function startCallEl(ch, convo){
     fail(/NotAllowed|Permission|denied/i.test((e && e.name) + m) ? "Microphone permission was refused. Allow it for this app and call again." : m);
   });
 }
+/* the language the user speaks on calls: the phone's. Without it the
+   listener guesses per phrase and a short "oh, okay" can come back in
+   another language entirely. */
+function callLang(){ var m = /^[a-z]{2,3}/i.exec(navigator.language || "en"); return (m ? m[0] : "en").toLowerCase(); }
+function callLangParam(){ return "&language_code=" + callLang(); }
 function callScreen(ch){
+  var hd = document.querySelector("#v-call .callhead");
+  if (hd) hd.textContent = "Voice call · " + (callEngine() === "grok" ? "Grok Voice" : "ElevenLabs");
   setAvatar($("call-av"), ch);
   $("call-name").textContent = ch.name;
   var wave = $("wave"); wave.innerHTML = ""; wave.classList.add("quiet");
@@ -10851,7 +10858,7 @@ function startCall(id){
           voice: ch.voice || "eve", instructions: callPrompt(ch, convo),
           reasoning: {effort: xai().callThink ? "high" : "none"},
           turn_detection: {type: "server_vad"},
-          audio: {input: {format: {type: "audio/pcm", rate: c.inRate}, transcription: {model: "grok-transcribe"}},
+          audio: {input: {format: {type: "audio/pcm", rate: c.inRate}, transcription: {model: "grok-transcribe", language: callLang()}},
                   output: {format: {type: "audio/pcm", rate: 24000}}}}});
         c.t0 = Date.now();
         callTimer = setInterval(function(){
@@ -10889,6 +10896,8 @@ function startCall(id){
 }
 function setBusyShell(on){
   try { if (window.PocketShell && PocketShell.keepAwake) PocketShell.keepAwake(on); } catch (e) {}
+  /* the call carries on while the app is in the background or the screen is off */
+  try { if (window.PocketShell && PocketShell.calling) PocketShell.calling(!!on, on && CALL && CALL.ch ? CALL.ch.name : ""); } catch (e) {}
 }
 function callCleanup(){
   var c = CALL; if (!c) return;

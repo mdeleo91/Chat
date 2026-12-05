@@ -21,6 +21,7 @@ ATTR_IDS = {
     "versionCode": 0x0101021B, "versionName": 0x0101021C,
     "windowSoftInputMode": 0x0101022B, "targetSdkVersion": 0x01010270,
     "hardwareAccelerated": 0x010102D3, "usesCleartextTraffic": 0x010104EC,
+    "foregroundServiceType": 0x01010599,
 }
 
 TYPE_STRING, TYPE_INT_DEC, TYPE_INT_HEX, TYPE_BOOL = 0x03, 0x10, 0x11, 0x12
@@ -156,6 +157,7 @@ def build_manifest(package, version_code, version_name):
           Elem("uses-permission", [A("name", "android.permission.INTERNET")]),
           # GenService: generations keep running while backgrounded/locked
           Elem("uses-permission", [A("name", "android.permission.FOREGROUND_SERVICE")]),
+          Elem("uses-permission", [A("name", "android.permission.FOREGROUND_SERVICE_MICROPHONE")]),
           Elem("uses-permission", [A("name", "android.permission.WAKE_LOCK")]),
           Elem("uses-permission", [A("name", "android.permission.POST_NOTIFICATIONS")]),
           # app lock: the system fingerprint sheet (USE_FINGERPRINT is its pre-9 name)
@@ -193,7 +195,13 @@ def build_manifest(package, version_code, version_name):
               # has a reply or photo generating (PocketShell.working)
               Elem("service",
                 [A("name", package + ".GenService"),
-                 A("exported", False)])
+                 A("exported", False)]),
+              # held for the length of a voice call so it carries on in the
+              # background; "microphone" is what keeps the mic open there
+              Elem("service",
+                [A("name", package + ".CallService"),
+                 A("exported", False),
+                 A("foregroundServiceType", ("hex", 0x80))])
             ])
         ])
     return Writer(root).build()

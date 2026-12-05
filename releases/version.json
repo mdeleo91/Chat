@@ -1,6 +1,6 @@
 {
-  "versionCode": 263,
-  "versionName": "0.99.48",
+  "versionCode": 264,
+  "versionName": "0.99.49",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "When your ElevenLabs voice slots are full, the app clears its own leftover draft voices and tries again. You can also remove your own voices from the ElevenLabs voices list."
+  "notes": "Voice calls keep going when you switch apps or the screen turns off, with a notification to tap back in. Calls now listen in your phone's language instead of guessing."
 }

@@ -82,6 +82,24 @@ public class MainActivity extends Activity {
         }
 
         /**
+         * A voice call is on: CallService keeps the microphone, connection
+         * and sound alive while the user is in another app or the screen is
+         * off. Must be started while the app is in front.
+         */
+        @JavascriptInterface
+        public void calling(final boolean on, final String who) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    Intent it = new Intent(MainActivity.this, CallService.class);
+                    try {
+                        if (on) { it.putExtra("who", who); startService(it); }
+                        else stopService(it);
+                    } catch (Exception ignored) { }
+                }
+            });
+        }
+
+        /**
          * Saves a picture or video (a data: URL) into the phone's own gallery
          * — Pictures/PocketAI or Movies/PocketAI — where Google Photos and
          * every other gallery app picks it up. Returns "ok", "perm" (storage
