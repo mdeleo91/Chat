@@ -1,6 +1,6 @@
 {
-  "versionCode": 272,
-  "versionName": "0.99.57",
+  "versionCode": 273,
+  "versionName": "0.99.58",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Calls now run only on ElevenLabs: Grok Voice is removed, so natural mode and the expressive voice are always used. Fixes icon names printing over rows in the Voice sheet."
+  "notes": "Natural calls can now think with your own text model, the same one as texting, and get the character's full context: example dialogue, family, current scene, memories and the whole recent conversation. You are asked once before your text-model key is saved to your ElevenLabs account."
 }
