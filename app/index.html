@@ -659,6 +659,7 @@
 .vopt small{font-size:12px;opacity:.6;line-height:1.3}
 .vgdesc{resize:none;line-height:1.4;font:inherit;font-size:14px;margin-top:8px}
 div.vpick{justify-content:center}
+.vrow .vplay{min-width:0;padding:0 13px}
 .vghost{background:none;border:1.5px solid var(--line);border-radius:999px;padding:7px 16px;color:var(--ink);font:inherit;font-size:12.5px;font-weight:700}
 .vghost:disabled{opacity:.5}
 .voicesheet .srvbtns{margin:10px 0}
@@ -10375,17 +10376,34 @@ function elClone(ch, blob, fname, cb){
   });
 }
 /* a generated candidate -> a saved voice; if that is refused, clone its clip instead */
-function elKeepDesigned(ch, cand, desc, cb){
+function elKeepDesigned(ch, cand, desc, cb, draft){
   elJSON("/v1/text-to-voice", {method: "POST", headers: elHeaders(true),
-    body: JSON.stringify({voice_name: (ch.name + " · Chat").slice(0, 60), voice_description: clip(desc, 1000), generated_voice_id: cand.id})})
+    body: JSON.stringify({voice_name: (ch.name + (draft ? " · draft" : " · Chat")).slice(0, 60), voice_description: clip(desc, 1000), generated_voice_id: cand.id})})
   .then(function(j){
     if (!j.voice_id) throw new Error("no voice ID");
     L("call", "designed voice saved for " + ch.name + ": " + j.voice_id, true);
     cb(null, j.voice_id, ch.name + "’s voice");
   }).catch(function(e){
+    if (draft) { cb(String(e && e.message || e)); return; }
     L("call", "saving the designed voice failed (" + (e && e.message || e) + ") — cloning its sample instead", true);
     elClone(ch, b64Blob(cand.b64, cand.type), "designed.mp3", cb);
   });
+}
+/* a voice the account owns + what should change -> new candidates that keep
+   its character. Works on designed and cloned voices. */
+function elRemix(voiceId, changes, cb){
+  elJSON("/v1/text-to-voice/" + encodeURIComponent(voiceId) + "/remix", {method: "POST", headers: elHeaders(true),
+    body: JSON.stringify({voice_description: clip(changes, 1000), text: VOICE_SAMPLE_TEXT})})
+  .then(function(j){
+    var out = ((j && j.previews) || []).filter(function(p){ return p && p.audio_base_64; })
+      .map(function(p){ return {id: p.generated_voice_id, b64: p.audio_base_64, type: p.media_type || "audio/mpeg", secs: p.duration_secs}; });
+    if (!out.length) throw new Error("ElevenLabs answered without any audio.");
+    cb(null, out);
+  }).catch(function(e){ L("call", "voice adjust failed: " + (e && e.message || e), true); cb(String(e && e.message || e)); });
+}
+function elDropVoice(id){
+  fetch(EL_API + "/v1/voices/" + encodeURIComponent(id), {method: "DELETE", headers: elHeaders()})
+    .catch(function(e){ L("call", "couldn’t remove draft voice " + id + ": " + (e && e.message || e)); });
 }
 /* one spoken line, as a file, for trying a voice out */
 function elSay(vid, text){
@@ -11005,7 +11023,43 @@ function openVoiceSheet(who){
   var ch = (who && who.id) ? who : (CALL && CALL.ch); if (!ch) return;
   var inCall = !!(CALL && CALL.ch === ch && $("v-call").classList.contains("on"));
   var sh = $("asheet"), note = "", view = "main", busy = "";
-  var gen = {desc: ch.voiceDesc || "", list: []};
+  var gen = {desc: ch.voiceDesc || "", list: [], sel: -1, fix: "", drafts: []};
+  /* drafts saved only so they could be adjusted are removed again, except the one in use */
+  function tidy(keep){
+    gen.drafts.splice(0).forEach(function(id){ if (id !== keep && id !== ch.evoice) elDropVoice(id); });
+  }
+  function adjust(){
+    var fix = (gen.fix || "").trim(), cand = gen.sel >= 0 ? gen.list[gen.sel] : null;
+    if (busy) return;
+    if (!cand && !ch.evoice) { note = "Tap an option first, then say what to change."; paint(); return; }
+    if (fix.length < 5) { note = "Say what should change, e.g. “deeper and slower, less cheerful”."; paint(); return; }
+    var what = cand ? "option " + (gen.sel + 1) : ch.name + "’s current voice";
+    busy = "Adjusting " + what + "… this takes a little while."; note = ""; voiceStop(); paint();
+    function fallback(why){
+      /* no adjusting on this account: make new ones from the description plus the changes */
+      var d = clip(((gen.desc || ch.voiceDesc || "").trim() + " Changes: " + fix).trim(), 1000);
+      if ((gen.desc || ch.voiceDesc || "").trim().length < 20) { busy = ""; note = why; paint(); return; }
+      voiceDesign(d, function(err, list){
+        busy = "";
+        if (err) note = why; else { gen.list = list; gen.sel = -1; note = "Couldn’t adjust that voice directly, so these are new voices from your description plus the changes."; }
+        if (view === "gen") paint();
+      });
+    }
+    function remix(id){
+      elRemix(id, fix, function(err, list){
+        if (err) { fallback(err); return; }
+        busy = ""; gen.list = list; gen.sel = -1; gen.fix = "";
+        note = "Adjusted from " + what + ". Listen, adjust again, or tap Use.";
+        if (view === "gen") paint();
+      });
+    }
+    if (!cand) remix(ch.evoice);
+    else if (cand.saved) remix(cand.saved);
+    else elKeepDesigned(ch, cand, ch.voiceDesc || gen.desc, function(err, id){
+      if (err) { fallback(err); return; }
+      cand.saved = id; gen.drafts.push(id); remix(id);
+    }, true);
+  }
   function grok(){ return callEngine() === "grok"; }
   function pick(v, name){
     if (grok()) { ch.voice = v; ch.voiceName = name || v; }
@@ -11141,11 +11195,19 @@ function openVoiceSheet(who){
       '<div class="srvbtns"><button class="vghost" id="vg-suggest"' + (busy ? " disabled" : "") + '>Suggest description</button>' +
       '<button class="use" id="vg-make"' + (busy ? " disabled" : "") + '>Generate</button></div>' +
       (gen.list.length ? '<div class="vlist">' + gen.list.map(function(p, i){
-        return '<div class="vrow"><div class="vpick"><b>Option ' + (i + 1) + '</b>' + (p.secs ? '<small>' + Math.round(p.secs) + ' sec</small>' : '') + '</div>' +
+        return '<div class="vrow' + (gen.sel === i ? " on" : "") + '"><button class="vpick" data-gsel="' + i + '"><b>Option ' + (i + 1) + '</b>' + (p.secs ? '<small>' + Math.round(p.secs) + ' sec</small>' : '') + '</button>' +
           '<button class="vplay" data-gp="' + i + '">' + (VOICE_PLAY && VOICE_PLAY.v === "gen" + i ? "Stop" : "Listen") + '</button>' +
           '<button class="vplay" data-gs="' + i + '">Save</button>' +
           '<button class="vplay" data-gu="' + i + '">Use</button></div>'; }).join("") + '</div>' : '') +
+      (gen.list.length || ch.evoice ? '<textarea id="vg-fix" class="srvinput vgdesc" rows="2" maxlength="600" placeholder="Not quite right? Say what to change: deeper, slower, less cheerful, more of an accent…">' + esc(gen.fix) + '</textarea>' +
+        '<div class="srvbtns"><button class="use" id="vg-adjust"' + (busy ? " disabled" : "") + '>' +
+        (gen.sel >= 0 ? "Adjust option " + (gen.sel + 1) : ch.evoice ? "Adjust current voice" : "Tap an option to adjust") + '</button></div>' : '') +
       row("voice-back", "arrow_back_ios_new", "Back", "");
+    if ($("vg-fix")) {
+      $("vg-fix").oninput = function(){ gen.fix = this.value; };
+      $("vg-adjust").onclick = adjust;
+    }
+    sh.querySelectorAll("[data-gsel]").forEach(function(b){ b.onclick = function(){ gen.sel = +b.dataset.gsel; paint(); }; });
     var ta = $("vg-desc");
     ta.oninput = function(){ gen.desc = ta.value; };
     $("voice-back").onclick = function(){ view = "main"; note = ""; voiceStop(); paint(); };
@@ -11160,13 +11222,13 @@ function openVoiceSheet(who){
       busy = "Generating voices… this takes a little while."; note = ""; voiceStop(); paint();
       voiceDesign(d, function(err, list){
         busy = "";
-        if (err) note = err; else { gen.list = list; note = "Listen, then tap Use to make it " + ch.name + "’s voice. Save keeps the audio file."; }
+        if (err) note = err; else { gen.list = list; gen.sel = -1; note = "Listen, then tap Use to make it " + ch.name + "’s voice. Save keeps the audio file."; }
         if (view === "gen") paint();
       });
     };
     function fname(i){ return ch.name.replace(/[^\w-]+/g, "_") + "-voice-" + (i + 1) + ".mp3"; }
     sh.querySelectorAll("[data-gp]").forEach(function(b){ b.onclick = function(){
-      var i = +b.dataset.gp; play("gen" + i, b64Blob(gen.list[i].b64, gen.list[i].type));
+      var i = +b.dataset.gp; gen.sel = i; play("gen" + i, b64Blob(gen.list[i].b64, gen.list[i].type));
     }; });
     sh.querySelectorAll("[data-gs]").forEach(function(b){ b.onclick = function(){
       var i = +b.dataset.gs; voiceShare(b64Blob(gen.list[i].b64, gen.list[i].type), fname(i));
@@ -11175,7 +11237,9 @@ function openVoiceSheet(who){
       if (busy) return;
       var i = +b.dataset.gu;
       view = "main"; busy = "Saving " + ch.name + "’s voice…"; note = ""; voiceStop(); paint();
-      elKeepDesigned(ch, gen.list[i], ch.voiceDesc || gen.desc, done);
+      var cd = gen.list[i];
+      if (cd.saved) { tidy(cd.saved); done(null, cd.saved, ch.name + "’s voice"); }
+      else elKeepDesigned(ch, cd, ch.voiceDesc || gen.desc, function(err, id, name){ if (!err) tidy(id); done(err, id, name); });
     }; });
   }
   function paint(){

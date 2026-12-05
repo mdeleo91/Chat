@@ -1,6 +1,6 @@
 {
-  "versionCode": 258,
-  "versionName": "0.99.43",
+  "versionCode": 259,
+  "versionName": "0.99.44",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Voices and calls move to ElevenLabs. Add your ElevenLabs key in a character's Profile > Voice (or Settings > Engines & keys); the app checks the key and tells you what's ready."
+  "notes": "Voice generator: adjust a generated voice (or the current one) by saying what to change, e.g. deeper, slower."
 }
