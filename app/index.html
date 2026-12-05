@@ -10388,7 +10388,7 @@ function elClone(ch, blob, fname, cb){
 function elKeepDesigned(ch, cand, desc, cb, draft){
   cb = voiceHeld(cb);
   elJSON("/v1/text-to-voice", {method: "POST", headers: elHeaders(true),
-    body: JSON.stringify({voice_name: (ch.name + (draft ? " · draft" : " · Chat")).slice(0, 60), voice_description: clip(desc, 1000), generated_voice_id: cand.id})})
+    body: JSON.stringify({voice_name: (ch.name + (draft ? " · draft" : " · Chat")).slice(0, 60), voice_description: String(desc || "").trim().slice(0, 1000), generated_voice_id: cand.id})})
   .then(function(j){
     if (!j.voice_id) throw new Error("no voice ID");
     L("call", "designed voice saved for " + ch.name + ": " + j.voice_id, true);
@@ -10396,7 +10396,11 @@ function elKeepDesigned(ch, cand, desc, cb, draft){
   }).catch(function(e){
     if (draft) { cb(String(e && e.message || e)); return; }
     L("call", "saving the designed voice failed (" + (e && e.message || e) + ") — cloning its sample instead", true);
-    elClone(ch, b64Blob(cand.b64, cand.type), "designed.mp3", cb);
+    var first = String(e && e.message || e);
+    /* the reason that matters is why saving was refused, not why the fallback was */
+    elClone(ch, b64Blob(cand.b64, cand.type), "designed.mp3", function(err2, id, name){
+      if (err2) cb("ElevenLabs wouldn’t save the generated voice. " + first); else cb(null, id, name);
+    });
   });
 }
 /* a voice the account owns + what should change -> new candidates that keep
