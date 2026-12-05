@@ -538,7 +538,10 @@
     padding:12px 14px;font-size:14px;line-height:1.45;display:flex;gap:10px;align-items:flex-start}
   .memcard .t{flex:1}
   .memcard .src{display:block;font-size:11px;color:var(--mist);margin-top:4px}
-  .memcard .op{cursor:pointer;font-size:15px;padding:2px 5px;background:none;border:none}
+  .memcard .op{cursor:pointer;font-size:19px;width:34px;height:34px;padding:0;background:none;border:none;
+    color:var(--ink);opacity:.72;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
+  .memcard .op:active{background:var(--line);opacity:1}
+  .memcard .op.gold{opacity:1;color:#EAB308}
   .memcard.pinned{border:1px solid var(--acc)}
 
   /* ------- forms (new character) ------- */
@@ -9637,10 +9640,10 @@ function renderMemHub(){
   var add = $("memhub-add"), scan = $("memhub-scan");
   add.hidden = scan.hidden = !!qw.length;
   add.innerHTML = '<span class="ic msr">add</span><span class="lbl">Write a memory</span>' +
-    '<span class="val">' + (only ? esc(only.name) : "choose who remembers it") + '</span>';
+    '<span class="val">' + (only ? esc(only.name) : "") + '</span><span class="chev msr" style="font-size:20px">chevron_right</span>';
   add.onclick = function(){ if (only) openMemEditor(only.id, null); else openMemPick(); };
   scan.innerHTML = '<span class="ic msr">refresh</span><span class="lbl">Memory scan</span>' +
-    '<span class="val">' + (only ? esc(only.name) : "read back through your chats") +
+    '<span class="val">' + (only ? esc(only.name) : "") +
     '</span><span class="chev msr" style="font-size:20px">chevron_right</span>';
   scan.onclick = function(){ if (only) openScan(only.id); else openScanPick(); };
 
