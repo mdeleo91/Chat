@@ -323,6 +323,9 @@
   .msg .imgwrap{position:relative;display:block;margin:2px 0 6px}
   .msg .imgwrap .mimg{display:block;margin:0}
   .msg .imgwrap video.mimg{background:#000}
+  .fgc{margin:6px 0;cursor:pointer;border:1.5px solid var(--line);opacity:.62;transition:opacity .12s,border-color .12s}
+  .fgc.keep{border-color:var(--acc);opacity:1;background:var(--acc-soft)}
+  .fgc .fgk{font-size:15px;vertical-align:-3px;color:var(--acc-deep);margin-right:5px}
   .imgnav{position:absolute;top:50%;transform:translateY(-50%);width:34px;height:34px;
     border-radius:50%;border:none;background:rgba(0,0,0,.45);color:#fff;
     display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
@@ -7519,45 +7522,47 @@ function forgetThese(list){
    invalidates some of what was learned, not all of it. */
 function offerForget(list, what, undo, undoLabel){
   if (!list.length) return;
-  var grp = getConvo(cur) && getConvo(cur).grp, sh = $("asheet");
-  var picked = list.map(function(){ return true; });
-  function count(){ return picked.filter(Boolean).length; }
+  var sh = $("asheet");
+  /* whose memory it is only needs saying when more than one person's are listed */
+  var many = list.some(function(x){ return x.ch !== list[0].ch; });
+  /* you tap what you want to KEEP; whatever is left untouched is forgotten */
+  var kept = list.map(function(){ return false; });
+  function going(){ return kept.filter(function(k){ return !k; }).length; }
   function paint(){
-    var n = count();
+    var n = going(), old = $("fg-list"), top = old ? old.scrollTop : 0;
     sh.innerHTML = '<div class="grip"></div>' +
       '<div class="as-msg full">' + what + ", but " +
         (list.length === 1 ? "one thing was" : list.length + " things were") +
         " already learned from " + (list.length === 1 ? "it" : "them") +
-        ". Tap any of them to keep it; the ticked ones are forgotten.</div>" +
+        ". Tap the ones you want to keep. Everything else is forgotten.</div>" +
       '<div id="fg-list" style="max-height:34vh;overflow-y:auto;overscroll-behavior:contain;margin-bottom:4px">' +
         list.map(function(x, i){
-          return '<div class="memcard" data-i="' + i + '" style="margin:6px 0;cursor:pointer;' +
-            "border:1px solid " + (picked[i] ? "var(--acc)" : "var(--line)") + '"><div class="t">' +
-            '<span class="msr" style="font-size:14px;vertical-align:-2px;color:' +
-            (picked[i] ? "var(--acc)" : "var(--mist)") + '">' +
-            (picked[i] ? "check_circle" : "person") + "</span> " + esc(x.m.text) +
-            '<span class="src">' + (grp ? esc(x.ch.name) + " \u00b7 " : "") +
+          return '<div class="memcard fgc' + (kept[i] ? " keep" : "") + '" data-i="' + i + '"><div class="t">' +
+            (kept[i] ? '<span class="msr fgk">check</span>' : "") + esc(x.m.text) +
+            '<span class="src">' + (kept[i] ? "Keeping \u00b7 " : "") + (many ? esc(x.ch.name) + " \u00b7 " : "") +
             esc(x.m.src || "from chat") + (x.m.pin ? " \u00b7 always sent" : "") +
             "</span></div></div>"; }).join("") +
       "</div>" +
       '<div style="display:flex;gap:8px;padding-top:6px">' +
-      '<button class="btn" id="fg-yes" style="flex:1"' + (n ? "" : " disabled") + ">Forget " +
-        (n === list.length ? (n === 1 ? "it" : "all " + n) : n) + "</button>" +
+      '<button class="btn" id="fg-yes" style="flex:1">' + (n ? "Forget " +
+        (n === list.length ? (n === 1 ? "it" : "all " + n) : n) + (n < list.length ? ", keep " + (list.length - n) : "") : "Keep all " + list.length) + "</button>" +
       '<button class="btn ghost" id="fg-no" style="flex:1">Keep all</button></div>' +
       (undo ? '<button class="btn ghost" id="fg-undo" style="width:100%;margin-top:8px">' +
         esc(undoLabel || "Undo") + "</button>" : "");
+    /* the list is rebuilt on every tap; put it back where it was scrolled to */
+    $("fg-list").scrollTop = top;
     $("fg-list").onclick = function(e){
       var c = e.target.closest ? e.target.closest("[data-i]") : null;
       if (!c) return;
-      picked[+c.dataset.i] = !picked[+c.dataset.i];
+      kept[+c.dataset.i] = !kept[+c.dataset.i];
       paint();
     };
     $("fg-yes").onclick = function(){
-      var keep = list.filter(function(x, i){ return picked[i]; });
-      if (!keep.length) { closeSheet(); return; }
-      forgetThese(keep);
-      toast(keep.length === 1 ? "Forgotten" : keep.length + " memories forgotten" +
-        (keep.length < list.length ? " \u00b7 " + (list.length - keep.length) + " kept" : ""));
+      var gone = list.filter(function(x, i){ return !kept[i]; });
+      if (!gone.length) { closeSheet(); return; }
+      forgetThese(gone);
+      toast((gone.length === 1 ? "1 memory forgotten" : gone.length + " memories forgotten") +
+        (gone.length < list.length ? " \u00b7 " + (list.length - gone.length) + " kept" : ""));
       closeSheet();
     };
     $("fg-no").onclick = closeSheet;
@@ -9410,12 +9415,20 @@ function openDuoSheet(id){
   var sh = $("asheet");
   sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc(d.name) + '</div>' +
     '<button class="as-btn danger" id="duo-del"><span class="msr">delete</span>Delete this conversation' +
-    '<span class="hint">what they remember of it stays</span></button>';
+    '<span class="hint">then choose what they keep from it</span></button>';
   $("duo-del").onclick = function(){
     closeSheet();
     if (!confirm("Delete the conversation between " + d.name + "?")) return;
+    /* what each of them took away from it, gathered before it goes */
+    var taught = [];
+    [d.a, d.b].map(getChar).filter(Boolean).forEach(function(ch){
+      (S.mems[ch.id] || []).forEach(function(m){
+        if (m.from && m.from.c === id) taught.push({ch: ch, m: m});
+      });
+    });
     S.duos = (S.duos || []).filter(function(x){ return x.id !== id; });
     delete S.msgs[id]; delete S.sums[id];
+    if (taught.length) setTimeout(function(){ offerForget(taught, "Conversation deleted"); }, 300);
     save(); if (cur === id) { hide("v-chat"); cur = null; }
     renderHome();
   };

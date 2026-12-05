@@ -1,6 +1,6 @@
 {
-  "versionCode": 247,
-  "versionName": "0.99.32",
+  "versionCode": 248,
+  "versionName": "0.99.33",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters no longer announce a private conversation in the group chat before having it. Something meant for one person now goes straight to that person."
+  "notes": "Deleting a conversation between two characters now shows what each of them remembered from it, so you can choose what stays. The forget list works the other way round everywhere: tap the memories you want to keep and the rest are forgotten, and the list no longer jumps back to the top when you tap. Also: characters no longer announce a private conversation in the group chat first."
 }
