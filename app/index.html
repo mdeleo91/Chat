@@ -10501,7 +10501,7 @@ function callMoodNow(ch, convo){
   return p || "Nothing special is going on; you sound like yourself on an ordinary day. ";
 }
 function callStyleEl(ch, ag){
-  var u = userName(), tags = elTagsOK();
+  var u = userName(), tags = ag ? agExpressive() : elTagsOK();
   return "\n## How You Sound Right Now\n" + callMoodNow(ch) + "Let this change as the call goes: if something they say lifts you, worries you or makes you laugh, your delivery follows.\n" +
     "\n## Voice & Communication Style\n" +
     "- Everything you write is spoken aloud in your voice. Spoken words only: no markdown, lists, emojis, asterisks or stage directions.\n" +
@@ -10509,7 +10509,16 @@ function callStyleEl(ch, ag){
     "- Turns are uneven, like a real call. Often a few words or one sentence. Sometimes just \"mm\" or \"yeah?\". Now and then, when you are telling them something, you go on for a while. Never the same length twice in a row.\n" +
     "- Begin each turn with a short first sentence or reaction; say the rest after it.\n" +
     "- Talk the way you talk out loud: contractions, half-sentences, false starts, the small reactions people make on the phone (\"oh no\", \"wait, really?\"), in your own vocabulary.\n" +
-    (tags
+    (tags && ag
+      ? "- Your voice ACTS what you write. A tag in square brackets, placed right before the words it colours, changes how those words are spoken: " +
+        AG_TAGS.map(function(t){ return "[" + t[0] + "]"; }).join(" ") + ". Other short feeling words work too.\n" +
+        "- Your tone follows the moment, turn by turn. Before each turn, notice what just happened between you and how it lands on you, and let the tag carry it: " +
+        "when " + u + " shares something painful or vulnerable, drop to [softly], [concerned] or [sad] and slow down; when they are joking, [laughs] or [teasing]; " +
+        "good news, [excited]; an awkward or intimate moment, [hesitant], [nervous] or [whispers]; when you are hurt or cross, let it sound. " +
+        "A feeling can change inside one turn: put a new tag where it changes. Do not stay in one mood for the whole call, and do not keep sounding cheerful once the talk has turned serious.\n" +
+        "- Most turns that carry any feeling start with a tag; plain everyday lines need none. Never more than three in a turn, and never say the tag's word aloud. " +
+        "Pauses come from punctuation: a dash or \"...\" for a beat, which matters most in the quiet moments.\n"
+      : tags
       ? "- Acting the line: you may put ONE delivery tag in square brackets right before the words it colours, and the voice will perform it: " +
         "[laughs] [chuckles] [sighs] [whispers] [excited] [curious] [sad] [tired] [annoyed] [teasing] [warmly] [nervous]. Use one when the feeling is really there — " +
         "many turns have none, no turn has more than two. Pauses come from punctuation: a dash or \"...\" for a beat. No other brackets.\n"
@@ -10942,7 +10951,18 @@ function callGate(c, f){
    ("PocketAI calls") and gives it the character — prompt and voice — at the
    start of each call. If the account can't run agents, the call falls back
    to the classic listen / think / speak pipeline above. */
-var AG_VER = 1, AG_NAME = "PocketAI calls";
+var AG_VER = 2, AG_NAME = "PocketAI calls";
+/* the feelings the expressive voice model can act; offered to the agent so its
+   delivery follows the moment instead of staying in one register */
+var AG_TAGS = [
+  ["softly", "gentle and low, for tender or sensitive moments"], ["whispers", "very quiet and close, for secrets or intimacy"],
+  ["sad", "heavy, slower, when something hurts"], ["concerned", "worried for the other person"], ["sighs", "a breath out: tired, relieved or resigned"],
+  ["hesitant", "unsure, picking words carefully"], ["nervous", "flustered or shy"], ["warmly", "affectionate, smiling"],
+  ["laughs", "a real laugh"], ["chuckles", "a small amused laugh"], ["excited", "bright, quick, delighted"], ["curious", "interested, leaning in"],
+  ["teasing", "playful, a little mischievous"], ["annoyed", "irritated, clipped"], ["tired", "low energy, slow"], ["serious", "steady and direct, no playfulness"]
+];
+/* is the account's agent speaking with the expressive (v3) voice model? */
+function agExpressive(){ var a = xai().elAgent; return !!(a && /v3/i.test(a.tts || "")); }
 function callNatural(){ return xai().callAgent !== false; }
 function agEager(){ var e = xai().agEager; return e === "patient" || e === "eager" ? e : "normal"; }
 function agLLM(){ return (xai().agLLM || "").trim() || "glm-52"; }
@@ -10960,15 +10980,25 @@ function agConfig(level, llm, ttsModel){
       overrides: {conversation_config_override: {agent: {first_message: true, language: true, prompt: {prompt: true}}, tts: {voice_id: true}}}
     }
   };
+  /* levels, richest first; each step down drops the settings most likely to be
+     refused while keeping the expressive voice for as long as possible:
+     4 everything · 3 no listening/turn/privacy extras · 2 only the voice model · 1 bare */
+  var v3 = /v3/i.test(ttsModel);
   if (level >= 2) {
+    cfg.conversation_config.tts = {model_id: ttsModel};
+    if (v3) cfg.conversation_config.tts.expressive_mode = true;
+  }
+  if (level >= 3) {
     var pr = cfg.conversation_config.agent.prompt;
     pr.temperature = 0.9; pr.ignore_default_personality = true;
     pr.built_in_tools = {
       end_call: {type: "system", name: "end_call", description: "Hang up. Use only after you have said goodbye, when the call is really over.", params: {system_tool_type: "end_call"}},
       skip_turn: {type: "system", name: "skip_turn", description: "Say nothing this turn: a comfortable silence, or the other person is thinking or has asked for a moment.", params: {system_tool_type: "skip_turn"}}
     };
-    cfg.conversation_config.tts = {model_id: ttsModel, agent_output_audio_format: "pcm_24000"};
-    if (/v3/i.test(ttsModel)) cfg.conversation_config.tts.expressive_mode = true;
+    cfg.conversation_config.tts.agent_output_audio_format = "pcm_24000";
+    if (v3) cfg.conversation_config.tts.suggested_audio_tags = AG_TAGS.map(function(t){ return {tag: t[0], description: t[1]}; });
+  }
+  if (level >= 4) {
     cfg.conversation_config.asr = {quality: "high", user_input_audio_format: "pcm_24000"};
     cfg.conversation_config.turn = {turn_timeout: 25, turn_eagerness: agEager(), soft_timeout_config: {timeout_seconds: -1}};
     cfg.conversation_config.conversation.max_duration_seconds = 7200;
@@ -10980,17 +11010,26 @@ function agConfig(level, llm, ttsModel){
 function agEnsure(ttsModel){
   var st = xai().elAgent, sig = [AG_VER, ttsModel, agLLM(), agEager(), callLang()].join("|");
   if (st && st.id && st.sig === sig) return Promise.resolve(st);
-  var tries = [[2, agLLM()], [1, agLLM()], [1, "gemini-2.5-flash"]], firstErr = null;
+  var tries = [[4, agLLM()], [3, agLLM()], [2, agLLM()], [1, agLLM()], [1, "gemini-2.5-flash"]], firstErr = null;
   function attempt(i){
     var t = tries[i];
     return elJSON("/v1/convai/agents/create", {method: "POST", headers: elHeaders(true), body: JSON.stringify(agConfig(t[0], t[1], ttsModel))})
     .then(function(j){
       if (!j.agent_id) throw new Error("no agent ID came back");
       if (st && st.id) fetch(EL_API + "/v1/convai/agents/" + encodeURIComponent(st.id), {method: "DELETE", headers: elHeaders()}).catch(function(){});
-      var now = xai().elAgent = {id: j.agent_id, sig: sig, level: t[0], llm: t[1]};
+      var now = xai().elAgent = {id: j.agent_id, sig: sig, level: t[0], llm: t[1], tts: t[0] >= 2 ? ttsModel : "", why: t[0] < 4 && firstErr ? clip(String(firstErr.message || ""), 160) : ""};
       save();
-      L("call", "natural calls set up on ElevenLabs (agent " + j.agent_id + ", thinking with " + t[1] + (t[0] < 2 ? ", basic settings: " + clip(String(firstErr && firstErr.message || ""), 140) : "") + ")", true);
-      return now;
+      /* what ElevenLabs actually stored can differ from what was asked for: read it back */
+      return elJSON("/v1/convai/agents/" + encodeURIComponent(j.agent_id), {headers: elHeaders()}).then(function(g){
+        var tt = ((g || {}).conversation_config || {}).tts || {};
+        if (tt.model_id) now.tts = tt.model_id;
+        now.expr = tt.expressive_mode;
+      }).catch(function(){}).then(function(){
+        save();
+        L("call", "natural calls set up on ElevenLabs (agent " + j.agent_id + ", thinking with " + t[1] + ", voice model " + (now.tts || "ElevenLabs default") +
+          (now.expr === false ? ", expressive mode OFF" : "") + ", settings level " + t[0] + (now.why ? " — refused first: " + now.why : "") + ")", true);
+        return now;
+      });
     }, function(e){
       firstErr = firstErr || e;
       L("call", "agent setup attempt " + (i + 1) + " refused: " + (e && e.message || e));
@@ -11112,7 +11151,7 @@ function startCallAg(ch, convo){
   }
   var seed = (S.msgs[id] || []).filter(function(m){ return (m.who === "me" || m.who === "them") && (m.text || "").trim(); }).slice(-10)
     .map(function(m){ return (m.who === "me" ? userName() : ch.name) + ": " + String(m.text).slice(0, 400); }).join("\n");
-  var prompt = callPrompt(ch, convo, "ag") + (seed ? "\n\n## Your Recent Texts With Them\nThe last things you two texted before this call:\n" + seed : "");
+  function buildPrompt(){ return callPrompt(ch, convo, "ag") + (seed ? "\n\n## Your Recent Texts With Them\nThe last things you two texted before this call:\n" + seed : ""); }
   navigator.mediaDevices.getUserMedia({audio: xai().callHQ
       ? {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}
       : {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
@@ -11156,7 +11195,7 @@ function startCallAg(ch, convo){
     ws.onopen = function(){
       if (CALL !== c) return;
       ws.send(JSON.stringify({type: "conversation_initiation_client_data",
-        conversation_config_override: {agent: {prompt: {prompt: prompt}, first_message: "", language: callLang()}, tts: {voice_id: ch.evoice}}}));
+        conversation_config_override: {agent: {prompt: {prompt: buildPrompt()}, first_message: "", language: callLang()}, tts: {voice_id: ch.evoice}}}));
       var srcNode = c.ctx.createMediaStreamSource(c.stream);
       var proc = c.proc = c.ctx.createScriptProcessor(c.ctx.sampleRate >= 44100 ? 2048 : 1024, 1, 1);
       var hush = c.ctx.createGain(); hush.gain.value = 0;
@@ -11697,7 +11736,8 @@ function openVoiceSheet(who){
     if (xaiReady() && elevenKey()) h += row("call-engine", "call", "Calls run on", g ? "Grok Voice" : "ElevenLabs");
     h += row("call-save", "save", "Save calls", callSaving() ? "on — joins the chat and memory" : "off — calls leave no trace");
     h += row("call-hq", "mic", "Headphones sound", xai().callHQ ? "on — full quality" : "off — speaker-safe");
-    if (!g) h += row("call-style", "forum", "Call style", callNatural() ? "natural" : "classic");
+    var agS = xai().elAgent;
+    if (!g) h += row("call-style", "forum", "Call style", !callNatural() ? "classic" : !agS || !agS.id ? "natural" : agExpressive() ? "natural · expressive voice" : "natural · plain voice");
     if (!g && callNatural()) h += row("call-eager", "timer", "Reply timing", {patient: "patient — waits longer", normal: "normal", eager: "eager — jumps in sooner"}[agEager()]);
     if (g || !callNatural()) h += row("call-focus", "hearing", "Background voices", {off: "let through", on: "filtered", strong: "filtered hard"}[callFocus()]);
     if (g) h += row("call-think", "psychology", "Think before answering", xai().callThink ? "on — slower" : "off — fastest");

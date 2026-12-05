@@ -1,6 +1,6 @@
 {
-  "versionCode": 270,
-  "versionName": "0.99.55",
+  "versionCode": 271,
+  "versionName": "0.99.56",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "New natural call mode (needs the ElevenLabs Agents permission on your key). Chats between characters can be rewound. Voice calls can be removed from a chat along with what was learned from them, and a Save calls switch keeps test calls from leaving any trace."
+  "notes": "Natural calls: the character's tone now follows the moment (soft, sad, excited, whispering) using ElevenLabs' expressive voice model. The Voice sheet shows whether the expressive voice is in use."
 }
