@@ -3903,11 +3903,13 @@ function presence(ch){
   var convo = getConvo(ch.id);
   if (convo && effectiveMode(convo, ch) === "person") return {cls: "on", word: "with you", what: S.scenes[ch.id] || ""};
   var r = routineNow(ch);
+  if (lingerOver(ch, r, storyNow())) return {cls: "off", word: "away", what: ch.linger.doing + " \u00b7 running late"};
   if (!r.doing) return {cls: "on", word: "online", what: fill(ch.status, ch)};
   if (r.state === "asleep" && stayingUp(ch, convo)) return {cls: "on", word: "online", what: "still up"};
   if (r.state === "asleep") return {cls: "off", word: "asleep", what: ""};
   var mate = r.withId && getChar(r.withId), wh = whereAt(ch);
-  if (r.state === "busy" && lingering(ch)) return {cls: "on", word: "online", what: "putting off " + r.doing};
+  if (r.state === "busy" && lingering(ch))
+    return {cls: "on", word: "online", what: (ch.linger.skip ? "skipped " : "putting off ") + r.doing};
   if (r.state === "busy" && !canText(ch, storyNow()))
     return {cls: "off", word: "away", what: r.doing + (mate ? " \u00b7 with " + mate.name : wh && wh.kind === "place" ? " \u00b7 " + wh.place.name : "")};
   return {cls: r.state === "busy" ? "busy" : "on", word: r.state === "busy" ? "busy" : "online",
@@ -3921,6 +3923,11 @@ function routineBlock(ch, convo){
   if (r.state === "asleep" && !r.mood && stayingUp(ch, convo))
     return "By your usual week you'd be asleep by now (" + r.usual + "), but you're still up " +
       "texting " + ((S.profile && S.profile.name) || "the user") + " — a little tired, and you might say so or say you should sleep. " +
+      "Never recite your schedule.\n";
+  if (lingering(ch))
+    return "By your usual week you would be doing this now: " + r.doing + ". " + (ch.linger.skip
+      ? "Today you decided to skip it to keep talking with " + userName() + ". You are free and relaxed about it. "
+      : "You have put it off because you are mid-conversation with " + userName() + "; you have not started it or gone anywhere yet. ") +
       "Never recite your schedule.\n";
   var mate = r.withId && getChar(r.withId);
   var p = (r.event ? "On your calendar right now: "
@@ -4168,7 +4175,7 @@ async function runGeneration(convo, ch, nudge, done){
   function hidePhotoTag(t){
     return t.replace(/\[(?:photo|selfie|search|image|link)[^\]:]*:[^\]]*\]\s*/gi, "")
             .replace(/\[(?:photo|selfie|search|image|link)[^\]:]*:[^\]]*$/i, "")
-            .replace(/\[(?:leaving|staying)[^\]]*\]?/gi, "")
+            .replace(/\[(?:leaving|staying|skipping)[^\]]*\]?/gi, "")
             .replace(/^\[[a-z]*$/i, "");      // the first letters of a tag still arriving
   }
   function onDelta(delta){
@@ -8458,6 +8465,7 @@ function whereAt(ch, t){
   if (!ch || !ch.home) return null;
   t = t === undefined ? storyNow() : t;
   if (Math.abs(storyNow() - t) < 6e4 && withUserNow(ch)) return {kind: "you", label: "with you"};
+  if (Math.abs(storyNow() - t) < 6e4 && lingering(ch) && ch.linger.t0 - 6e5 < t - 6e4) return whereAt(ch, ch.linger.t0 - 6e5);
   var r = routineNow(ch, t), pf = ch.placeFor || {};
   var ref = r.because || !r.doing ? "home" : pf[reachKey(r.doing)];
   if (ref === undefined) ref = r.state === "asleep" ? "home" : "out";       // not worked out yet
@@ -8724,9 +8732,14 @@ function blockEnds(ch, t){
    story gets there, so the line offers to skip to it. */
 function awayNow(c){
   if (!c || c.grp || !useLLM() || effectiveMode(c, c) === "person") return null;
-  var now = storyNow(), r = routineNow(c, now);
+  var now = storyNow(), r = routineNow(c, now), lg = c.linger;
+  if (lingerOver(c, r, now)) return {r: {doing: lg.doing, key: lg.key, state: "busy"}, until: lg.end};
+  if (lingerSkipped(c)) return null;
   if (r.state !== "busy" || canText(c, now)) return null;
-  return {r: r, until: blockEnds(c, now)};
+  var end = blockEnds(c, now);
+  if (lg && lg.gone && lg.end && lg.key === r.key && lg.day === ymd(new Date(now)) &&
+      routineNow(c, end + 6e4).state === "free") end = Math.max(end, lg.end);
+  return {r: r, until: end};
 }
 /* ---- being mid-conversation when the routine says go ----
    A person texting someone when nine o'clock comes round does not vanish at
@@ -8739,6 +8752,7 @@ var LINGER = {}, LINGER_TALK = 15 * 6e4, LINGER_MAX = 60 * 6e4;
 function lingerCheck(c, aw){
   var now = storyNow(), day = ymd(new Date(now)), lg = c.linger;
   if (c.owed) return null;
+  if (lg && lg.gone && lg.day === day && lingerOver(c, routineNow(c, now), now)) return null;
   if (lg && lg.key === aw.r.key && lg.day === day) {
     if (lg.gone) return null;
     return (now < lg.until && now - lg.t0 < LINGER_MAX) ? "stay" : "leave";
@@ -8753,24 +8767,39 @@ function lingerCheck(c, aw){
   L("routine", c.name + " was due to start " + aw.r.doing + " but is mid-conversation with " + userName() + " \u2014 staying on for now", true);
   return "stay";
 }
-/* still here, having put the routine off? */
+/* still here, having put the routine off (or dropped it for today)? */
 function lingering(c){
   var lg = c && c.linger; if (!lg || lg.gone) return false;
   var r = routineNow(c, storyNow());
   return r.key === lg.key && lg.day === ymd(new Date(storyNow()));
 }
+function lingerSkipped(c){ return lingering(c) && !!c.linger.skip; }
+/* Leaving late means finishing late: the thing runs over by however long it
+   was put off, half an hour at most. */
+function lingerEnd(c, until){
+  var d = c.linger ? storyNow() - c.linger.t0 : 0;
+  return until + (d >= 10 * 6e4 ? Math.min(d, 30 * 6e4) : 0);
+}
+/* gone late, and still at it past the time it would normally have ended */
+function lingerOver(c, r, now){
+  var lg = c && c.linger;
+  return !!(lg && lg.gone && lg.end && now < lg.end && lg.day === ymd(new Date(now)) &&
+            r.key !== lg.key && r.state === "free");
+}
 function lingerNote(convo){
   var n = LINGER[convo.id];
   if (!n || Date.now() - n.at > 3 * 6e4) return "";
-  var u = userName(), free = storyClock(n.until);
+  var u = userName(), late = storyClock(lingerEnd(convo, n.until));
   return n.mode === "leave"
     ? "[You have been putting off " + n.doing + " to keep talking to " + u + ", and now you really have to go. Answer what " +
-      "they said, then tell them you are heading off and that you will be back around " + free + ". End your message with [leaving].]"
+      "they said, then tell them you are heading off. You are starting late, so you will be back around " + late + ". End your message with [leaving].]"
     : "[It is " + storyClock(storyNow()) + ". By your routine you should already be doing this: " + n.doing + ". You have NOT " +
       "started it \u2014 you are still here because you are in the middle of talking to " + u + ". Answer them properly. As yourself, " +
       "decide whether to put it off a little and keep talking, or go now, and say so naturally in passing (mention what you " +
       "are putting off or leaving for). If you stay, end your message with [staying N], N being how many more minutes, 5 to 30. " +
-      "If you go now, say when you will be back (about " + free + ") and end your message with [leaving].]";
+      "If you go now, say when you will be back (about " + late + ") and end your message with [leaving]. If it is the " +
+      "kind of thing you could simply drop today and you would rather keep talking, say so and end with [skipping] \u2014 " +
+      "only if skipping it is realistic (not work, an appointment, or someone waiting on you).]";
 }
 function lingerApply(convo, ch, txt){
   var n = LINGER[convo.id];
@@ -8778,8 +8807,12 @@ function lingerApply(convo, ch, txt){
     delete LINGER[convo.id];
     var sm = txt.match(/\[staying[^\d\]]*(\d+)/i);
     if (n.mode === "leave" || /\[leaving/i.test(txt)) {
-      ch.linger.gone = true;
-      L("routine", ch.name + " said they are going \u2014 " + n.doing + "; messages now wait until about " + storyClock(n.until), true);
+      ch.linger.gone = true; ch.linger.doing = n.doing; ch.linger.end = lingerEnd(ch, n.until);
+      L("routine", ch.name + " said they are going \u2014 " + n.doing + "; messages now wait until about " + storyClock(ch.linger.end) +
+        (ch.linger.end > n.until ? " (running late, it would usually end at " + storyClock(n.until) + ")" : ""), true);
+    } else if (/\[skipping/i.test(txt)) {
+      ch.linger.skip = true;
+      L("routine", ch.name + " decided to skip " + n.doing + " today to keep talking", true);
     } else {
       var mins = Math.max(5, Math.min(30, sm ? +sm[1] : 10));
       ch.linger.until = storyNow() + mins * 6e4;
@@ -8787,7 +8820,7 @@ function lingerApply(convo, ch, txt){
     }
     save();
   }
-  return txt.replace(/\[(?:leaving|staying)[^\]]*\]?/gi, "").trim();
+  return txt.replace(/\[(?:leaving|staying|skipping)[^\]]*\]?/gi, "").trim();
 }
 function holdForLater(c, aw){
   var due = aw.until + rnd(1, 6) * 6e4;

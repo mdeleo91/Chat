@@ -1,6 +1,6 @@
 {
-  "versionCode": 253,
-  "versionName": "0.99.38",
+  "versionCode": 254,
+  "versionName": "0.99.39",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters no longer vanish mid-conversation when a busy part of their day starts. If you were just talking, they stay, mention what they're putting off, and say when they're heading out."
+  "notes": "Routines bend around your conversations: a character can put something off, leave late and get back late, or skip it for the day."
 }
