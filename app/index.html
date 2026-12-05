@@ -223,7 +223,10 @@
   #lk-err{min-height:18px;font-size:13px;color:var(--danger)}
   #lk-go:disabled{opacity:.5}
   #lk-forgot{background:none;border:none;font:inherit;font-size:13px;color:var(--mist);padding:10px;cursor:pointer}
-  #map-box{height:46vh;min-height:260px;background:var(--card);z-index:0}
+  .mapwrap{display:flex;flex-direction:column;padding-bottom:0}
+  #map-box{flex:1 1 auto;min-height:46vh;background:var(--card);z-index:0}
+  #map-list{flex:0 0 auto;padding-bottom:10px}
+  #map-list .prev{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
   #map-note:empty{display:none}
   .mappin .avatar{width:38px;height:38px;font-size:13px;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35)}
   .leaflet-container{font:inherit}
@@ -844,7 +847,7 @@
         <div class="infocard" id="modelcard"></div>
         <div class="sechead">FEATURES</div>
         <button class="srow" id="set-voice"><span class="ic msr">mic</span><span class="lbl">Voice</span>
-          <span class="val">Simulated calls</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+          <span class="val">Per character</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-rel"><span class="ic msr">group</span><span class="lbl">Relationships</span>
           <span class="val" id="set-rel-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-social"><span class="ic msr">group</span><span class="lbl">Characters talk to each other</span>
@@ -992,8 +995,7 @@
         <input id="grp-name" placeholder="e.g. Kitchen table"></div>
       <div class="sechead">WHO'S IN IT</div>
       <div id="grp-members"></div>
-      <div class="note">Everyone in a group reads the whole thread, including what the others say —
-        and remembers it afterwards, whether or not they spoke.</div>
+      <div class="note">Everyone in the group reads and remembers the whole thread.</div>
     </div>
   </div>
 
@@ -1062,31 +1064,24 @@
       <div class="field"><label>SCENARIO <span style="font-weight:400;text-transform:none">— optional</span></label>
         <textarea id="nc-scene" rows="2" placeholder="The setting and situation the roleplay always sits in. e.g. Set in 18th century Europe, {{char}} is a witch and the Inquisition hunts magic."></textarea></div>
       <div class="field"><label>FAMILY <span style="font-weight:400;text-transform:none">— optional</span></label>
-        <div class="phint">Give everyone in one household the same word here and they all know each
-          other exists. Each is told who the others are to you, so they can talk about each other
-          without being introduced. Leave blank for characters who stand alone.</div>
+        <div class="phint">Characters with the same word here know each other. Leave blank if they stand alone.</div>
         <input id="nc-family" placeholder="e.g. Home"></div>
       <div class="field"><label>RELATIONSHIP TO YOU</label>
         <input id="nc-rel" placeholder="e.g. mother, little sister, cousin, oldest friend"></div>
       <div class="field"><label>AGE</label>
         <input id="nc-age" inputmode="numeric" placeholder="e.g. 42"></div>
       <div class="field"><label>TIES TO THE OTHERS</label>
-        <div class="phint">How they are related to the rest of the family, in their own terms. What
-          the roster can't work out on its own — whose child is whose, which side a relative is on.</div>
+        <div class="phint">Anything the family links can't show, in their own words.</div>
         <textarea id="nc-kin" rows="2" placeholder="e.g. Erin and Lilly are your daughters. Jess is your younger sister."></textarea></div>
       <div class="field"><label>SELFIE REFERENCES</label>
-        <div class="phint">Up to 5 photos of the person {{char}}'s selfies should show — fictional/AI-generated characters only, never photos of a real person. Grok gets them with every selfie and they alone decide what {{char}} looks like; other photos ignore them.</div>
+        <div class="phint">Up to 5 photos that decide how {{char}} looks in selfies. Fictional or AI-generated only — never a real person.</div>
         <div class="refrow" id="nc-refs"></div></div>
       <input type="file" accept="image/*" id="nc-ref-file" style="display:none">
       <div class="field"><label>GREETING <span style="font-weight:400;text-transform:none">— optional, written by you</span></label>
         <textarea id="nc-greet" rows="4" placeholder="Their opening message. Third person works best; set the scene, include a line of their dialogue, end on something {{user}} can answer. Leave blank and one gets written from the profile."></textarea></div>
       <div class="field"><label>EXAMPLE CONVERSATION <span style="font-weight:400;text-transform:none">— optional</span></label>
         <textarea id="nc-ex" rows="5" placeholder="Show how they talk — it anchors their voice better than describing it.&#10;{{user}}: So, you're a pirate?&#10;{{char}}: Aye, whelp. Been flyin' the black 'fore your mama dropped her first brat."></textarea></div>
-      <div class="note" style="padding:2px 4px 0">Tap <b>{{char}}</b> or <b>{{user}}</b> on the bar while typing to drop
-        the placeholder in — <b>{{char}}</b> becomes this character's name, <b>{{user}}</b> your persona name, in every
-        field here.<br><br>
-        Personality and speaking style set their voice; description, scenario and interests set what they react to.
-        Both shape replies right away — and word-for-word once a text engine is set under Settings → Engines &amp; keys.</div>
+      <div class="note" style="padding:2px 4px 0">Tap <b>{{char}}</b> or <b>{{user}}</b> on the bar to drop in a name placeholder.</div>
       <div class="field"><label>ROLE / TAGLINE</label><input id="nc-tag" placeholder="e.g. Film noir detective"></div>
       <div class="field"><label>STATUS MESSAGE</label><input id="nc-status" placeholder="e.g. it was a dark and stormy night…"></div>
       <div class="field lfield"><label>DAILY ROUTINE</label>
@@ -1205,9 +1200,7 @@
       <div class="sechead">SWITCH PROFILE</div>
       <div id="profrows"></div>
       <button class="srow" id="prof-new"><span class="ic msr">add</span><span class="lbl">New profile</span></button>
-      <div class="note">Each profile has its own characters, conversations, memories, pictures and
-        persona — fully separate from the others, right down to needing its own welcome tour.
-        Engines &amp; keys, theme and wallpaper are shared across every profile on this device.</div>
+      <div class="note">Each profile is fully separate. Keys and theme are shared.</div>
     </div>
   </div>
 
@@ -4788,8 +4781,7 @@ function extractFacts(ch, text){
 function glmSectionHTML(){
   var g = glm(), h = "";
   h += '<div class="ds" style="padding:2px 0 6px;font-weight:800;letter-spacing:.5px">Z.AI API</div>';
-  h += '<div class="ds" style="padding-bottom:8px">Replies come from Z.ai’s hosted GLM models — ' +
-       'pay-per-token with an API key from z.ai. Conversations are sent to Z.ai to be answered.</div>';
+  h += '<div class="ds" style="padding-bottom:8px">Text replies. Billed per token on your Z.ai key.</div>';
   h += '<input id="glm-key" class="srvinput" type="password" autocomplete="off" ' +
        'placeholder="Z.ai API key" value="' + esc(g.key || "") + '">';
   h += '<div class="ds" style="padding:8px 0 4px">Text model</div>';
@@ -4798,16 +4790,11 @@ function glmSectionHTML(){
   h += '<label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink);padding:10px 0 2px">' +
        '<input type="checkbox" id="glm-search"' + (g.search !== false ? " checked" : "") + '>' +
        'Characters can search the web</label>';
-  h += '<div class="ds" style="padding-bottom:4px">When you ask about news, scores, weather, prices or facts, ' +
-       'they look it up on Z.ai\u2019s web search instead of guessing — only then, billed per search.</div>';
-  h += '<div class="ds" style="padding:8px 0 4px">Brave Search API key — required for characters to show a ' +
-       'real picture they look up (SafeSearch off with Mature roleplay on, strict otherwise); without it, ' +
-       'they can still search the web for facts, just not pictures. Free monthly credit at brave.com/search/api.</div>';
+  h += '<div class="ds" style="padding-bottom:4px">Characters look facts up on the web when needed, billed per search.</div>';
+  h += '<div class="ds" style="padding:8px 0 4px">Brave Search key — lets characters show real pictures they look up.</div>';
   h += '<input id="glm-brave" class="srvinput" type="password" autocomplete="off" ' +
        'placeholder="Brave Search API key (optional)" value="' + esc(g.brave || "") + '">';
-  h += '<div class="ds" style="padding:8px 0 4px">Google Maps API key — lets a character\u2019s photos use the real ' +
-       'place they are in as the background: Google\u2019s photos of the venue, or Street View of the address. ' +
-       'Needs a Google Cloud key with Places API (New) and Street View Static API turned on.</div>';
+  h += '<div class="ds" style="padding:8px 0 4px">Google Maps key — real places as photo backgrounds. Needs Places API (New) and Street View Static API.</div>';
   h += '<input id="glm-gmaps" class="srvinput" type="password" autocomplete="off" ' +
        'placeholder="Google Maps API key (optional)" value="' + esc(g.gmaps || "") + '">';
   h += '<div class="srvbtns"><button class="use" id="glm-test"' + (glmReady() ? "" : " disabled") +
@@ -4819,10 +4806,7 @@ function glmSectionHTML(){
 function xaiSectionHTML(){
   var x = xai(), h = "";
   h += '<div class="ds" style="padding:2px 0 6px;font-weight:800;letter-spacing:.5px">GROK (XAI)</div>';
-  h += '<div class="ds" style="padding-bottom:8px">Grok handles every picture: it reads photos you send ' +
-       '(the reply is still written by GLM, from Grok\u2019s description), and it paints every photo ' +
-       'characters send — selfies from their reference photos. Without a key, photos are off. Billed per ' +
-       'image and per photo read on the xAI account.</div>';
+  h += '<div class="ds" style="padding-bottom:8px">Pictures and voice calls. Billed on your xAI account.</div>';
   h += '<input id="xai-key" class="srvinput" type="password" autocomplete="off" ' +
        'placeholder="xAI API key" value="' + esc(x.key || "") + '">';
   h += '<div class="ds" style="padding:8px 0 4px">Photo reader model</div>';
@@ -4885,10 +4869,7 @@ function accSection(key, icon, title, sub, body){
 function adultSectionHTML(){
   return '<div class="modelrow"><div class="mi"><div class="nm">' +
     (S.adult ? "On — adult roleplay permitted" : "Off") + '</div>' +
-    '<div class="ds">Text: Z.ai\'s own content rules still apply. Images: when on, characters may mark ' +
-    'individual photos 18+ when the moment fits — Grok paints those with black censor bars over the ' +
-    'nipples and genitals; everyday photos stay tame. Fictional characters only, never reference photos ' +
-    'of real people; xAI\'s own content rules apply.</div></div>' +
+    '<div class="ds">Characters may send 18+ photos, painted with censor bars. Fictional characters only; Z.ai and xAI content rules still apply.</div></div>' +
     '<button class="use" id="adult-toggle">' + (S.adult ? "Turn off" : "I\'m 18+ — turn on") + '</button></div>';
 }
 function renderModelUI(){
@@ -4901,8 +4882,7 @@ function renderModelUI(){
       xaiReady() ? "in use · " + xaiIModel() : "no key yet", xaiSectionHTML()) +
     accSection("adult", "lock", "Mature roleplay",
       S.adult ? "On" : "Off", adultSectionHTML()) +
-    '<div class="ds" style="padding-top:12px">Replies come only from the API. If it\'s ' +
-    'unreachable, messages will say so rather than being answered by anything else.</div>';
+    '';
   var accs = card.querySelectorAll(".accbtn");
   for (var i = 0; i < accs.length; i++) (function(b){
     b.onclick = function(){
@@ -5436,9 +5416,7 @@ function renderHome(){
   if (onDuo && !q) {
     var foot = document.createElement("div"); foot.className = "duofoot";
     foot.innerHTML = (shown ? "" : '<div class="empty" style="padding-bottom:14px">Nothing between them yet.<br>' +
-      (soc().on ? "Characters who know each other talk as story time passes \u2014 " +
-        (clockLive() ? "check back in a while" : "as you play, or when you move the clock forward") + ". Or ask now."
-       : "Characters talking to each other is turned off in Settings.") + '</div>') +
+      (soc().on ? "" : "Turned off in Settings.") + '</div>') +
       (soc().on ? '<button class="btn ghost" id="soc-nudge"><span class="msr" style="font-size:17px;vertical-align:-3px">refresh</span> See if anyone feels like talking</button>' +
         '<div class="listnote" id="soc-last" style="text-align:center;padding:10px 18px 0">' + esc(SOC_LAST) + '</div>' : "");
     list.appendChild(foot);
@@ -6408,8 +6386,7 @@ function renderRel(){
     });
     h += '</div>';
   }
-  h += '<div class="note">Tap anyone to set who they are to you and to the others. ' +
-       'Every link is written to both people at once, so the two halves can never disagree.</div>';
+  h += '<div class="note">Tap anyone to set how they are related.</div>';
   body.innerHTML = h;
   var cards = body.querySelectorAll(".kincard");
   for (var i = 0; i < cards.length; i++) (function(b){
@@ -6983,9 +6960,7 @@ function openLessons(id){
     .concat(all.filter(function(l){ return !l.pin; }).reverse());
   var busy = GUIDEBUSY[id] || lessonsToFold(id).length;
   sh.innerHTML = '<div class="grip"></div>' +
-    '<div class="as-msg full">What you’ve taught ' + esc(ch.name) + ', read before every reply. ' +
-      'The newest ' + LESSON_RECENT + ' and anything pinned are used word for word; older ones are ' +
-      'condensed into the style guide. Long-press a reply and pick “Correct this reply” to add one.</div>' +
+    '<div class="as-msg full">What you’ve taught ' + esc(ch.name) + '. Long-press a reply and pick “Correct this reply” to add one.</div>' +
     '<div class="sechead" style="padding:8px 2px 4px">STYLE GUIDE' +
       (busy && useLLM() ? ' <span style="font-weight:400">· updating…</span>' : '') +
       (g && g.edited ? ' <span style="font-weight:400">· edited by you</span>' : '') + '</div>' +
@@ -7372,10 +7347,8 @@ function openGallery(id){
     : "nothing here yet";
   var body = $("gal-body");
   if (!g.length) {
-    body.innerHTML = '<div class="empty">No photos of ' + esc(ch.name) + ' yet.<br><br>' +
-      'Tap <b>+</b> to add some from this device — and any picture they send you in ' +
-      'chat can be kept here too, from the photo itself.<br><br>' +
-      'They are stored on this device only, and shrunk on the way in so a few dozen fit.</div>';
+    body.innerHTML = '<div class="empty">No photos of ' + esc(ch.name) + ' yet.<br>' +
+      'Tap <b>+</b> to add some.</div>';
   } else {
     body.innerHTML = '<div class="galgrid">' + g.slice().reverse().map(function(p){
         return '<img src="' + p.src + '" data-pid="' + p.id + '" alt="">'; }).join("") + '</div>' +
@@ -7650,7 +7623,7 @@ function offerForget(list, what, undo, undoLabel){
       '<div class="as-msg full">' + what + ", but " +
         (list.length === 1 ? "one thing was" : list.length + " things were") +
         " already learned from " + (list.length === 1 ? "it" : "them") +
-        ". Tap the ones you want to keep. Everything else is forgotten.</div>" +
+        ". Tap the ones to keep; the rest are forgotten.</div>" +
       '<div id="fg-list" style="max-height:34vh;overflow-y:auto;overscroll-behavior:contain;margin-bottom:4px">' +
         list.map(function(x, i){
           return '<div class="memcard fgc' + (kept[i] ? " keep" : "") + '" data-i="' + i + '"><div class="t">' +
@@ -7750,8 +7723,7 @@ function openScanPick(){
   if (cands.length === 1) { openScan(cands[0].id); return; }
   var sh = $("asheet");
   sh.innerHTML = '<div class="grip"></div>' +
-    '<div class="as-msg full">Whose history should be read back through? Each is scanned on ' +
-    'its own \u2014 a memory belongs to one character, not to everyone.</div>' +
+    '<div class="as-msg full">Whose history should be scanned?</div>' +
     '<button class="as-btn" data-all="1"><span class="msr">auto_awesome</span>Everyone, one after another' +
       '<span class="hint">' + cands.length + ' characters</span></button>' +
     cands.map(function(ch){
@@ -7773,11 +7745,8 @@ function openScanAll(cands){
   var n = 0; plans.forEach(function(x){ n += x.p.chunks.length; });
   var sh = $("asheet");
   sh.innerHTML = '<div class="grip"></div>' +
-    '<div class="as-msg full">Read back through every conversation, one character at a time, and ' +
-      "fill in what each should remember: facts about you, what they've said about themselves, " +
-      "a diary of notable days, promises still open and plans still ahead.<br><br>That is <b>" + n +
-      " requests</b> to Z.ai across " + plans.length + " characters, billed to your key. Keep the app " +
-      "open while it runs; you can stop at any point and keep what was found.</div>" +
+    '<div class="as-msg full">Scan every conversation and fill in each character’s memories.<br><br><b>' + n +
+      " requests</b> to Z.ai across " + plans.length + " characters. Keep the app open; you can stop at any time.</div>" +
     '<div style="display:flex;gap:8px;padding-top:8px">' +
     '<button class="btn" id="sc-go" style="flex:1">Start scan</button>' +
     '<button class="btn ghost" id="sc-no" style="flex:1">Cancel</button></div>';
@@ -7799,13 +7768,10 @@ function openScan(id){
       '<button class="btn ghost" id="sc-no" style="width:100%">Close</button>' :
     '<div class="as-msg full">Scan ' +
       (rooms === 1 ? "your conversation" : "all " + rooms + " conversations") + " with " +
-      esc(ch.name) + ", oldest first, and fill in what they should remember: facts about you, " +
-      "what they've said about themselves, a diary of notable days, promises still open and " +
-      "plans still ahead.<br><br>That is <b>" + chunks.length +
-      (chunks.length === 1 ? " request" : " requests") + "</b> to Z.ai, billed to your key. " +
-      "Memories you starred or wrote yourself are never touched; others are only removed when " +
-      "a later conversation shows they stopped being true." +
-      (dropped ? "<br><br>The history is longer than one pass can cover \u2014 the " +
+      esc(ch.name) + " and fill in their memories.<br><br><b>" + chunks.length +
+      (chunks.length === 1 ? " request" : " requests") + "</b> to Z.ai. " +
+      "Starred and hand-written memories are never touched." +
+      (dropped ? "<br><br>Too long for one pass: the " +
         dropped + " oldest " + (dropped === 1 ? "chunk" : "chunks") + " will be skipped." : "") +
     '</div>' +
     '<div style="display:flex;gap:8px;padding-top:8px">' +
@@ -7871,9 +7837,7 @@ function openBorrowPick(id){
   var sh = $("asheet");
   sh.innerHTML = '<div class="grip"></div>' +
     '<div class="as-msg full">Which conversation should ' + esc(ch.name) + ' read back through? ' +
-      "Whatever is relevant to " + esc(ch.name) + " — how they were introduced, what was " +
-      "said about them, what happened with them — gets added to their memory, even though " +
-      "they weren't the one in that chat.</div>" +
+      "Anything about them is added to their memory.</div>" +
     cands.map(function(c){
       return '<button class="as-btn" data-id="' + c.id + '"><span class="msr">chat_bubble</span>' +
         esc(c.name) + '<span class="hint">' + c.n + (c.n === 1 ? " message" : " messages") + '</span></button>';
@@ -7894,21 +7858,16 @@ function openBorrowScan(id, sourceId){
     if (chunks.length > SCAN_MAX) { dropped = chunks.length - SCAN_MAX; chunks = chunks.slice(-SCAN_MAX); }
     var m = seen >= 0 ? arr[seen] : null;
     var where = seen < 0
-      ? esc(ch.name) + "'s name never comes up in " + esc(src.name) + "'s conversation, so there is " +
-        "no telling where they came into it. The whole conversation will be read, keeping only " +
-        "what happens while they are in the scene \u2014 check the result afterwards."
+      ? esc(ch.name) + "'s name never comes up in " + esc(src.name) + "'s conversation, so all of it will be read. Check the result afterwards."
       : whole
-      ? "Reading from the very start, keeping only what happens while " + esc(ch.name) + " is in the scene."
-      : esc(ch.name) + " first comes up at message " + (seen + 1) + " of " + arr.length + " (" +
-        esc(memDay(ymd(new Date(msgStory(m))))) + "):<br><i>\u201c" +
-        esc(String(m.text || "").replace(/\s+/g, " ").slice(0, 140)) + "\u2026\u201d</i><br><br>" +
-        "Only the conversation from there on is read, and only what happens while they are in the " +
-        "scene is kept. Everything before they showed up is left out.";
+      ? "Reading from the start, keeping only what happens while " + esc(ch.name) + " is in the scene."
+      : esc(ch.name) + " first comes up at message " + (seen + 1) + " of " + arr.length + ":<br><i>\u201c" +
+        esc(String(m.text || "").replace(/\s+/g, " ").slice(0, 100)) + "\u2026\u201d</i><br><br>" +
+        "Only what follows is read.";
     sh.innerHTML = '<div class="grip"></div>' +
       '<div class="as-msg full">' + where + "<br><br>That is <b>" + chunks.length +
-        (chunks.length === 1 ? " request" : " requests") + "</b> to Z.ai at most, billed to your key. " +
-        "Nothing already saved is changed or removed." +
-        (dropped ? "<br><br>That history is longer than one pass can cover \u2014 the " + dropped +
+        (chunks.length === 1 ? " request" : " requests") + "</b> to Z.ai at most. Nothing already saved is changed." +
+        (dropped ? "<br><br>Too long for one pass: the " + dropped +
           " oldest " + (dropped === 1 ? "chunk" : "chunks") + " will be skipped." : "") +
       '</div>' +
       '<div style="display:flex;gap:8px;padding-top:8px">' +
@@ -8529,9 +8488,7 @@ function openWorldSheet(){
   function paint(){
     var w = world();
     sh.innerHTML = '<div class="grip"></div>' +
-      '<div class="as-msg full">Where this profile’s world is. That is the only thing to set. From each ' +
-      'character’s routine, calendar and plans the app works out the real places their life happens in — ' +
-      'where they work, train, study, eat — and keeps following as those change. Each of them gets a home address there too.</div>' +
+      '<div class="as-msg full">Where this profile’s world is. The app works out each character’s real places and home from their routine.</div>' +
       '<div style="display:flex;gap:8px"><input class="srvinput" id="wd-area" style="flex:1;margin:0" ' +
         'placeholder="City or neighbourhood, e.g. Austin, Texas" value="' + esc(w.text || "") + '">' +
         '<button class="btn" id="wd-set" style="padding:10px 16px">Set</button></div>' +
@@ -8631,6 +8588,11 @@ function renderMapPins(fit){
   });
   if (fit && pts.length) MAP.fitBounds(pts, {padding: [50, 50], maxZoom: 15});
 }
+/* nothing on the routine for this hour: say so in a word, so every row reads the same way */
+function mapIdle(ch){
+  var st = ""; try { st = routineNow(ch, storyNow()).state; } catch (e) {}
+  return st === "asleep" ? "asleep" : "nothing planned";
+}
 function renderMapList(){
   var list = $("map-list"); list.innerHTML = "";
   var ppl = mapPeople(), unplaced = S.chars.filter(function(c){ return !c.home; });
@@ -8640,7 +8602,7 @@ function renderMapList(){
     var sub = x.w.kind === "place" ? x.w.label + (x.w.place.addr ? " · " + x.w.place.addr : "")
       : x.w.kind === "home" ? "At home" + (x.w.near ? " · " + x.w.near : "") : x.w.kind === "you" ? "With you" : "Out and about";
     row.innerHTML = avatarEl(x.c) + '<div class="meta"><div class="name"><span class="nm">' + esc(x.c.name) + '</span></div>' +
-      '<div class="prev">' + esc(sub) + (x.w.doing ? " — " + esc(x.w.doing) : "") + '</div></div>' +
+      '<div class="prev">' + esc(sub) + " — " + esc(x.w.doing || mapIdle(x.c)) + '</div></div>' +
       (x.w.lat != null ? '<span class="msr" style="color:var(--mist);font-size:20px">chevron_right</span>' : "");
     row.onclick = function(){
       if (MAP && x.w.lat != null) { MAP.setView([x.w.lat, x.w.lon], 15); $("v-map").querySelector(".mapwrap").scrollTop = 0; }
@@ -9564,9 +9526,7 @@ function openSocialSheet(){
   var s = soc(), sh = $("asheet");
   function paint(){
     sh.innerHTML = '<div class="grip"></div>' +
-      '<div class="as-msg full">Characters who know each other talk on their own as story time passes — ' +
-      "texting when they are apart, face to face when they are together. Their conversations show in " +
-      "your chat list, read-only.<br><br>Each message is one request to Z.ai. Used this story day: <b>" +
+      '<div class="as-msg full">Characters who know each other talk on their own. Requests used this story day: <b>' +
       (s.used || 0) + "</b> of " + s.cap + '.</div>' +
       '<button class="as-btn" id="soc-on"><span class="msr">group</span>Characters talk to each other' +
         '<span class="hint">' + (s.on ? "on" : "off") + '</span></button>' +
@@ -9598,9 +9558,8 @@ function openMemEditor(id, mm){
   function paint(keep){
     sh.innerHTML = '<div class="grip"></div>' +
       '<div class="as-msg full">' + (isNew
-        ? "Something " + esc(ch.name) + " should always know, written the way they would think " +
-          "of it \u2014 \u201cThey have two cats\u201d, \u201cWe agreed to meet Thursday\u201d."
-        : "This wording is word for word what gets sent to " + esc(ch.name) + ".") +
+        ? "Something " + esc(ch.name) + " should always know, e.g. \u201cThey have two cats\u201d."
+        : "Sent to " + esc(ch.name) + " word for word.") +
       '</div>' +
       '<textarea class="as-edit" id="mem-ta" placeholder="They\u2026"></textarea>' +
       '<button class="as-btn" id="mem-pin"><span class="msr">star</span>Always send this' +
@@ -10346,7 +10305,7 @@ function openVoiceSheet(who){
     var cur = ch.voice || "eve";
     if (!list.some(function(v){ return v.voice_id === cur; })) list = [{voice_id: cur, name: voiceLabel(ch), mine: 1}].concat(list);
     sh.innerHTML = '<div class="grip"></div><div class="as-msg full">' + esc(ch.name) + '’s voice' +
-      (inCall ? '. A change applies from the next call.' : '. Tap Listen to hear a voice say their opening line, tap a name to choose it.') + '</div>' +
+      (inCall ? '. Applies from the next call.' : '. Listen to try one, tap a name to choose it.') + '</div>' +
       (note ? '<div class="phint" style="padding:8px 4px">' + esc(note) + '</div>' : '') +
       '<div class="vlist">' + list.map(function(v){
         var d = [v.mine ? "Your voice" : "", v.gender, v.accent, v.tone, v.description].filter(Boolean).join(" · ");
@@ -10355,7 +10314,7 @@ function openVoiceSheet(who){
           (d ? '<small>' + esc(d) + '</small>' : '') + '</button>' +
           (inCall ? '' : '<button class="vplay" data-p="' + esc(v.voice_id) + '">' + (VOICE_PLAY && VOICE_PLAY.v === v.voice_id ? "Stop" : "Listen") + '</button>') +
           '</div>'; }).join("") + '</div>' +
-      '<div class="phint" style="padding:10px 4px 4px">To add your own: clone a voice in the xAI console (Voice → Voice library) on the account this key belongs to. It then appears at the top of this list. Only clone a voice you have the right to use.</div>' +
+      '<div class="phint" style="padding:10px 4px 4px">To add your own, clone a voice in the xAI console; it appears at the top.</div>' +
       '<button class="srow" id="voice-id"><span class="ic msr">add</span><span class="lbl">Use a voice ID</span><span class="val">paste one from the console</span></button>' +
       '<button class="srow" id="call-hq"><span class="ic msr">mic</span><span class="lbl">Headphones sound</span>' +
       '<span class="val">' + (xai().callHQ ? "on — full quality" : "off — speaker-safe") + '</span></button>' +
@@ -10506,10 +10465,7 @@ function openTimelineSheet(){
   var from = storyNow() - 7 * 864e5, to = storyNow();
   function paint(body){
     sh.innerHTML = '<div class="grip"></div>' +
-      '<div class="as-msg full">Your history is stamped with the real times you typed it, ' +
-      "gaps and all. This reads every conversation once, groups it into sittings, and spreads " +
-      "them across a span you choose — using what was said to place them, so a goodnight lands " +
-      "at night. " + blocks.length + " sitting(s) found.</div>" +
+      '<div class="as-msg full">Spreads your past conversations across a span you choose, placing each by what was said. ' + blocks.length + " sitting(s) found.</div>" +
       '<span class="lbl">THE STORY STARTS</span>' +
       '<input class="srvinput" id="tl-from" type="datetime-local" value="' + dtLocalValue(from) + '">' +
       '<span class="lbl" style="padding-top:8px">AND \u201cNOW\u201d IS</span>' +
@@ -10636,13 +10592,7 @@ function initSettings(){
   }
   applyTheme();
   $("about-note").innerHTML =
-    "<b>About this build.</b> Chats, characters and memories are stored only in this device's local storage. " +
-    "Replies come from Z.ai's GLM API (billed per token on your key); every picture — photos characters " +
-    "send and photos you send them — goes through Grok on your xAI key. Conversations are sent to Z.ai " +
-    "to be answered." +
-    (IS_APK ? "<br><br>Updates are fetched straight from the GitHub repo — <i>Check for updates</i> reads " +
-      "<code>releases/version.json</code> on the main branch." :
-      "<br><br>The APK installs on Android 5.0+ and checks this repo for its own updates.");
+    "Everything is stored on this device. Text goes to Z.ai, pictures and calls to xAI.";
 }
 function doUpdateFlow(){
   var card = $("upcard");
@@ -11727,14 +11677,13 @@ function openLockSheet(){
     var h = '<div class="grip"></div>';
     if (!c) {
       h += '<div class="as-msg full">Ask for a password every time the app opens' +
-        (can ? ', or your fingerprint' : '') + '. The lock covers every profile.<br><br>' +
-        '<b>There is no reset.</b> If you forget the password, the only way back in is to erase the app.</div>' +
+        (can ? ', or your fingerprint' : '') + '.<br><b>There is no reset</b> — forget it and the only way in is to erase the app.</div>' +
         pwIn("lk-new", "Password") + pwIn("lk-new2", "Password again") +
         '<div class="phint" id="lk-set-err" style="padding:8px 4px 0;color:var(--danger)"></div>' +
         '<button class="btn" id="lk-on" style="width:100%;margin-top:10px">Turn on lock</button>';
     } else {
       h += '<div class="as-msg full">The app is locked with a password' + (c.bio && can ? ' and your fingerprint' : '') +
-        '. It is hidden from screenshots and the recent-apps list while the lock is on.</div>';
+        '.</div>';
       if (can) h += '<button class="srow" id="lk-biot"><span class="ic msr">lock</span><span class="lbl">Unlock with fingerprint</span>' +
         '<span class="val">' + (c.bio ? "on" : "off") + '</span></button>';
       h += '<div class="phint" style="padding:12px 4px 6px">Ask again</div><div class="nw-opts">' +
