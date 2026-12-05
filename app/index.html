@@ -989,6 +989,7 @@ div.vpick{justify-content:center}
       </div>
       <div class="pf-sec">Manage</div>
       <div class="pf-card">
+        <button class="srow" id="pf-calls"><span class="ic msr">phone_disabled</span><span class="lbl">Remove voice calls</span><span class="val" id="pf-callcount"></span></button>
         <button class="srow" id="pf-clear"><span class="ic msr">delete_sweep</span><span class="lbl">Clear chat history</span></button>
         <button class="srow danger" id="pf-del"><span class="ic msr">delete</span><span class="lbl">Delete character</span></button>
       </div>
@@ -5822,7 +5823,8 @@ function renderStream(){
       rd.textContent = "Read " + storyClock(msg.rd);
       st.appendChild(rd);
     }
-    if (!c.duo) { attachPress(rw, idx); attachSwipeReply(rw, msg); }
+    attachPress(rw, idx);                                  // between-them chats too: copy, rewind, delete
+    if (!c.duo) attachSwipeReply(rw, msg);
   });
   var ty = document.createElement("div"); ty.className="typing"; ty.id="ty";
   ty.innerHTML="<i></i><i></i><i></i><span class='tylab' id='ty-lab'></span>" +
@@ -6728,6 +6730,19 @@ function openMsgSheet(idx){
   var arr = S.msgs[cur] || []; var m = arr[idx]; if (!m) return;
   var mine = m.who === "me";
   var sh = $("asheet");
+  var cv = getConvo(cur), duo = !!(cv && cv.duo), isCall = !!m.call;
+  if (duo) {
+    /* nobody to answer for or correct here: just the record itself */
+    sh.innerHTML = '<div class="grip"></div>' +
+      '<div class="as-msg">' + esc((m.text || "").slice(0,180)) + '</div>' +
+      '<button class="as-btn" data-act="copy"><span class="msr">content_copy</span>Copy text</button>' +
+      '<button class="as-btn" data-act="rewind"><span class="msr">fast_rewind</span>Rewind to here' +
+        '<span class="hint">removes this &amp; after</span></button>' +
+      '<button class="as-btn danger" data-act="del"><span class="msr">delete</span>Delete message</button>';
+    sh.querySelectorAll(".as-btn").forEach(function(b){ b.onclick = function(){ msgAction(b.dataset.act, idx); }; });
+    openSheet();
+    return;
+  }
   sh.innerHTML = '<div class="grip"></div>' +
     '<div class="as-msg">' + esc((m.text || (m.img ? "Photo" : "")).slice(0,180)) + '</div>' +
     '<button class="as-btn" data-act="copy"><span class="msr">content_copy</span>Copy text</button>' +
@@ -6744,6 +6759,8 @@ function openMsgSheet(idx){
               '<span class="hint">teaches them</span></button>' : '')) +
     '<button class="as-btn" data-act="rewind"><span class="msr">fast_rewind</span>Rewind to here' +
       '<span class="hint">removes this &amp; after</span></button>' +
+    (isCall ? '<button class="as-btn" data-act="delcall"><span class="msr">phone_disabled</span>Remove this call' +
+      '<span class="hint">the whole call</span></button>' : '') +
     '<button class="as-btn danger" data-act="del"><span class="msr">delete</span>Delete message</button>';
   var btns = sh.querySelectorAll(".as-btn");
   for (var i=0;i<btns.length;i++) (function(b){
@@ -6802,6 +6819,8 @@ function msgAction(act, idx){
     S.msgs[cur] = arr.slice(0, idx);
     if (m.who === "me") $("input").value = m.text;
     trimSummary(cur);
+    /* between two characters: whatever exchange was under way ended with what was removed */
+    if (c && c.duo) { var dd = (S.duos || []).filter(function(x){ return x.id === c.id; })[0]; if (dd) dd.x = null; c.x = null; }
     save(); renderStream(); renderHome();
     L("msg", "rewound to #" + idx);
     closeSheet();
@@ -6830,6 +6849,11 @@ function msgAction(act, idx){
     var rch = c.grp ? getChar(m.by) : c;
     if (!rch) { closeSheet(); toast("Nothing to retry — character not found"); return; }
     openRepromptSheet(m, c);   // leaves the sheet open, now showing the prompt editor
+  }
+  else if (act === "delcall") {
+    closeSheet();
+    var blk = callBlocks(cur).filter(function(b){ return idx >= b.a && idx <= b.b; });
+    if (blk.length) setTimeout(function(){ callsRemove(cur, blk); }, 200);
   }
   else if (act === "del") {
     var taught = memsAbout(c, m);
@@ -7289,6 +7313,7 @@ function openProfile(id){
   var q = (greetingOf(ch) || "").replace(/\*[^*]*\*/g, "").replace(/\s+/g, " ").trim();
   $("pf-quote").textContent = q ? "\u201c" + (q.length > 160 ? q.slice(0, 157).replace(/\s+\S*$/, "") + "\u2026" : q) + "\u201d" : "";
   var g = galOf(id);
+  try { var nb = callBlocks(profId).length; $("pf-callcount").textContent = nb ? String(nb) : ""; } catch (e) {}
   $("pf-galcount").textContent = g.length ? g.length + (g.length === 1 ? " photo" : " photos") : "";
   var about = [["Description", fill(ch.back, ch)], ["Personality", fill(ch.pers, ch)], ["Interests", fill(ch.ints, ch)]]
     .filter(function(x){ return x[1] && String(x[1]).trim(); });
@@ -11304,9 +11329,14 @@ function endCall(keepOpen){
     (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
       : c.el ? " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken" : " — about $" + (secsOn / 60 * 0.08).toFixed(2)), true);
   /* the call becomes part of the conversation, so it is remembered */
-  if (said.length) {
+  if (said.length && !callSaving()) {
+    L("call", "call not saved: Save calls is off", true);
+    agForget(c.convId);
+    toast("Call not saved — it leaves no trace");
+  }
+  else if (said.length) {
     (S.msgs[c.id] = S.msgs[c.id] || []).push({who: "time", text: "Voice call · " + (secsOn < 60 ? secsOn + " sec" : Math.round(secsOn / 60) + " min"),
-      ts: Date.now(), st: storyNow()});
+      ts: Date.now(), st: storyNow(), conv: c.convId || undefined});
     said.forEach(function(l){
       pushMsg(c.id, l.who === "me" ? "me" : "them", l.text.trim(), l.who === "me" ? null : c.ch.id);
       var arr = S.msgs[c.id]; arr[arr.length - 1].call = 1; if (l.who === "me") arr[arr.length - 1].rd = 1;
@@ -11317,6 +11347,55 @@ function endCall(keepOpen){
     try { var cv = getConvo(c.id); if (cv) scheduleMemory(cv, c.ch); } catch (e) {}
   }
 }
+/* ---- taking calls back out ----
+   A call is saved into the chat as a "Voice call" marker and the lines said,
+   and memory learns from it like any other conversation. A test call can get
+   strange, so a call can be removed whole: its lines leave the chat, and what
+   was learned from it is offered for forgetting. */
+function callBlocks(cid){
+  var arr = S.msgs[cid] || [], out = [], cur0 = null;
+  arr.forEach(function(m, i){
+    var mark = m.who === "time" && /^Voice call/.test(m.text || "");
+    if (mark) { cur0 = {a: i, b: i}; out.push(cur0); }
+    else if (m.call) { if (cur0 && cur0.b === i - 1) cur0.b = i; else { cur0 = {a: i, b: i}; out.push(cur0); } }
+    else cur0 = null;
+  });
+  /* a marker with no lines after it is not a call worth listing on its own, but goes too */
+  return out;
+}
+function agForget(convId){
+  if (!convId || !elevenKey()) return;
+  setTimeout(function(){
+    fetch(EL_API + "/v1/convai/conversations/" + encodeURIComponent(convId), {method: "DELETE", headers: elHeaders()})
+      .then(function(r){ L("call", "ElevenLabs copy of the call " + (r.ok ? "removed" : "not removed (HTTP " + r.status + ")")); })
+      .catch(function(){});
+  }, 5000);
+}
+function callsRemove(cid, blocks){
+  var arr = S.msgs[cid] || [], c = getConvo(cid); if (!blocks.length || !c) return;
+  var idxs = {}, from = Infinity, to = 0, learned = [];
+  blocks.forEach(function(b){ for (var i = b.a; i <= b.b; i++) { idxs[i] = 1; from = Math.min(from, arr[i].ts); to = Math.max(to, arr[i].ts); if (arr[i].conv) agForget(arr[i].conv); } });
+  blocks.forEach(function(b){
+    var a = arr[b.a].ts, z = arr[b.b].ts;
+    charsInConvo(c).forEach(function(ch){
+      (S.mems[ch.id] || []).forEach(function(m){ if (memCameFrom(m, cid, a, z) && !learned.some(function(x){ return x.m === m; })) learned.push({ch: ch, m: m}); });
+    });
+  });
+  var was = {msgs: arr.slice(), sum: S.sums[cid]};
+  S.msgs[cid] = arr.filter(function(m, i){ return !idxs[i]; });
+  /* a summary written after the call may have it in it: let it be rewritten */
+  if (S.sums[cid] && S.sums[cid].ts >= from) delete S.sums[cid]; else trimSummary(cid);
+  save(); if (cur === cid) renderStream(); renderHome();
+  var n = blocks.length;
+  L("call", "removed " + n + " voice call(s) from the chat with " + c.name, true);
+  var undo = function(){
+    S.msgs[cid] = was.msgs; if (was.sum) S.sums[cid] = was.sum;
+    save(); if (cur === cid) renderStream(); renderHome(); toast("Put back — nothing forgotten");
+  };
+  if (learned.length) offerForget(learned, n === 1 ? "Call removed" : n + " calls removed", undo, "Undo \u2014 put " + (n === 1 ? "the call" : "the calls") + " back");
+  else toast(n === 1 ? "Call removed. Nothing had been learned from it." : n + " calls removed. Nothing had been learned from them.");
+}
+function callSaving(){ return xai().callSave !== false; }
 /* ---- a character's voice ----
    Chosen in their profile, heard before any call: each voice can be played
    saying the character's own opening line. Voices cloned in the xAI console
@@ -11616,6 +11695,7 @@ function openVoiceSheet(who){
       row("voice-built", "person", g ? "Grok voices" : "ElevenLabs voices", (g ? CALLVOICES : ELVOICES) ? String((g ? CALLVOICES : ELVOICES).length) : "") +
       row("voice-key", "lock", "ElevenLabs key", "saved");
     if (xaiReady() && elevenKey()) h += row("call-engine", "call", "Calls run on", g ? "Grok Voice" : "ElevenLabs");
+    h += row("call-save", "save", "Save calls", callSaving() ? "on — joins the chat and memory" : "off — calls leave no trace");
     h += row("call-hq", "mic", "Headphones sound", xai().callHQ ? "on — full quality" : "off — speaker-safe");
     if (!g) h += row("call-style", "forum", "Call style", callNatural() ? "natural" : "classic");
     if (!g && callNatural()) h += row("call-eager", "timer", "Reply timing", {patient: "patient — waits longer", normal: "normal", eager: "eager — jumps in sooner"}[agEager()]);
@@ -11632,6 +11712,12 @@ function openVoiceSheet(who){
     }
     if ($("call-engine")) $("call-engine").onclick = function(){ xai().callGrok = !xai().callGrok; save(); note = ""; paint(); load(); if ($("pf-voice-val") && profId === ch.id) $("pf-voice-val").textContent = voiceLabel(ch); };
     if ($("call-think")) $("call-think").onclick = function(){ xai().callThink = !xai().callThink; save(); paint(); };
+    $("call-save").onclick = function(){
+      xai().callSave = !callSaving(); save();
+      note = callSaving() ? "Calls are saved into the chat and the character remembers them."
+                          : "Test mode: calls are not written to the chat and nothing is remembered from them. Applies to every character until you turn it back on.";
+      paint();
+    };
     if ($("call-style")) $("call-style").onclick = function(){
       xai().callAgent = !callNatural(); save();
       note = callNatural() ? "Natural: ElevenLabs runs the whole conversation, with its own sense of when you have finished speaking. Billed by the minute on your ElevenLabs plan."
@@ -12321,6 +12407,14 @@ $("pf-les").onclick = function(){ openLessons(profId); };
 $("pf-voice").onclick = function(){ var c = getChar(profId); if (c) openVoiceSheet(c); };
 $("pf-mem").onclick = function(){ var id = profId; openMems(id, function(){ openProfile(id); }); };
 $("pf-gal").onclick = function(){ openGallery(profId); };
+$("pf-calls").onclick = function(){
+  var ch = getChar(profId); if (!ch) return;
+  var bl = callBlocks(profId);
+  if (!bl.length) { toast("No voice calls with " + ch.name + " to remove"); return; }
+  if (!confirm("Remove " + (bl.length === 1 ? "the voice call" : "all " + bl.length + " voice calls") + " with " + ch.name + " from the chat? You can then choose what they forget from " + (bl.length === 1 ? "it" : "them") + ".")) return;
+  callsRemove(profId, bl);
+  $("pf-callcount").textContent = "";
+};
 $("pf-clear").onclick = function(){
   if (confirm("Clear this chat's history?")) {
     S.msgs[profId]=[]; delete S.sums[profId]; save(); toast("Chat history cleared");

@@ -1,6 +1,6 @@
 {
-  "versionCode": 269,
-  "versionName": "0.99.54",
+  "versionCode": 270,
+  "versionName": "0.99.55",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Calls: new natural mode where ElevenLabs runs the whole conversation with its own turn-taking (needs the ElevenLabs Agents permission on your key; falls back to classic mode without it). Characters no longer ask you to repeat yourself."
+  "notes": "New natural call mode (needs the ElevenLabs Agents permission on your key). Chats between characters can be rewound. Voice calls can be removed from a chat along with what was learned from them, and a Save calls switch keeps test calls from leaving any trace."
 }
