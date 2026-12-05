@@ -1,6 +1,6 @@
 {
-  "versionCode": 248,
-  "versionName": "0.99.33",
+  "versionCode": 249,
+  "versionName": "0.99.34",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Deleting a conversation between two characters now shows what each of them remembered from it, so you can choose what stays. The forget list works the other way round everywhere: tap the memories you want to keep and the rest are forgotten, and the list no longer jumps back to the top when you tap. Also: characters no longer announce a private conversation in the group chat first."
+  "notes": "Swipe to reply. Drag any message to the right and let go to answer that specific message; your reply shows a quote of it, and the character is told which message you mean. Tap the quote to jump back to the original. Also: clearing a chat and deleting a conversation between characters now offer Undo, like deleting a message does, and you choose which memories to keep."
 }

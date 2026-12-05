@@ -278,7 +278,26 @@
     background:linear-gradient(180deg,var(--wall1),var(--wall2))}
   .day{align-self:center;font-size:10.5px;color:var(--mist);background:var(--surface);
     box-shadow:var(--shadow);padding:4px 12px;border-radius:999px;margin:4px 0 10px}
-  .mrow{display:flex;gap:8px;align-items:flex-start;margin-top:6px}
+  .mrow{display:flex;gap:8px;align-items:flex-start;margin-top:6px;position:relative;touch-action:pan-y}
+  /* swipe a message to the right to answer it */
+  .mrow .msg.drag{transition:none}
+  .mrow .msg.back{transition:transform .18s ease-out}
+  .swipehint{position:absolute;left:6px;top:50%;width:30px;height:30px;margin-top:-15px;border-radius:50%;
+    background:var(--card);border:1px solid var(--line);color:var(--mist);display:flex;align-items:center;
+    justify-content:center;opacity:0;transform:scale(.6);pointer-events:none}
+  .swipehint.go{background:var(--acc);border-color:var(--acc);color:#fff}
+  .swipehint svg{width:16px;height:16px}
+  .mquote{display:block;border-left:3px solid var(--acc);background:rgba(127,127,127,.14);border-radius:8px;
+    padding:5px 9px;margin:1px 0 6px;font-size:12.5px;line-height:1.35;cursor:pointer;max-width:100%}
+  .mquote b{display:block;font-size:11.5px;color:var(--acc-deep)}
+  .mquote span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;opacity:.8}
+  .mrow.flash .msg{animation:mflash 1s ease-out}
+  @keyframes mflash{0%,40%{box-shadow:0 0 0 3px var(--acc)}100%{box-shadow:0 0 0 3px transparent}}
+  .replybar{display:none;align-items:center;gap:8px;padding:8px 10px 6px 14px;border-top:1px solid var(--line);background:var(--surface)}
+  .replybar.on{display:flex}
+  .replybar .rb-body{flex:1;min-width:0;border-left:3px solid var(--acc);padding-left:10px;font-size:13px;line-height:1.35}
+  .replybar b{display:block;font-size:12px;color:var(--acc-deep)}
+  .replybar span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mist)}
   .mrow.out{justify-content:flex-end}
   .msg{max-width:78%;padding:8px 12px;border-radius:14px;font-size:14.5px;line-height:1.42;
     position:relative;word-wrap:break-word;white-space:pre-wrap;box-shadow:var(--shadow)}
@@ -897,6 +916,10 @@
       <span class="hint" id="stage-hint">Photo ready — add a message, or just hit send</span>
       <button class="icb" id="stage-x" title="Remove photo">
         <span class="msr" style="font-size:18px">close</span></button>
+    </div>
+    <div class="replybar" id="replybar">
+      <div class="rb-body"><b id="rb-name"></b><span id="rb-text"></span></div>
+      <button class="icb" id="rb-x" title="Cancel reply"><span class="msr" style="font-size:18px">close</span></button>
     </div>
     <div class="atbar" id="atbar"></div>
     <div class="composer">
@@ -3207,15 +3230,18 @@ function buildMessages(ch, convo, nudge){
     if (m.who === "scene") add("user", "[Scene: " + m.text + "]");
     else if (m.who === "time") add("user", "[" + m.text + "]");
     else if (m.who === "me") {
+      var rq = m.re ? "[replying to " + (m.re.mine ? "their own earlier message"
+        : (!convo.grp || m.re.by === ch.id) ? "your message" : (m.re.name || "someone") + "'s message") +
+        ": \u201c" + (m.re.text || "") + "\u201d]\n" : "";
       /* photos and videos alike reach the reply as Grok's description,
          never as pixels — a video is a few sampled frames rather than one */
       if (m.img) {
         var kind = m.vid ? "video" : "photo";
-        add("user", (m.text ? m.text + "\n" : "") + (m.seen
+        add("user", rq + (m.text ? m.text + "\n" : "") + (m.seen
           ? "[the user sent you a " + kind + ". It shows: " + m.seen + "]"
           : m.noimg ? "[the user sent a " + kind + " here; it wasn't used]"
           : "[the user sent you a " + kind + ", but it couldn't be looked at — you don't know what it shows]"));
-      } else add("user", m.text);
+      } else add("user", rq + m.text);
     }
     else if (convo.grp && m.by !== ch.id) {
       var by = getChar(m.by);
@@ -5462,6 +5488,7 @@ function convoHasImages(cid){
 function openChat(id, hideImages){
   setImgHide(id, hideImages);
   cur = id; var c = getConvo(id);
+  setReply(null);
   c.unread = 0; save();
   setAvatar($("chat-av"), c);
   $("chat-name").textContent = c.name;
@@ -5481,6 +5508,75 @@ function openChat(id, hideImages){
     if (c.grp) seedGroupChat(c);
     else setTimeout(function(){ deliver(c, greetingOf(c)); }, 600);
   }
+}
+/* ---- replying to one message ----
+   Drag a message to the right and let go: it becomes the thing you are
+   answering. The reply carries a short quote of it, shown in the bubble and
+   told to whoever answers. */
+var REPLY = null;
+var REPLY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7 4 12l5 5"/><path d="M4 12h9a7 7 0 0 1 7 7"/></svg>';
+function replySnippet(m){
+  var t = String(m.text || "").replace(/\s+/g, " ").trim();
+  if (!t) t = m.img ? (m.vid ? "Video" : "Photo") : "";
+  return t.length > 140 ? t.slice(0, 137) + "\u2026" : t;
+}
+function setReply(m){
+  var bar = $("replybar");
+  if (!m) { REPLY = null; bar.classList.remove("on"); return; }
+  var c = getConvo(cur), by = m.who === "me" ? null : (getChar(m.by) || (c && !c.grp ? getChar(c.id) : null));
+  REPLY = {ts: m.ts, mine: m.who === "me", by: by ? by.id : null, name: m.who === "me" ? "You" : (by ? by.name : "Someone"), text: replySnippet(m)};
+  $("rb-name").textContent = REPLY.name; $("rb-text").textContent = REPLY.text;
+  bar.classList.add("on");
+  try { $("input").focus(); } catch (e) {}
+}
+function jumpToMsg(ts){
+  var arr = S.msgs[cur] || [], i = -1;
+  for (var k = 0; k < arr.length; k++) if (arr[k].ts === ts) { i = k; break; }
+  var row = i >= 0 ? $("stream").querySelector('.mrow[data-idx="' + i + '"]') : null;
+  if (!row) { toast("That message is no longer here"); return; }
+  row.scrollIntoView({block: "center", behavior: "smooth"});
+  row.classList.remove("flash"); void row.offsetWidth; row.classList.add("flash");
+}
+function attachSwipeReply(rw, msg){
+  var b = rw.querySelector(".msg"); if (!b) return;
+  var x0 = 0, y0 = 0, mode = 0, dx = 0, hint = null;   // mode: 0 undecided, 1 dragging, -1 not ours
+  rw.addEventListener("touchstart", function(e){
+    mode = e.touches.length === 1 ? 0 : -1; dx = 0;
+    /* a picture with several versions is swiped to change version, not to reply */
+    if (msg.alts && msg.alts.length > 1 && e.target.closest && e.target.closest(".imgwrap")) mode = -1;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+  }, {passive: true});
+  rw.addEventListener("touchmove", function(e){
+    if (mode < 0) return;
+    var p = e.touches[0], mx = p.clientX - x0, my = p.clientY - y0;
+    if (mode === 0) {
+      if (Math.abs(my) > 10 && Math.abs(my) >= Math.abs(mx)) { mode = -1; return; }
+      if (mx > 10 && mx > Math.abs(my) * 1.5) {
+        mode = 1; b.classList.remove("back"); b.classList.add("drag");
+        if (!hint) { hint = document.createElement("div"); hint.className = "swipehint"; hint.innerHTML = REPLY_SVG; rw.appendChild(hint); }
+      } else if (mx < -10) { mode = -1; return; }
+      else return;
+    }
+    /* follows the finger, then resists: it pulls out a little, not across the screen */
+    dx = Math.max(0, mx - 10);
+    var shown = dx < 70 ? dx : 70 + (dx - 70) * 0.2;
+    b.style.transform = "translateX(" + shown.toFixed(1) + "px)";
+    var k = Math.min(1, dx / 60);
+    hint.style.opacity = k; hint.style.transform = "scale(" + (0.6 + 0.4 * k).toFixed(2) + ")";
+    hint.classList.toggle("go", dx >= 60);
+  }, {passive: true});
+  function end(cancelled){
+    if (mode !== 1) { mode = 0; return; }
+    mode = 0; SWIPED = Date.now();
+    b.classList.remove("drag"); b.classList.add("back"); b.style.transform = "";
+    if (hint) { hint.style.opacity = 0; hint.classList.remove("go"); }
+    if (!cancelled && dx >= 60) {
+      try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) {}
+      setReply(msg);
+    }
+  }
+  rw.addEventListener("touchend", function(){ end(false); }, {passive: true});
+  rw.addEventListener("touchcancel", function(){ end(true); }, {passive: true});
 }
 function attachPress(el, idx, action){
   var t = null, sx = 0, sy = 0;
@@ -5513,6 +5609,8 @@ function msgInnerHTML(msg, idx, out, c){
     inner += '<span class="who" style="color:'+(by?by.ring:"var(--mist)")+'">'+
       esc(by ? by.name : "Someone")+'</span>';
   }
+  if (msg.re) inner += '<span class="mquote" data-rets="' + msg.re.ts + '"><b>' + esc(msg.re.name || "") + '</b><span>' +
+    esc(msg.re.text || "") + '</span></span>';
   var ov = IMGRETRY[msg.ts];
   var playable = msg.vid && msg.vidSrc;
   inner += (msg.img
@@ -5563,6 +5661,8 @@ function msgInnerHTML(msg, idx, out, c){
   return inner;
 }
 function wireMsgBubble(b, msg, idx){
+  var mq = b.querySelector(".mquote");
+  if (mq) mq.onclick = function(e){ e.stopPropagation(); if (!justSwiped()) jumpToMsg(msg.re.ts); };
   var wrap = b.querySelector(".imgwrap");
   if (wrap) {
     var ov = wrap.querySelector(".imgov");
@@ -5692,7 +5792,7 @@ function renderStream(){
       rd.textContent = "Read " + storyClock(msg.rd);
       st.appendChild(rd);
     }
-    if (!c.duo) attachPress(rw, idx);
+    if (!c.duo) { attachPress(rw, idx); attachSwipeReply(rw, msg); }
   });
   var ty = document.createElement("div"); ty.className="typing"; ty.id="ty";
   ty.innerHTML="<i></i><i></i><i></i><span class='tylab' id='ty-lab'></span>" +
@@ -6410,6 +6510,18 @@ function clearConvo(cid){
   var c = getConvo(cid); if (!c) return;
   if (!confirm("Clear every message in " + c.name + "? The chat stays in your list.")) return;
   var taught = memsSince(c, 0);
+  var was = {msgs: S.msgs[cid], sum: S.sums[cid], memts: {}, unread: c.unread};
+  Object.keys(S.memts || {}).forEach(function(k){
+    if (k === cid || k.indexOf(cid + "/") === 0) was.memts[k] = S.memts[k];
+  });
+  function undoClear(){
+    S.msgs[cid] = was.msgs || [];
+    if (was.sum) S.sums[cid] = was.sum;
+    Object.keys(was.memts).forEach(function(k){ (S.memts = S.memts || {})[k] = was.memts[k]; });
+    c.unread = was.unread || 0;
+    save(); if (cur === cid) renderStream(); renderHome();
+    toast("Conversation put back");
+  }
   S.msgs[cid] = [];
   delete S.sums[cid];
   /* the watermarks pointed into messages that no longer exist */
@@ -6421,9 +6533,9 @@ function clearConvo(cid){
   L("msg", "cleared conversation " + c.name);
   if (cur === cid) renderStream();
   renderHome();
-  toast("Conversation cleared");
   if (taught.length) setTimeout(function(){
-    offerForget(taught, "Conversation cleared"); }, 300);
+    offerForget(taught, "Conversation cleared", undoClear, "Undo \u2014 put the conversation back"); }, 300);
+  else toast("Conversation cleared");
 }
 function deleteConvo(cid){
   var c = getConvo(cid); if (!c) return;
@@ -6996,6 +7108,8 @@ function sendUserMessage(text, media){
   var c = getConvo(cur); if (!c) return;
   var isVideo = media && typeof media === "object";
   var m = pushMsg(cur, "me", text, null, isVideo ? media.thumb : media);
+  var re = REPLY;
+  if (re) { m.re = {ts: re.ts, mine: re.mine, by: re.by, name: re.name, text: re.text}; setReply(null); save(); }
   if (S.social) S.social.plays = (S.social.plays || 0) + 1;
   if (isVideo) {
     m.vid = true; m.frames = media.frames;
@@ -7010,6 +7124,8 @@ function sendUserMessage(text, media){
     }, 900);
   }
   var routeText = text || "[photo]";   // group-responder scoring needs something
+  /* answering one person's message in a group is speaking to that person */
+  if (re && re.by && c.grp && c.members.indexOf(re.by) >= 0) routeText = String(re.name).split(/\s+/)[0] + ", " + routeText;
   if (c.grp) {
     /* everyone in the room hears it, not only whoever answers. Facts used to
        be learned by the responders alone, so a member who happened to stay
@@ -9426,9 +9542,19 @@ function openDuoSheet(id){
         if (m.from && m.from.c === id) taught.push({ch: ch, m: m});
       });
     });
+    var was = {i: (S.duos || []).indexOf(d), msgs: S.msgs[id], sum: S.sums[id]};
+    function undoDuo(){
+      if (!getDuo(id)) { S.duos = S.duos || []; S.duos.splice(Math.max(0, Math.min(was.i, S.duos.length)), 0, d); }
+      if (was.msgs) S.msgs[id] = was.msgs;
+      if (was.sum) S.sums[id] = was.sum;
+      save(); renderHome();
+      toast("Conversation put back");
+    }
     S.duos = (S.duos || []).filter(function(x){ return x.id !== id; });
     delete S.msgs[id]; delete S.sums[id];
-    if (taught.length) setTimeout(function(){ offerForget(taught, "Conversation deleted"); }, 300);
+    if (taught.length) setTimeout(function(){
+      offerForget(taught, "Conversation deleted", undoDuo, "Undo \u2014 put the conversation back"); }, 300);
+    else toast("Conversation deleted");
     save(); if (cur === id) { hide("v-chat"); cur = null; }
     renderHome();
   };
@@ -10823,6 +10949,7 @@ function onPickedPhoto(){
 $("attach-file").addEventListener("change", onPickedPhoto);
 $("attach-cam").addEventListener("change", onPickedPhoto);
 $("stage-x").onclick = function(){ setStaged(null); };
+$("rb-x").onclick = function(){ setReply(null); };
 $("input").addEventListener("keydown", function(e){
   if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendCurrent(); }
 });
