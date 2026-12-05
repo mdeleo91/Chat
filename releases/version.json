@@ -1,6 +1,6 @@
 {
-  "versionCode": 254,
-  "versionName": "0.99.39",
+  "versionCode": 255,
+  "versionName": "0.99.40",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Routines bend around your conversations: a character can put something off, leave late and get back late, or skip it for the day."
+  "notes": "Lessons guide how a character replies instead of being repeated word for word. Routines also bend around a live conversation."
 }

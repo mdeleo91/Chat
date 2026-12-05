@@ -6849,6 +6849,14 @@ function lessonsToFold(id){
     return !l.pin && !l.folded && recent.indexOf(l) < 0;
   });
 }
+/* the same correction, worded for the character as an example to learn from */
+function lessonGuide(l){
+  if (l.was && l.now)
+    return "Once you said: \"" + clip(l.was, LESSON_CHARS) + "\"\n  The user wanted something more like: \"" +
+      clip(l.now, LESSON_CHARS) + "\" (an example of the kind of reply, not words to reuse)" +
+      (l.why ? "\n  The point: " + clip(l.why, LESSON_CHARS) : "");
+  return "Rule: " + clip(l.why, LESSON_CHARS);
+}
 function lessonLine(l){
   if (l.was && l.now)
     return "Instead of: \"" + clip(l.was, LESSON_CHARS) + "\"\n  You should have said: \"" +
@@ -6863,14 +6871,21 @@ function lessonsBlock(ch){
   });
   if (waiting.length || (g && g.drop && g.drop.length)) scheduleFold(id);
   if (!quoted.length && !(g && g.text)) return "";
-  var p = "The user has corrected how you replied before. These corrections are the user telling you " +
-    "exactly what they want from you — follow them from now on, in tone, length, wording and content, " +
-    "and apply the same spirit to new situations rather than only repeating these lines. Where two " +
-    "disagree, the later one wins.\n";
+  /* "You should have said: X" read as a script: when a later message touched
+     the same subject the character said X again, word for word. A correction
+     shows the KIND of reply that was wanted in one past moment; it is not a
+     line to deliver. */
+  var p = "The user has corrected how you replied before. Each correction below comes from one past moment in a " +
+    "different conversation. They show the kind of reply the user wants from you \u2014 the tone, length, attitude and " +
+    "what to include or leave out. Take the point of each and let it shape how you answer from now on.\n" +
+    "They are guidance, NOT lines to say. Never repeat a corrected reply or reuse its sentences, even when the " +
+    "subject comes up again: that reply was written for that moment, and saying it again would be repeating " +
+    "yourself. Write something new that fits what is being said right now. Where two corrections disagree, the " +
+    "later one wins.\n";
   if (g && g.text) p += "Your style guide, distilled from earlier corrections:\n" + g.text.trim() + "\n";
   if (quoted.length) {
     p += (g && g.text ? "Specific corrections, oldest first:\n" : "");
-    quoted.forEach(function(l){ p += "- " + lessonLine(l) + "\n"; });
+    quoted.forEach(function(l){ p += "- " + lessonGuide(l) + "\n"; });
   }
   return p;
 }
@@ -6907,6 +6922,8 @@ function scheduleFold(id){
           "phrases the user banned or asked for — \"be more casual\" has thrown away the part " +
           "worth keeping when the correction was \"say 'hey', not 'greetings'\". Merge " +
           "duplicates. When rules conflict, the newer correction wins and the old rule goes. " +
+          "A rule says how to reply in general; never turn a whole corrected reply into a line " +
+          "to be said again when the subject returns. " +
           "Never invent rules the corrections don't support. Reply with the list only."},
         {role: "user", content: user}
       ], 500, function(err2, text){
