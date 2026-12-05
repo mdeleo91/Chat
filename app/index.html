@@ -9081,7 +9081,11 @@ function socImpulse(t, done, asked, tried){
       ? "Lean towards yes: if there is anyone listed they really could reach, pick the one they would most naturally " +
         "message and find the ordinary reason \u2014 checking in, something from their day, a plan, a joke. Answer nobody " +
         "only if there is truly no one here they could reach."
-      : "Most free moments, most people message nobody; saying no is a normal answer.") + "\n\n" +
+      : "Most free moments, most people message nobody; saying no is a normal answer.") + "\n" +
+    (rooms.length ? "Choosing where: a group chat is only for something meant for everyone in it. Anything meant for " +
+      "one person, or that " + ch.name + " would rather not say in front of " + u + " and the others, goes straight to " +
+      "that person. Never use a group chat to announce, ask for or set up a private conversation \u2014 people just " +
+      "message each other.\n" : "") + "\n" +
     "Reply with ONLY a JSON object: {\"to\": \"the exact name of the person" + (rooms.length ? " or of the group chat" : "") +
     ", or empty for nobody\", \"why\": \"a few " +
     "words\", \"message\": \"" + (here ? "if it is " + here.ch.name + ", who is right there: what " + ch.name +
@@ -9343,7 +9347,9 @@ function socGroupReply(g, t, done){
   var msgs = buildMessages(ch, g), u = userName();
   var ask = "[" + u + " is not in the chat right now and nobody is waiting on them \u2014 they will read this " +
     "later. It is " + storyStampFull(t) + ". You are answering the others, not " + u + ": reply to what was just " +
-    "said the way you would in this group chat, in one to three short texts. No photos, no searching. If " +
+    "said the way you would in this group chat, in one to three short texts. No photos, no searching. Do not " +
+    "announce here that you are going to message someone privately, or say what you will talk about there \u2014 " +
+    "if something is only for one person, simply leave it out of this chat. If " +
     "nothing needs saying, reply with just [end]; if the chat has wound down, end your message with [end].]";
   var last = msgs[msgs.length - 1];
   if (last.role === "user" && typeof last.content === "string") last.content += "\n" + ask;
