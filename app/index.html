@@ -3907,6 +3907,7 @@ function presence(ch){
   if (r.state === "asleep" && stayingUp(ch, convo)) return {cls: "on", word: "online", what: "still up"};
   if (r.state === "asleep") return {cls: "off", word: "asleep", what: ""};
   var mate = r.withId && getChar(r.withId), wh = whereAt(ch);
+  if (r.state === "busy" && lingering(ch)) return {cls: "on", word: "online", what: "putting off " + r.doing};
   if (r.state === "busy" && !canText(ch, storyNow()))
     return {cls: "off", word: "away", what: r.doing + (mate ? " \u00b7 with " + mate.name : wh && wh.kind === "place" ? " \u00b7 " + wh.place.name : "")};
   return {cls: r.state === "busy" ? "busy" : "on", word: r.state === "busy" ? "busy" : "online",
@@ -4167,6 +4168,7 @@ async function runGeneration(convo, ch, nudge, done){
   function hidePhotoTag(t){
     return t.replace(/\[(?:photo|selfie|search|image|link)[^\]:]*:[^\]]*\]\s*/gi, "")
             .replace(/\[(?:photo|selfie|search|image|link)[^\]:]*:[^\]]*$/i, "")
+            .replace(/\[(?:leaving|staying)[^\]]*\]?/gi, "")
             .replace(/^\[[a-z]*$/i, "");      // the first letters of a tag still arriving
   }
   function onDelta(delta){
@@ -4236,6 +4238,7 @@ async function runGeneration(convo, ch, nudge, done){
     var im2 = txt.match(/\[image:\s*([^\]\n]{2,120})\]?/i);
     if (im2 && searchOn()) webQ = im2[1].trim();
     txt = txt.replace(/\[link:[^\]\n]*\]?/gi, "").replace(/\[image:[^\]\n]*\]?/gi, "").trim();
+    txt = lingerApply(convo, ch, txt);
     /* the character may have decided to send a picture */
     var photoDesc = null, isSelfie = false, isFront = false, isMature = false;
     function grabTag(_, kind, mat, d){
@@ -5235,7 +5238,15 @@ function storyNow(){
 }
 function buildMessagesAsOf(ch, convo, nudge){
   var at = ASOF[convo.id];
-  if (!at) return buildMessages(ch, convo, nudge);
+  if (!at) {
+    var plain = buildMessages(ch, convo, nudge), ln = convo.grp ? "" : lingerNote(convo);
+    if (ln) {
+      var pl = plain[plain.length - 1];
+      if (pl && pl.role === "user" && typeof pl.content === "string") pl.content += "\n" + ln;
+      else plain.push({role: "user", content: ln});
+    }
+    return plain;
+  }
   var msgs;
   STORY_ASOF = at;
   try { msgs = buildMessages(ch, convo, nudge); } finally { STORY_ASOF = 0; }
@@ -7019,6 +7030,11 @@ function openLessons(id){
 function nudgeFrom(c, ch){
   if (!ch) return;
   var aw0 = !c.grp && awayNow(c);
+  if (aw0 && lingering(c)) {
+    var lg0 = lingerCheck(c, aw0);
+    LINGER[c.id] = {mode: lg0 || "leave", doing: aw0.r.doing, until: aw0.until, at: Date.now()};
+    aw0 = null;
+  }
   if (aw0) { toast(c.name + " can\u2019t get to their phone until about " + storyClock(aw0.until)); return; }
   if (useLLM()) aiDeliver(c, ch, null, true);
   else deliver(c, pick(ch.fall || ["…"]), ch.id);
@@ -7116,8 +7132,13 @@ function sendUserMessage(text, media){
     });
   } else {
     if (text) extractFacts(c, text);
-    var aw = awayNow(c);
-    if (aw) holdForLater(c, aw); else aiDeliver(c, c, routeText);
+    var aw = awayNow(c), lg = aw ? lingerCheck(c, aw) : null;
+    if (aw && !lg) holdForLater(c, aw);
+    else {
+      if (lg) LINGER[c.id] = {mode: lg, doing: aw.r.doing, until: aw.until, at: Date.now()};
+      else delete LINGER[c.id];
+      aiDeliver(c, c, routeText);
+    }
   }
 }
 /* nobody types "mother" — the relation as written is only ever one of the
@@ -8706,6 +8727,67 @@ function awayNow(c){
   var now = storyNow(), r = routineNow(c, now);
   if (r.state !== "busy" || canText(c, now)) return null;
   return {r: r, until: blockEnds(c, now)};
+}
+/* ---- being mid-conversation when the routine says go ----
+   A person texting someone when nine o'clock comes round does not vanish at
+   nine. If the two of you were talking a moment ago, the character answers
+   anyway, knowing what they are putting off, and decides for themselves:
+   stay a little longer, or say they have to go. Only once they have said
+   they are going does the chat hold messages until they are free. They can
+   put it off for an hour at most. */
+var LINGER = {}, LINGER_TALK = 15 * 6e4, LINGER_MAX = 60 * 6e4;
+function lingerCheck(c, aw){
+  var now = storyNow(), day = ymd(new Date(now)), lg = c.linger;
+  if (c.owed) return null;
+  if (lg && lg.key === aw.r.key && lg.day === day) {
+    if (lg.gone) return null;
+    return (now < lg.until && now - lg.t0 < LINGER_MAX) ? "stay" : "leave";
+  }
+  var arr = S.msgs[c.id] || [], them = null;
+  for (var i = arr.length - 2; i >= 0; i--) {
+    if (arr[i].who === "time" && arr[i].away) break;          // they had already gone
+    if (arr[i].who === "them") { them = arr[i]; break; }
+  }
+  if (!them || now - msgStory(them) > LINGER_TALK) return null;
+  c.linger = {key: aw.r.key, day: day, t0: now, until: now + 10 * 6e4};
+  L("routine", c.name + " was due to start " + aw.r.doing + " but is mid-conversation with " + userName() + " \u2014 staying on for now", true);
+  return "stay";
+}
+/* still here, having put the routine off? */
+function lingering(c){
+  var lg = c && c.linger; if (!lg || lg.gone) return false;
+  var r = routineNow(c, storyNow());
+  return r.key === lg.key && lg.day === ymd(new Date(storyNow()));
+}
+function lingerNote(convo){
+  var n = LINGER[convo.id];
+  if (!n || Date.now() - n.at > 3 * 6e4) return "";
+  var u = userName(), free = storyClock(n.until);
+  return n.mode === "leave"
+    ? "[You have been putting off " + n.doing + " to keep talking to " + u + ", and now you really have to go. Answer what " +
+      "they said, then tell them you are heading off and that you will be back around " + free + ". End your message with [leaving].]"
+    : "[It is " + storyClock(storyNow()) + ". By your routine you should already be doing this: " + n.doing + ". You have NOT " +
+      "started it \u2014 you are still here because you are in the middle of talking to " + u + ". Answer them properly. As yourself, " +
+      "decide whether to put it off a little and keep talking, or go now, and say so naturally in passing (mention what you " +
+      "are putting off or leaving for). If you stay, end your message with [staying N], N being how many more minutes, 5 to 30. " +
+      "If you go now, say when you will be back (about " + free + ") and end your message with [leaving].]";
+}
+function lingerApply(convo, ch, txt){
+  var n = LINGER[convo.id];
+  if (n && !convo.grp && ch.linger) {
+    delete LINGER[convo.id];
+    var sm = txt.match(/\[staying[^\d\]]*(\d+)/i);
+    if (n.mode === "leave" || /\[leaving/i.test(txt)) {
+      ch.linger.gone = true;
+      L("routine", ch.name + " said they are going \u2014 " + n.doing + "; messages now wait until about " + storyClock(n.until), true);
+    } else {
+      var mins = Math.max(5, Math.min(30, sm ? +sm[1] : 10));
+      ch.linger.until = storyNow() + mins * 6e4;
+      L("routine", ch.name + " put off " + n.doing + " for about " + mins + " more minutes to keep talking", true);
+    }
+    save();
+  }
+  return txt.replace(/\[(?:leaving|staying)[^\]]*\]?/gi, "").trim();
 }
 function holdForLater(c, aw){
   var due = aw.until + rnd(1, 6) * 6e4;
@@ -10738,7 +10820,7 @@ else {
       if (ch.lifeDay) merged.lifeDay = ch.lifeDay;
       if (ch.calWritten) merged.calWritten = true;
       if (ch.lifeLogT) merged.lifeLogT = ch.lifeLogT;
-      ["bond","reach","owed","socDay","socN","places","placeFor","home","area","voice","voiceName"].forEach(function(k){
+      ["bond","reach","owed","linger","socDay","socN","places","placeFor","home","area","voice","voiceName"].forEach(function(k){
         if (ch[k] !== undefined) merged[k] = ch[k];
       });
       if (ch.refimgs) merged.refimgs = ch.refimgs;

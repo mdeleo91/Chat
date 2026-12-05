@@ -1,6 +1,6 @@
 {
-  "versionCode": 252,
-  "versionName": "0.99.37",
+  "versionCode": 253,
+  "versionName": "0.99.38",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "The edit, star and delete buttons on memory cards are now clearly visible and easier to tap. Tidier Settings, regrouped with dead rows removed. Less text across the app. The map page fills the screen. Swipe a message right to reply to it. Undo when clearing or deleting a conversation."
+  "notes": "Characters no longer vanish mid-conversation when a busy part of their day starts. If you were just talking, they stay, mention what they're putting off, and say when they're heading out."
 }
