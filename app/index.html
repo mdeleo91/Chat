@@ -3434,7 +3434,17 @@ function resumeInterrupted(){
    severs the connection). The service lingers 3s past the last pending
    job so chained generations don't flicker the notification. No-op on
    the web. */
-var AWAKE_T = null;
+var AWAKE_T = null, VOICE_HOLD = 0;
+/* making a voice takes half a minute: the screen stays on and the work
+   survives a lock, the same cover a reply being written gets */
+function voiceHeld(cb){
+  var open = true;
+  VOICE_HOLD++; updateAwake();
+  return function(){
+    if (open) { open = false; VOICE_HOLD = Math.max(0, VOICE_HOLD - 1); updateAwake(); }
+    return cb.apply(null, arguments);
+  };
+}
 function shellCover(on){
   try {
     if (!window.PocketShell) return;
@@ -3443,7 +3453,7 @@ function shellCover(on){
   } catch(e){}
 }
 function updateAwake(){
-  var on = Object.keys(PENDING).length > 0 || SOC_HOLD;
+  var on = Object.keys(PENDING).length > 0 || SOC_HOLD || VOICE_HOLD > 0;
   clearTimeout(AWAKE_T);
   if (on) shellCover(true);
   else AWAKE_T = setTimeout(function(){ shellCover(false); }, 3000);
@@ -10359,6 +10369,7 @@ function elVoicesFetch(cb){
 }
 /* an audio file -> a cloned voice on the ElevenLabs account */
 function elClone(ch, blob, fname, cb){
+  cb = voiceHeld(cb);
   var fd = new FormData();
   fd.append("name", (ch.name + " · Chat").slice(0, 60));
   fd.append("files", blob, fname || "sample.mp3");
@@ -10375,6 +10386,7 @@ function elClone(ch, blob, fname, cb){
 }
 /* a generated candidate -> a saved voice; if that is refused, clone its clip instead */
 function elKeepDesigned(ch, cand, desc, cb, draft){
+  cb = voiceHeld(cb);
   elJSON("/v1/text-to-voice", {method: "POST", headers: elHeaders(true),
     body: JSON.stringify({voice_name: (ch.name + (draft ? " · draft" : " · Chat")).slice(0, 60), voice_description: clip(desc, 1000), generated_voice_id: cand.id})})
   .then(function(j){
@@ -10390,6 +10402,7 @@ function elKeepDesigned(ch, cand, desc, cb, draft){
 /* a voice the account owns + what should change -> new candidates that keep
    its character. Works on designed and cloned voices. */
 function elRemix(voiceId, changes, cb){
+  cb = voiceHeld(cb);
   elJSON("/v1/text-to-voice/" + encodeURIComponent(voiceId) + "/remix", {method: "POST", headers: elHeaders(true),
     body: JSON.stringify({voice_description: clip(changes, 1000), text: VOICE_SAMPLE_TEXT})})
   .then(function(j){
@@ -10964,6 +10977,7 @@ function b64Blob(b64, type){
 }
 /* a description -> a few candidate voices, each as an audio clip */
 function voiceDesign(desc, cb){
+  cb = voiceHeld(cb);
   fetch(ELEVEN_DESIGN_URL, {method: "POST", headers: {"Content-Type": "application/json", "xi-api-key": elevenKey()},
     body: JSON.stringify({voice_description: desc, model_id: "eleven_ttv_v3", text: VOICE_SAMPLE_TEXT})})
   .then(function(r){ return r.text().then(function(tx){
