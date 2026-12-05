@@ -4823,7 +4823,7 @@ function glmSectionHTML(){
 function xaiSectionHTML(){
   var x = xai(), h = "";
   h += '<div class="ds" style="padding:2px 0 6px;font-weight:800;letter-spacing:.5px">GROK (XAI)</div>';
-  h += '<div class="ds" style="padding-bottom:8px">Pictures and voice calls. Billed on your xAI account.</div>';
+  h += '<div class="ds" style="padding-bottom:8px">Pictures. Billed on your xAI account.</div>';
   h += '<input id="xai-key" class="srvinput" type="password" autocomplete="off" ' +
        'placeholder="xAI API key" value="' + esc(x.key || "") + '">';
   h += '<div class="ds" style="padding:8px 0 4px">Photo reader model</div>';
@@ -4833,9 +4833,19 @@ function xaiSectionHTML(){
   h += '<div class="srvbtns"><button class="use" id="xai-test">Test key</button></div>';
   if (x.err)
     h += '<div class="ds" style="color:var(--danger);padding-top:6px">' + esc(x.err).slice(0, 220) + '</div>';
+  h += '<div class="ds" style="padding:16px 0 6px;font-weight:800;letter-spacing:.5px">ELEVENLABS</div>';
+  h += '<div class="ds" style="padding-bottom:8px">Character voices and voice calls. Billed on your ElevenLabs account.</div>';
+  h += '<input id="el-key" class="srvinput" type="password" autocomplete="off" placeholder="ElevenLabs API key" value="' + esc(x.eleven || "") + '">';
+  h += '<div class="srvbtns"><button class="use" id="el-test">Check setup</button></div><div id="el-check"></div>';
   return h;
 }
 function wireXaiUI(card){
+  var ek = card.querySelector("#el-key"), et = card.querySelector("#el-test");
+  if (ek) ek.oninput = function(){ xai().eleven = ek.value.trim(); EL_MODEL = ""; ELVOICES = null; save(); };
+  if (et) et.onclick = function(){
+    et.textContent = "Checking\u2026";
+    elCheck(function(list){ et.textContent = "Check setup"; card.querySelector("#el-check").innerHTML = elCheckHTML(list); });
+  };
   var key = card.querySelector("#xai-key");
   if (key) key.oninput = function(){ xai().key = key.value; xai().err = ""; save(); updateChatStat(); };
   var vm = card.querySelector("#xai-vmodel");
@@ -10276,6 +10286,50 @@ function elJSON(path, opts){
     try { return JSON.parse(tx); } catch (e2) { return {}; }
   }); });
 }
+/* Everything a call needs from the ElevenLabs account, tried one by one, so
+   a missing permission or plan feature is named before a call fails on it. */
+function elCheck(cb){
+  var out = [];
+  function line(ok, text){ out.push({ok: ok, text: text}); }
+  function perm(e){ return /missing_permissions|permission/i.test((e && e.body) || ""); }
+  if (!elevenKey()) { cb([{ok: false, text: "No ElevenLabs key saved yet."}]); return; }
+  var bad = false;
+  elJSON("/v1/voices", {headers: elHeaders()}).then(function(j){
+    ELVOICES = null; line(true, "Key accepted \u2014 " + ((j.voices || []).length) + " voices on the account.");
+  }).catch(function(e){
+    bad = e.status === 401 && !perm(e);
+    line(false, bad ? "ElevenLabs didn\u2019t accept this key. Check it was copied in full." : "Can\u2019t read voices: the key needs the Voices permission. (" + clip(e.message, 90) + ")");
+  }).then(function(){
+    if (bad) return;
+    return elJSON("/v1/single-use-token/realtime_scribe", {method: "POST", headers: elHeaders()}).then(function(j){
+      line(!!j.token, j.token ? "Listening on calls: ready." : "Listening on calls: ElevenLabs gave no token.");
+    }).catch(function(e){ line(false, "Listening on calls is refused" + (perm(e) ? ": the key needs the Speech to Text permission." : ": " + clip(e.message, 110))); })
+    .then(function(){
+      EL_MODEL = "";
+      return elJSON("/v1/models", {headers: elHeaders()}).then(function(list){
+        var ids = (Array.isArray(list) ? list : (list.models || [])).map(function(m){ return m.model_id; });
+        if (ids.indexOf(EL_V3) >= 0) line(true, "Speaking on calls: expressive voice model available.");
+        else if (ids.indexOf(EL_FAST) >= 0) line(true, "Speaking on calls: ready, with the plain fast voice model (no laughs or sighs on this account).");
+        else line(false, "No call voice model found on this account.");
+      }).catch(function(e){ line(true, "Couldn\u2019t list voice models (" + clip(e.message, 70) + "); calls will try the expressive one."); });
+    }).then(function(){
+      return elJSON("/v1/user/subscription", {headers: elHeaders()}).then(function(u){
+        var left = (u.character_limit || 0) - (u.character_count || 0);
+        line(left > 500, "Plan: " + (u.tier || "unknown") + ", " + Math.max(0, left).toLocaleString() + " characters left this period.");
+        line(u.can_use_instant_voice_cloning !== false, u.can_use_instant_voice_cloning === false
+          ? "Voice sample (cloning) isn\u2019t included in this plan. The voice generator and the voice list still work." : "Voice sample (cloning): included.");
+      }).catch(function(e){ line(true, "Plan details not readable with this key (fine \u2014 calls don\u2019t need them)."); });
+    });
+  }).then(function(){
+    L("call", "ElevenLabs check: " + out.map(function(o){ return (o.ok ? "ok " : "PROBLEM ") + o.text; }).join(" | "), true);
+    cb(out);
+  });
+}
+function elCheckHTML(list){
+  return (list || []).map(function(o){
+    return '<div class="phint" style="padding:3px 4px;' + (o.ok ? '' : 'color:var(--danger);font-weight:600') + '">' + (o.ok ? "\u2713 " : "\u2717 ") + esc(o.text) + '</div>';
+  }).join("");
+}
 function elTagsOK(){ return /v3/i.test(EL_MODEL || xai().elModel || EL_V3); }
 /* which voice model speaks: the one typed in by hand, else the low-latency
    expressive one if the account has it, else the fast plain one */
@@ -11021,14 +11075,25 @@ function openVoiceSheet(who){
       };
     });
   }
-  function askKey(){
-    var k = prompt("ElevenLabs API key:", elevenKey());
-    if (k === null) return;
-    xai().eleven = k.trim(); EL_MODEL = ""; ELVOICES = null; save();
-    note = elevenKey() ? "" : "Key removed.";
-    if (elevenKey()) elVoicesFetch(function(err){ if (err) note = String(err.message || err); paint(); });
-    paint();
+  var checked = null;
+  function check(){
+    busy = "Checking your ElevenLabs setup\u2026"; note = ""; checked = null; paint();
+    elCheck(function(list){ busy = ""; checked = list; ELVOICES = null; paint(); load(); });
   }
+  function paintKey(){
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">ElevenLabs key. Voices and calls run on your ElevenLabs account.</div>' + noteHTML() +
+      '<input id="vk-key" class="srvinput" type="password" autocomplete="off" placeholder="Paste your ElevenLabs API key" value="' + esc(elevenKey()) + '">' +
+      '<div class="srvbtns"><button class="use" id="vk-save">Save and check</button></div>' + elCheckHTML(checked) +
+      row("voice-back", "arrow_back_ios_new", "Back", "");
+    $("voice-back").onclick = function(){ view = "main"; note = ""; paint(); };
+    $("vk-save").onclick = function(){
+      xai().eleven = $("vk-key").value.trim(); EL_MODEL = ""; ELVOICES = null; save();
+      if (!elevenKey()) { checked = null; note = "Paste the key first."; paint(); return; }
+      if ($("pf-voice-val") && profId === ch.id) $("pf-voice-val").textContent = voiceLabel(ch);
+      check();
+    };
+  }
+  function askKey(){ view = "key"; note = ""; paint(); }
   function paintMain(){
     var g = grok(), cur = g ? (ch.voice || "eve") : ch.evoice;
     var h = '<div class="grip"></div><div class="as-msg full">' + esc(ch.name) + '’s voice' + (inCall ? '. Applies from the next call.' : '') + '</div>' + noteHTML();
@@ -11116,7 +11181,7 @@ function openVoiceSheet(who){
   function paint(){
     if (!sh.classList.contains("voicesheet")) return;
     var st = sh.scrollTop;
-    if (view === "gen") paintGen(); else if (view === "built") paintBuilt(); else paintMain();
+    if (view === "gen") paintGen(); else if (view === "built") paintBuilt(); else if (view === "key") paintKey(); else paintMain();
     sh.scrollTop = st;
   }
   function load(){

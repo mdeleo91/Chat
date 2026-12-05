@@ -1,6 +1,6 @@
 {
-  "versionCode": 257,
-  "versionName": "0.99.42",
+  "versionCode": 258,
+  "versionName": "0.99.43",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Voices and calls move to ElevenLabs: clone a voice from an audio file or describe one, and characters speak on calls with mood in their delivery. Needs an ElevenLabs key (Profile > Voice)."
+  "notes": "Voices and calls move to ElevenLabs. Add your ElevenLabs key in a character's Profile > Voice (or Settings > Engines & keys); the app checks the key and tells you what's ready."
 }
