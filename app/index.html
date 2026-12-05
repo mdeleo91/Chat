@@ -10735,7 +10735,7 @@ function startCallEl(ch, convo){
   };
   navigator.mediaDevices.getUserMedia({audio: xai().callHQ
       ? {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}
-      : {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
+      : {echoCancellation: true, noiseSuppression: true, autoGainControl: callFocus() === "off", voiceIsolation: callFocus() !== "off", channelCount: 1}})
   .then(function(stream){
     if (CALL !== c) { stream.getTracks().forEach(function(t){ t.stop(); }); return; }
     c.stream = stream;
@@ -10752,7 +10752,7 @@ function startCallEl(ch, convo){
       var token = r[0] && r[0].token;
       if (!token) throw new Error("ElevenLabs gave no listening token.");
       var ws = c.ws = new WebSocket(EL_WSS + "?model_id=" + EL_STT_MODEL + "&token=" + encodeURIComponent(token) +
-        "&audio_format=pcm_" + c.inRate + callLangParam() + "&commit_strategy=vad&vad_silence_threshold_secs=0.7");
+        "&audio_format=pcm_" + c.inRate + callLangParam() + "&commit_strategy=vad&vad_silence_threshold_secs=0.7" + (callFocus() === "off" ? "" : "&vad_threshold=" + (callFocus() === "strong" ? "0.6" : "0.5") + "&min_speech_duration_ms=200"));
       ws.onopen = function(){
         var srcNode = c.ctx.createMediaStreamSource(stream);
         var proc = c.proc = c.ctx.createScriptProcessor(c.ctx.sampleRate >= 44100 ? 4096 : 2048, 1, 1);
@@ -10760,8 +10760,10 @@ function startCallEl(ch, convo){
         proc.onaudioprocess = function(e){
           if (CALL !== c || ws.readyState !== 1) return;
           var f = e.inputBuffer.getChannelData(0);
-          if (c.muted) f = new Float32Array(f.length);          // silence keeps the line open
-          ws.send(JSON.stringify({message_type: "input_audio_chunk", audio_base_64: b64OfPcm(f, c.ctx.sampleRate, c.inRate), commit: false, sample_rate: c.inRate}));
+          var fr = c.muted ? [new Float32Array(f.length)] : callGate(c, f);          // silence keeps the line open
+          fr.forEach(function(x){
+            ws.send(JSON.stringify({message_type: "input_audio_chunk", audio_base_64: b64OfPcm(x, c.ctx.sampleRate, c.inRate), commit: false, sample_rate: c.inRate}));
+          });
         };
         srcNode.connect(proc); proc.connect(hush); hush.connect(c.ctx.destination);
         c.nodes = [srcNode, proc, hush];
@@ -10789,6 +10791,40 @@ function startCallEl(ch, convo){
    another language entirely. */
 function callLang(){ var m = /^[a-z]{2,3}/i.exec(navigator.language || "en"); return (m ? m[0] : "en").toLowerCase(); }
 function callLangParam(){ return "&language_code=" + callLang(); }
+/* ---- voice focus: only the person holding the phone gets through ----
+   The listening service transcribes any voice it can hear, so a TV or people
+   talking nearby turn into "the user said…" and cut the character off. The
+   person on the call is much closer to the microphone than anyone else, so
+   they are much louder: the gate learns how loud they are and how loud the
+   room is, and sends silence for anything well below their level. */
+function callFocus(){ var m = xai().callFocus; return m === "off" || m === "strong" ? m : "on"; }
+function callGate(c, f){
+  var mode = callFocus();
+  if (mode === "off") return [f];
+  var g = c.gate || (c.gate = {floor: -60, voice: null, open: false, hold: 0, prev: null, pass: 0, cut: 0});
+  var sum = 0, i; for (i = 0; i < f.length; i++) sum += f[i] * f[i];
+  var db = 10 * Math.log10(sum / f.length + 1e-10), dt = f.length / c.ctx.sampleRate;
+  /* the room: follows quiet straight down, creeps up so steady noise becomes "the room" */
+  if (db < g.floor) g.floor += (db - g.floor) * 0.5; else g.floor += Math.min(db - g.floor, (g.open ? 1 : 3) * dt);
+  g.floor = Math.max(-80, Math.min(-35, g.floor));
+  var thr = Math.max(g.floor + (mode === "strong" ? 12 : 9), -55);
+  if (g.voice != null) thr = Math.max(thr, g.voice - (mode === "strong" ? 9 : 15));
+  if (callSpeaking()) thr += 4;                       // cutting in takes a real voice, not a cough across the room
+  var loud = db > thr, out = [];
+  if (loud) {
+    g.hold = 0.45;
+    if (g.voice == null) g.voice = db; else g.voice += (db - g.voice) * (db > g.voice ? 0.3 : 0.02);
+  } else {
+    g.hold -= dt;
+    /* forget slowly, so someone who moves away or lowers their voice is not locked out */
+    if (g.voice != null && !g.open) g.voice = Math.max(g.floor + 12, g.voice - 0.15 * dt);
+  }
+  if (loud && !g.open) { g.open = true; if (g.prev) out.push(g.prev); }     // keep the start of the word
+  if (g.open && g.hold <= 0) g.open = false;
+  if (g.open) { g.pass++; g.prev = null; out.push(f); }
+  else { g.cut++; g.prev = new Float32Array(f); out.push(new Float32Array(f.length)); }
+  return out;
+}
 function callScreen(ch){
   var hd = document.querySelector("#v-call .callhead");
   if (hd) hd.textContent = "Voice call · " + (callEngine() === "grok" ? "Grok Voice" : "ElevenLabs");
@@ -10835,7 +10871,7 @@ function startCall(id){
   };
   navigator.mediaDevices.getUserMedia({audio: xai().callHQ
       ? {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}
-      : {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
+      : {echoCancellation: true, noiseSuppression: true, autoGainControl: callFocus() === "off", voiceIsolation: callFocus() !== "off", channelCount: 1}})
   .then(function(stream){
     if (CALL !== c) { stream.getTracks().forEach(function(t){ t.stop(); }); return; }
     c.stream = stream;
@@ -10871,7 +10907,9 @@ function startCall(id){
         var hush = c.ctx.createGain(); hush.gain.value = 0;
         proc.onaudioprocess = function(e){
           if (CALL !== c || c.muted || !c.live || ws.readyState !== 1) return;
-          ws.send(JSON.stringify({type: "input_audio_buffer.append", audio: b64OfPcm(e.inputBuffer.getChannelData(0), c.ctx.sampleRate, c.inRate)}));
+          callGate(c, e.inputBuffer.getChannelData(0)).forEach(function(x){
+            ws.send(JSON.stringify({type: "input_audio_buffer.append", audio: b64OfPcm(x, c.ctx.sampleRate, c.inRate)}));
+          });
         };
         srcNode.connect(proc); proc.connect(hush); hush.connect(c.ctx.destination);
         c.nodes = [srcNode, proc, hush];
@@ -10924,6 +10962,7 @@ function endCall(keepOpen){
   L("call", "call with " + c.ch.name + ": " + Math.floor(secsOn / 60) + "m" + ("0" + secsOn % 60).slice(-2) + ", " + c.turns + " replies" +
     (lat.length ? ", replies started in " + (med / 1000).toFixed(1) + " s typically (slowest " + (lat[lat.length - 1] / 1000).toFixed(1) + " s)" : "") +
     ", interrupted " + c.cuts + " time" + (c.cuts === 1 ? "" : "s") + ", audio ran dry " + (c.gaps || 0) + "x" + (xai().callHQ ? ", headphones sound" : "") +
+    (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
     (c.el ? " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken" : " — about $" + (secsOn / 60 * 0.08).toFixed(2)), true);
   /* the call becomes part of the conversation, so it is remembered */
   if (said.length) {
@@ -11239,6 +11278,7 @@ function openVoiceSheet(who){
       row("voice-key", "lock", "ElevenLabs key", "saved");
     if (xaiReady() && elevenKey()) h += row("call-engine", "call", "Calls run on", g ? "Grok Voice" : "ElevenLabs");
     h += row("call-hq", "mic", "Headphones sound", xai().callHQ ? "on — full quality" : "off — speaker-safe");
+    h += row("call-focus", "hearing", "Background voices", {off: "let through", on: "filtered", strong: "filtered hard"}[callFocus()]);
     if (g) h += row("call-think", "psychology", "Think before answering", xai().callThink ? "on — slower" : "off — fastest");
     sh.innerHTML = h;
     wireRows();
@@ -11251,6 +11291,13 @@ function openVoiceSheet(who){
     }
     if ($("call-engine")) $("call-engine").onclick = function(){ xai().callGrok = !xai().callGrok; save(); note = ""; paint(); load(); if ($("pf-voice-val") && profId === ch.id) $("pf-voice-val").textContent = voiceLabel(ch); };
     if ($("call-think")) $("call-think").onclick = function(){ xai().callThink = !xai().callThink; save(); paint(); };
+    $("call-focus").onclick = function(){
+      xai().callFocus = {on: "strong", strong: "off", off: "on"}[callFocus()]; save();
+      note = {on: "Filtered: quieter voices and noise around you are kept out of the call.",
+              strong: "Filtered hard: only a voice close to the phone gets through. Speak up a little.",
+              off: "Let through: everything the microphone hears reaches the call."}[callFocus()];
+      paint();
+    };
     $("call-hq").onclick = function(){
       xai().callHQ = !xai().callHQ; save();
       note = xai().callHQ ? "Headphones sound is on: only use it with headphones. Applies from the next call."

@@ -1,6 +1,6 @@
 {
-  "versionCode": 264,
-  "versionName": "0.99.49",
+  "versionCode": 265,
+  "versionName": "0.99.50",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Voice calls keep going when you switch apps or the screen turns off, with a notification to tap back in. Calls now listen in your phone's language instead of guessing."
+  "notes": "Calls now filter out background voices and noise, so only the person close to the phone is heard. Adjust it under Voice > Background voices."
 }
