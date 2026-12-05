@@ -1,6 +1,6 @@
 {
-  "versionCode": 265,
-  "versionName": "0.99.50",
+  "versionCode": 266,
+  "versionName": "0.99.51",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Calls now filter out background voices and noise, so only the person close to the phone is heard. Adjust it under Voice > Background voices."
+  "notes": "Calls: background voices and noise are filtered out, and a stray sound no longer cuts the character off mid-thought. Their voice dips briefly and carries on unless you really start talking."
 }

@@ -10518,8 +10518,37 @@ function callPlayPcm(u8){
   for (var i = 0; i < n; i++) ch0[i] = dv.getInt16(i * 2, true) / 0x8000;
   return callPlayBuf(buf);
 }
+/* everything the character says goes through one volume node, so it can dip
+   while we work out whether a sound was the user, and fade rather than snap */
+function callOut(c){
+  if (!c.outGain) { c.outGain = c.ctx.createGain(); c.outGain.gain.value = 1; c.outGain.connect(c.ctx.destination); }
+  return c.outGain;
+}
+function ecallDuck(c){
+  clearTimeout(c.duckT);
+  c.duckT = setTimeout(function(){ if (CALL === c) ecallUnduck(c); }, 1400);
+  if (c.ducked) return;
+  c.ducked = true; c.ducks = (c.ducks || 0) + 1;
+  var g = callOut(c).gain, now = c.ctx.currentTime;
+  try { g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(0.22, now + 0.1); } catch (e) {}
+}
+function ecallUnduck(c){
+  clearTimeout(c.duckT);
+  if (!c.ducked) return;
+  c.ducked = false;
+  if (!c.outGain) return;
+  var g = c.outGain.gain, now = c.ctx.currentTime;
+  try { g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(1, now + 0.3); } catch (e) {}
+}
+/* is this the user really taking the floor, or a stray word, an "mm-hm", or the room? */
+function ecallReal(c, text){
+  var t = String(text || "").trim(), words = t ? t.split(/\s+/).length : 0;
+  if (words >= 3 || (words >= 2 && t.length >= 9)) return true;
+  var first = String(c.ch && c.ch.name || "").split(/\s+/)[0].replace(/[^\w]/g, "");
+  return /\b(stop|wait|hold on|hang on|pause|sorry|excuse me|hey|no)\b/i.test(t) || (first.length > 2 && t.toLowerCase().indexOf(first.toLowerCase()) >= 0);
+}
 function callPlayBuf(buf){
-  var c = CALL, src = c.ctx.createBufferSource(); src.buffer = buf; src.connect(c.ctx.destination);
+  var c = CALL, src = c.ctx.createBufferSource(); src.buffer = buf; src.connect(callOut(c));
   var dry = !c.playAt || c.playAt < c.ctx.currentTime;
   var at = dry ? c.ctx.currentTime + 0.12 : c.playAt;
   if (dry && c.midResp) c.gaps = (c.gaps || 0) + 1;
@@ -10654,7 +10683,11 @@ function ecallInterrupt(){
   if (!was) return;
   c.gen++; c.busy = false;
   c.aborts.splice(0).forEach(function(a){ try { a.abort(); } catch (e) {} });
-  c.srcs.splice(0).forEach(function(s){ try { s.onended = null; s.stop(); } catch (e) {} });
+  /* fade out over a breath instead of cutting dead; the next reply gets a fresh volume node */
+  clearTimeout(c.duckT); c.ducked = false;
+  var og = c.outGain, t0 = c.ctx.currentTime; c.outGain = null;
+  try { if (og) { og.gain.cancelScheduledValues(t0); og.gain.setValueAtTime(og.gain.value, t0); og.gain.linearRampToValueAtTime(0, t0 + 0.14); setTimeout(function(){ try { og.disconnect(); } catch (e) {} }, 400); } } catch (e) {}
+  c.srcs.splice(0).forEach(function(s){ try { s.onended = null; s.stop(t0 + 0.15); } catch (e) {} });
   var now = c.ctx.currentTime, heard = c.said.filter(function(p){ return p.at && p.at <= now; }).map(function(p){ return p.text; }).join(" ").trim();
   c.playAt = 0;
   if (c.replyLine) {
@@ -10676,6 +10709,8 @@ function ecallEvent(ev){
   if (t === "session_started") { ecallLive(); }
   else if (t === "partial_transcript") {
     if (text.length < 3) return;
+    /* mid-sentence, a sound only dips the voice; it takes real words to stop it */
+    if (callSpeaking() && !ecallReal(c, text)) { ecallDuck(c); return; }
     c.nudged = false; c.quietAt = 0;
     ecallInterrupt();
     if (!c.userLine) { c.userLine = {who: "me", id: "u" + Date.now(), text: ""}; c.lines.push(c.userLine); }
@@ -10684,6 +10719,12 @@ function ecallEvent(ev){
   else if (/^committed_transcript/.test(t)) {
     if (!text || (c.lastCommit === text && Date.now() - c.lastCommitAt < 1500)) return;   // both the plain and the timestamped form may arrive
     c.lastCommit = text; c.lastCommitAt = Date.now();
+    if (callSpeaking() && !ecallReal(c, text)) {
+      /* a stray word or the room: carry on with the thought */
+      c.passed = (c.passed || 0) + 1; ecallUnduck(c);
+      L("call", "kept talking over “" + clip(text, 40) + "”");
+      return;
+    }
     ecallInterrupt();
     /* they went on talking before the answer began: it is one turn, not two */
     var lastH = c.hist[c.hist.length - 1];
@@ -10962,6 +11003,7 @@ function endCall(keepOpen){
   L("call", "call with " + c.ch.name + ": " + Math.floor(secsOn / 60) + "m" + ("0" + secsOn % 60).slice(-2) + ", " + c.turns + " replies" +
     (lat.length ? ", replies started in " + (med / 1000).toFixed(1) + " s typically (slowest " + (lat[lat.length - 1] / 1000).toFixed(1) + " s)" : "") +
     ", interrupted " + c.cuts + " time" + (c.cuts === 1 ? "" : "s") + ", audio ran dry " + (c.gaps || 0) + "x" + (xai().callHQ ? ", headphones sound" : "") +
+    (c.el ? " — talked through " + (c.passed || 0) + " stray sound(s), dipped " + (c.ducks || 0) + " time(s)" : "") +
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
     (c.el ? " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken" : " — about $" + (secsOn / 60 * 0.08).toFixed(2)), true);
   /* the call becomes part of the conversation, so it is remembered */
