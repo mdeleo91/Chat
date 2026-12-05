@@ -1,6 +1,6 @@
 {
-  "versionCode": 259,
-  "versionName": "0.99.44",
+  "versionCode": 260,
+  "versionName": "0.99.45",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Voice generator: adjust a generated voice (or the current one) by saying what to change, e.g. deeper, slower."
+  "notes": "Profile photos now live in a Gallery row instead of on the profile page. Voice generator shows clear progress while generating or adjusting."
 }

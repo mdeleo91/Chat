@@ -449,7 +449,7 @@
   .pf-chips:empty{display:none}
   .pf-chips span{font-size:12px;font-weight:600;color:var(--mist);background:var(--card);
     border:1px solid var(--line);border-radius:999px;padding:4px 11px}
-  .pf-acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:20px 18px 6px}
+  .pf-acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:20px 18px 6px}
   .pf-act{display:flex;flex-direction:column;align-items:center;gap:7px;background:none;border:0;
     font:inherit;color:var(--ink);cursor:pointer;padding:0}
   .pf-act .msr{width:50px;height:50px;border-radius:50%;background:var(--acc-soft);color:var(--acc-deep);
@@ -660,6 +660,11 @@
 .vgdesc{resize:none;line-height:1.4;font:inherit;font-size:14px;margin-top:8px}
 div.vpick{justify-content:center}
 .vrow .vplay{min-width:0;padding:0 13px}
+.vbusy{display:flex;align-items:center;gap:10px;padding:10px 4px;font-size:13px;font-weight:600;color:var(--acc)}
+.vbusy i{flex:0 0 auto;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--acc);animation:vspin .8s linear infinite}
+@keyframes vspin{to{transform:rotate(360deg)}}
+.vlist.vnew .vrow{animation:vflash 1.5s ease}
+@keyframes vflash{0%,40%{border-color:var(--acc);background:rgba(34,197,94,.12)}100%{background:none}}
 .vghost{background:none;border:1.5px solid var(--line);border-radius:999px;padding:7px 16px;color:var(--ink);font:inherit;font-size:12.5px;font-weight:700}
 .vghost:disabled{opacity:.5}
 .voicesheet .srvbtns{margin:10px 0}
@@ -965,15 +970,15 @@ div.vpick{justify-content:center}
       <div class="pf-acts">
         <button class="pf-act" id="pf-msg"><span class="msr">chat_bubble</span><i>Message</i></button>
         <button class="pf-act" id="pf-call"><span class="msr">call</span><i>Call</i></button>
-        <button class="pf-act" id="pf-gal"><span class="msr">image</span><i>Photos</i></button>
         <button class="pf-act" id="pf-edit"><span class="msr">edit</span><i>Edit</i></button>
       </div>
       <div class="pf-quote" id="pf-quote"></div>
-      <div id="pf-pics"></div>
       <div class="pf-sec">About</div>
       <div class="pf-card" id="pf-about"></div>
       <div class="pf-sec">With you</div>
       <div class="pf-card">
+        <button class="srow" id="pf-gal"><span class="ic msr">image</span><span class="lbl">Gallery</span>
+          <span class="val" id="pf-galcount"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="pf-mem"><span class="ic msr">psychology</span><span class="lbl">Memory</span>
           <span class="val" id="pf-memcount"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="pf-voice"><span class="ic msr">mic</span><span class="lbl">Voice</span>
@@ -7273,14 +7278,7 @@ function openProfile(id){
   var q = (greetingOf(ch) || "").replace(/\*[^*]*\*/g, "").replace(/\s+/g, " ").trim();
   $("pf-quote").textContent = q ? "\u201c" + (q.length > 160 ? q.slice(0, 157).replace(/\s+\S*$/, "") + "\u2026" : q) + "\u201d" : "";
   var g = galOf(id);
-  $("pf-pics").innerHTML = g.length ? '<div class="pf-sec"><span>Photos \u00b7 ' + g.length + '</span>' +
-      '<button id="pf-allpics">See all</button></div><div class="pf-strip">' +
-      g.slice(-10).reverse().map(function(p){ return '<img src="' + p.src + '" data-pid="' + p.id + '" alt="">'; }).join("") +
-      '</div>' : "";
-  $("pf-pics").querySelectorAll("[data-pid]").forEach(function(el){
-    el.onclick = function(){ openViewer(null, {owner: id, pid: el.getAttribute("data-pid")}); };
-  });
-  if ($("pf-allpics")) $("pf-allpics").onclick = function(){ openGallery(id); };
+  $("pf-galcount").textContent = g.length ? g.length + (g.length === 1 ? " photo" : " photos") : "";
   var about = [["Description", fill(ch.back, ch)], ["Personality", fill(ch.pers, ch)], ["Interests", fill(ch.ints, ch)]]
     .filter(function(x){ return x[1] && String(x[1]).trim(); });
   $("pf-about").innerHTML = about.length ? about.map(function(x){
@@ -11034,23 +11032,24 @@ function openVoiceSheet(who){
     if (!cand && !ch.evoice) { note = "Tap an option first, then say what to change."; paint(); return; }
     if (fix.length < 5) { note = "Say what should change, e.g. “deeper and slower, less cheerful”."; paint(); return; }
     var what = cand ? "option " + (gen.sel + 1) : ch.name + "’s current voice";
-    busy = "Adjusting " + what + "… this takes a little while."; note = ""; voiceStop(); paint();
+    gen.at = "fix"; busy = "Adjusting " + what + "… usually 10 to 30 seconds."; note = ""; voiceStop(); paint();
     function fallback(why){
       /* no adjusting on this account: make new ones from the description plus the changes */
       var d = clip(((gen.desc || ch.voiceDesc || "").trim() + " Changes: " + fix).trim(), 1000);
       if ((gen.desc || ch.voiceDesc || "").trim().length < 20) { busy = ""; note = why; paint(); return; }
       voiceDesign(d, function(err, list){
         busy = "";
-        if (err) note = why; else { gen.list = list; gen.sel = -1; note = "Couldn’t adjust that voice directly, so these are new voices from your description plus the changes."; }
-        if (view === "gen") paint();
+        if (err) note = why; else { gen.list = list; gen.sel = -1; gen.round = (gen.round || 0) + 1; note = "Couldn’t adjust that voice directly, so these are new voices from your description plus the changes."; }
+        if (view === "gen") { paint(); fresh(); }
       });
     }
     function remix(id){
       elRemix(id, fix, function(err, list){
         if (err) { fallback(err); return; }
-        busy = ""; gen.list = list; gen.sel = -1; gen.fix = "";
+        busy = ""; gen.list = list; gen.sel = -1; gen.fix = ""; gen.round = (gen.round || 0) + 1;
         note = "Adjusted from " + what + ". Listen, adjust again, or tap Use.";
-        if (view === "gen") paint();
+        if (view === "gen") { paint(); fresh(); }
+        toast("Adjusted voices are ready");
       });
     }
     if (!cand) remix(ch.evoice);
@@ -11059,6 +11058,12 @@ function openVoiceSheet(who){
       if (err) { fallback(err); return; }
       cand.saved = id; gen.drafts.push(id); remix(id);
     }, true);
+  }
+  /* new results: bring them into view and flash them, so it is plain something changed */
+  function fresh(){
+    var vl = sh.querySelector(".vlist"); if (!vl) return;
+    try { vl.scrollIntoView({block: "center", behavior: "smooth"}); } catch (e) {}
+    vl.classList.add("vnew"); setTimeout(function(){ vl.classList.remove("vnew"); }, 1600);
   }
   function grok(){ return callEngine() === "grok"; }
   function pick(v, name){
@@ -11105,7 +11110,11 @@ function openVoiceSheet(who){
     return '<button class="srow" id="' + id + '"><span class="ic msr">' + icon + '</span><span class="lbl">' + lbl + '</span>' +
       '<span class="val">' + val + '</span></button>';
   }
+  function busyHTML(){
+    return busy ? '<div class="vbusy"><i></i><span>' + esc(busy) + '</span></div>' : '';
+  }
   function noteHTML(){
+    if (view === "gen") return note ? '<div class="phint" style="padding:8px 4px">' + esc(note) + '</div>' : '';
     return (busy ? '<div class="phint" style="padding:8px 4px">' + esc(busy) + '</div>' : '') +
            (note ? '<div class="phint" style="padding:8px 4px">' + esc(note) + '</div>' : '');
   }
@@ -11193,15 +11202,17 @@ function openVoiceSheet(who){
       noteHTML() +
       '<textarea id="vg-desc" class="srvinput vgdesc" rows="5" maxlength="1000" placeholder="e.g. A woman in her thirties with a soft Irish accent, warm and a little husky, unhurried, smiling as she talks. Clean studio recording.">' + esc(gen.desc) + '</textarea>' +
       '<div class="srvbtns"><button class="vghost" id="vg-suggest"' + (busy ? " disabled" : "") + '>Suggest description</button>' +
-      '<button class="use" id="vg-make"' + (busy ? " disabled" : "") + '>Generate</button></div>' +
+      '<button class="use" id="vg-make"' + (busy ? " disabled" : "") + '>' + (gen.at === "make" && busy ? "Generating…" : "Generate") + '</button></div>' +
+      (gen.at !== "fix" ? busyHTML() : '') +
       (gen.list.length ? '<div class="vlist">' + gen.list.map(function(p, i){
-        return '<div class="vrow' + (gen.sel === i ? " on" : "") + '"><button class="vpick" data-gsel="' + i + '"><b>Option ' + (i + 1) + '</b>' + (p.secs ? '<small>' + Math.round(p.secs) + ' sec</small>' : '') + '</button>' +
+        return '<div class="vrow' + (gen.sel === i ? " on" : "") + '"><button class="vpick" data-gsel="' + i + '"><b>Option ' + (i + 1) + '</b><small>' + (gen.round ? "adjusted" + (gen.round > 1 ? " ×" + gen.round : "") + (p.secs ? " · " : "") : "") + (p.secs ? Math.round(p.secs) + ' sec' : '') + '</small>' + '</button>' +
           '<button class="vplay" data-gp="' + i + '">' + (VOICE_PLAY && VOICE_PLAY.v === "gen" + i ? "Stop" : "Listen") + '</button>' +
           '<button class="vplay" data-gs="' + i + '">Save</button>' +
           '<button class="vplay" data-gu="' + i + '">Use</button></div>'; }).join("") + '</div>' : '') +
       (gen.list.length || ch.evoice ? '<textarea id="vg-fix" class="srvinput vgdesc" rows="2" maxlength="600" placeholder="Not quite right? Say what to change: deeper, slower, less cheerful, more of an accent…">' + esc(gen.fix) + '</textarea>' +
         '<div class="srvbtns"><button class="use" id="vg-adjust"' + (busy ? " disabled" : "") + '>' +
-        (gen.sel >= 0 ? "Adjust option " + (gen.sel + 1) : ch.evoice ? "Adjust current voice" : "Tap an option to adjust") + '</button></div>' : '') +
+        (gen.at === "fix" && busy ? "Adjusting…" : gen.sel >= 0 ? "Adjust option " + (gen.sel + 1) : ch.evoice ? "Adjust current voice" : "Tap an option to adjust") + '</button></div>' +
+        (gen.at === "fix" ? busyHTML() : '') : '') +
       row("voice-back", "arrow_back_ios_new", "Back", "");
     if ($("vg-fix")) {
       $("vg-fix").oninput = function(){ gen.fix = this.value; };
@@ -11212,17 +11223,17 @@ function openVoiceSheet(who){
     ta.oninput = function(){ gen.desc = ta.value; };
     $("voice-back").onclick = function(){ view = "main"; note = ""; voiceStop(); paint(); };
     $("vg-suggest").onclick = function(){
-      busy = "Drafting a description…"; note = ""; paint();
+      gen.at = "make"; busy = "Drafting a description…"; note = ""; paint();
       voiceSuggest(ch, function(err, text){ busy = ""; if (err) note = err; else gen.desc = text; if (view === "gen") paint(); });
     };
     $("vg-make").onclick = function(){
       var d = (gen.desc || "").trim();
       if (d.length < 20) { note = "Describe the voice in a little more detail (at least 20 characters)."; paint(); return; }
       ch.voiceDesc = d; save();
-      busy = "Generating voices… this takes a little while."; note = ""; voiceStop(); paint();
+      gen.at = "make"; busy = "Generating voices… usually 10 to 30 seconds."; note = ""; voiceStop(); paint();
       voiceDesign(d, function(err, list){
         busy = "";
-        if (err) note = err; else { gen.list = list; gen.sel = -1; note = "Listen, then tap Use to make it " + ch.name + "’s voice. Save keeps the audio file."; }
+        if (err) note = err; else { gen.list = list; gen.sel = -1; gen.round = 0; setTimeout(fresh, 30); note = "Listen, then tap Use to make it " + ch.name + "’s voice. Save keeps the audio file."; }
         if (view === "gen") paint();
       });
     };
