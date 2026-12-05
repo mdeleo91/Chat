@@ -10990,7 +10990,7 @@ function openVoiceSheet(who){
       if (VOICE_PLAY !== tok) return;
       voiceStop();
       L("call", "voice sample failed (" + key + "): " + (e && e.message || e), true);
-      note = String(e && e.message || "Couldn’t play that voice."); paint();
+      note = /^ElevenLabs/.test(String(e && e.message)) ? e.message : "Couldn’t play that voice."; paint();
     });
   }
   function row(id, icon, lbl, val){
