@@ -44,8 +44,9 @@
   /* ------- Google Material Symbols (embedded subset — works offline) -------
      The subset carries only the 44 glyphs the app uses. An icon name outside
      it does not fall back to a blank — it renders its own name as text, which
-     is how EXPAND_MORE ended up printed across the settings screen. Before
-     using a new name, check it appears somewhere in this file already. */
+     is how EXPAND_MORE ended up printed across the settings screen, and SAVE
+     and HEARING across the voice sheet. "Appears somewhere in this file" is
+     not proof a name is in the subset: check the font's own ligature list. */
   @font-face{
     font-family:'Material Symbols Rounded';font-style:normal;font-weight:400;font-display:block;
     src:url(data:font/woff2;base64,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) format('woff2');
@@ -989,7 +990,7 @@ div.vpick{justify-content:center}
       </div>
       <div class="pf-sec">Manage</div>
       <div class="pf-card">
-        <button class="srow" id="pf-calls"><span class="ic msr">phone_disabled</span><span class="lbl">Remove voice calls</span><span class="val" id="pf-callcount"></span></button>
+        <button class="srow" id="pf-calls"><span class="ic msr">call_end</span><span class="lbl">Remove voice calls</span><span class="val" id="pf-callcount"></span></button>
         <button class="srow" id="pf-clear"><span class="ic msr">delete_sweep</span><span class="lbl">Clear chat history</span></button>
         <button class="srow danger" id="pf-del"><span class="ic msr">delete</span><span class="lbl">Delete character</span></button>
       </div>
@@ -1165,7 +1166,7 @@ div.vpick{justify-content:center}
 
   <!-- ============ VOICE CALL ============ -->
   <div class="view right" id="v-call">
-    <div class="callhead">Voice call · Grok Voice · trial</div>
+    <div class="callhead">Voice call</div>
     <div class="callav" id="call-av"></div>
     <div class="callname" id="call-name"></div>
     <button class="callvoice" id="call-voice"></button>
@@ -6759,7 +6760,7 @@ function openMsgSheet(idx){
               '<span class="hint">teaches them</span></button>' : '')) +
     '<button class="as-btn" data-act="rewind"><span class="msr">fast_rewind</span>Rewind to here' +
       '<span class="hint">removes this &amp; after</span></button>' +
-    (isCall ? '<button class="as-btn" data-act="delcall"><span class="msr">phone_disabled</span>Remove this call' +
+    (isCall ? '<button class="as-btn" data-act="delcall"><span class="msr">call_end</span>Remove this call' +
       '<span class="hint">the whole call</span></button>' : '') +
     '<button class="as-btn danger" data-act="del"><span class="msr">delete</span>Delete message</button>';
   var btns = sh.querySelectorAll(".as-btn");
@@ -10103,20 +10104,11 @@ function saveMe(){
 }
 
 /* ================= voice call =================
-   A live call with one character over xAI's realtime speech-to-speech API
-   (Grok Voice): one WebSocket carries the microphone up and the character's
-   voice down. The server listens for the end of a turn and for the user
-   talking over the character, so interrupting works like a phone call. The
-   character's whole prompt — who they are, memories, where they are, the
-   mature setting — goes in as the session's instructions, the last few
-   messages are seeded as history, and when the call ends what was said is
-   written into the chat so it is remembered like anything else.
-   This is a trial: every call logs how fast replies started ("call" in the
-   log), which is the thing being measured. */
-var XAI_RT_URL = "wss://api.x.ai/v1/realtime", XAI_SECRET_URL = "https://api.x.ai/v1/realtime/client_secrets",
-    XAI_TTS_URL = "https://api.x.ai/v1/tts", XAI_CUSTOM_URL = "https://api.x.ai/v1/custom-voices",
-    XAI_VOICES_URL = "https://api.x.ai/v1/tts/voices", XAI_VOICE_MODEL = "grok-voice-latest";
-var CALL_RATES = [8000, 16000, 22050, 24000, 32000, 44100, 48000];
+   A live call with one character, on ElevenLabs. The character's whole prompt
+   (who they are, memories, where they are) goes in at the start, and when the
+   call ends what was said is written into the chat so it is remembered like
+   anything else. Two ways of running it follow: the classic listen / think /
+   speak pipeline, and the natural mode on ElevenLabs agents. */
 var CALL = null, callTimer = null;
 function callStatus(t, bad){ var el = $("call-status"); if (el) { el.textContent = t; el.style.color = bad ? "var(--danger)" : ""; } }
 /* The call has its own prompt rather than the texting one with a note on
@@ -10167,18 +10159,7 @@ function callPrompt(ch, convo, el){
     "call; when you do not remember something, say so the way a person would instead of inventing it. If " + u +
     " sounds like they are in real danger or a real emergency, drop everything else, take it seriously and urge them " +
     "to contact emergency services or someone they trust.\n";
-  if (el) return p + callStyleEl(ch, el === "ag");
-  p += "\n## Voice & Communication Style\n" +
-    "- Spoken word only: no markdown, no lists, no emojis, no stage directions, nothing in brackets or asterisks.\n" +
-    "- One or two short sentences per turn most of the time. Go longer only when you are telling them something or they ask.\n" +
-    "- Talk the way you talk out loud: contractions, half-sentences, the small reactions people make on the phone " +
-    "(\"mm\", \"oh no\", \"wait, really?\", a laugh), in your own manner and vocabulary.\n" +
-    "- Let your mood and how you feel about " + u + " come through in what you say and how much you say.\n" +
-    "- Vary how you start. Do not open every turn with their name or with the same word, and never repeat a sentence.\n" +
-    "- Never describe what you are doing or how you sound. If you are busy, tired or smiling, it shows in your words.\n" +
-    "- If you could not make out what they said, ask them to say it again instead of guessing.\n" +
-    "- If they start talking while you are speaking, stop and answer what they said.";
-  return p;
+  return p + callStyleEl(ch, el === "ag");
 }
 function callCaption(){
   var el = $("call-cap"); if (!el || !CALL) return;
@@ -10199,101 +10180,14 @@ function b64OfPcm(f32, inRate, outRate){
   for (var j = 0; j < u8.length; j += 0x2000) bin += String.fromCharCode.apply(null, u8.subarray(j, j + 0x2000));
   return btoa(bin);
 }
-function callPlay(b64){
-  var c = CALL; if (!c || !c.ctx) return;
-  var bin = atob(b64), n = bin.length >> 1; if (!n) return;
-  var buf = c.ctx.createBuffer(1, n, 24000), ch0 = buf.getChannelData(0);
-  for (var i = 0; i < n; i++) {
-    var v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8);
-    ch0[i] = (v >= 0x8000 ? v - 0x10000 : v) / 0x8000;
-  }
-  var src = c.ctx.createBufferSource(); src.buffer = buf; src.connect(c.ctx.destination);
-  /* each utterance (and any restart after the network ran dry) begins a
-     beat late, so packets that arrive unevenly still play end to end */
-  var dry = !c.playAt || c.playAt < c.ctx.currentTime;
-  var at = dry ? c.ctx.currentTime + 0.14 : c.playAt;
-  if (dry) { c.itemT0 = at; if (c.midResp) c.gaps = (c.gaps || 0) + 1; }
-  c.midResp = true;
-  src.start(at); c.playAt = at + buf.duration;
-  c.srcs.push(src);
-  src.onended = function(){ var k = c.srcs.indexOf(src); if (k >= 0) c.srcs.splice(k, 1); callPaintState(); };
-}
 function callSpeaking(){ return !!(CALL && CALL.ctx && CALL.playAt && CALL.playAt > CALL.ctx.currentTime + 0.02); }
 function callPaintState(){
   if (!CALL || !CALL.live) return;
   callStatus(callSpeaking() ? CALL.ch.name + " is speaking" : CALL.heard ? "Thinking…" : "Listening");
   $("wave").classList.toggle("quiet", !callSpeaking());
 }
-function callSend(o){ var c = CALL; if (c && c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify(o)); }
-/* the user started talking over the character: stop the audio now, and tell
-   the service how much of the sentence was actually heard */
-function callBargeIn(){
-  var c = CALL; if (!c) return;
-  var speaking = callSpeaking();
-  c.srcs.splice(0).forEach(function(s){ try { s.onended = null; s.stop(); } catch (e) {} });
-  if (speaking && c.item) {
-    c.cuts++;
-    callSend({type: "conversation.item.truncate", item_id: c.item, content_index: 0,
-      audio_end_ms: Math.max(0, Math.round((c.ctx.currentTime - (c.itemT0 || c.ctx.currentTime)) * 1000))});
-    c.dropResp = c.resp;                       // audio still on its way for that reply is not played
-  }
-  c.playAt = 0;
-}
-function callLine(who, id){
-  var c = CALL, l = null;
-  if (id) l = c.lines.filter(function(x){ return x.id === id; })[0];
-  if (!l) { l = {who: who, id: id || "", text: ""}; c.lines.push(l); }
-  return l;
-}
-function callEvent(ev){
-  var c = CALL; if (!c) return;
-  var t = ev.type;
-  if (t === "session.updated") {
-    if (c.live) return;
-    c.live = true;
-    c.seed.forEach(function(m){
-      callSend({type: "conversation.item.create", item: {type: "message", role: m.who === "me" ? "user" : "assistant",
-        content: [{type: m.who === "me" ? "input_text" : "output_text", text: m.text}]}});
-    });
-    callSend({type: "conversation.item.create", item: {type: "message", role: "system",
-      content: [{type: "input_text", text: "The call has just connected: " + userName() + " is calling you. Answer it the way you would " +
-        "pick up a call from them right now, given what you are in the middle of. A few words."}]}});
-    callSend({type: "response.create"});
-    c.askAt = Date.now();
-    callStatus("Ringing\u2026");
-  }
-  else if (t === "input_audio_buffer.speech_started") { c.heard = false; callBargeIn(); callStatus("Listening"); }
-  else if (t === "input_audio_buffer.speech_stopped") { c.heard = true; c.askAt = Date.now(); callLine("me", ev.item_id); callPaintState(); }
-  else if (t === "conversation.item.input_audio_transcription.completed" || t === "conversation.item.input_audio_transcription.updated") {
-    var ul = callLine("me", ev.item_id); ul.text = String(ev.transcript || "").trim(); callCaption();
-  }
-  else if (t === "response.created") { c.resp = (ev.response && ev.response.id) || ev.response_id || ""; c.midResp = false; }
-  else if (t === "response.output_audio.delta" || t === "response.audio.delta") {
-    if (ev.response_id && ev.response_id === c.dropResp) return;
-    if (c.askAt) { c.lat.push(Date.now() - c.askAt); c.askAt = 0; $("call-lat").textContent = "reply started in " + (c.lat[c.lat.length - 1] / 1000).toFixed(1) + " s"; }
-    c.heard = false; c.item = ev.item_id || c.item; c.resp = ev.response_id || c.resp;
-    if (ev.delta) callPlay(ev.delta);
-    callPaintState();
-  }
-  else if (t === "response.output_audio_transcript.delta" || t === "response.audio_transcript.delta") {
-    if (ev.response_id && ev.response_id === c.dropResp) return;
-    var al = callLine("them", ev.item_id); al.text += ev.delta || ""; callCaption();
-  }
-  else if (t === "conversation.item.truncated") {
-    /* what they actually got out before being cut off */
-    var tl = c.lines.filter(function(x){ return x.id === ev.item_id; })[0];
-    if (tl && typeof ev.transcript === "string") { tl.text = ev.transcript.trim() + "—"; callCaption(); }
-  }
-  else if (t === "response.done") { c.turns++; setTimeout(callPaintState, 50); }
-  else if (t === "error") {
-    var e = ev.error || {}, msg = String(e.message || e.code || "unknown error").slice(0, 200);
-    L("call", "error from the voice service: " + (e.code ? e.code + " — " : "") + msg, true);
-    /* a truncate that arrives after the reply already finished is harmless */
-    if (!/truncat/i.test(msg + (e.code || ""))) callStatus(msg, true);
-  }
-}
 /* ================= calls on ElevenLabs =================
-   Three parts, where Grok Voice was one: ElevenLabs hears the user (Scribe,
+   Three parts: ElevenLabs hears the user (Scribe,
    live, and decides when they have finished a thought), the character's own
    text model writes what they say — the same model, memories and lessons as
    in text, so they are the same person on the phone — and ElevenLabs speaks
@@ -10303,7 +10197,8 @@ function callEvent(ev){
 var EL_API = "https://api.elevenlabs.io", EL_WSS = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
 var EL_STT_MODEL = "scribe_v2_realtime", EL_V3 = "eleven_v3_conversational", EL_FAST = "eleven_flash_v2_5";
 var EL_MODEL = "", ELVOICES = null;
-function callEngine(){ return elevenKey() && !(xai().callGrok && xaiReady()) ? "el" : xaiReady() ? "grok" : elevenKey() ? "el" : ""; }
+/* calls run on ElevenLabs only; "" means no key yet */
+function callEngine(){ return elevenKey() ? "el" : ""; }
 function elHeaders(json){
   var h = {"xi-api-key": elevenKey()};
   if (json) h["Content-Type"] = "application/json";
@@ -11228,7 +11123,7 @@ function startCallAg(ch, convo){
 }
 function callScreen(ch){
   var hd = document.querySelector("#v-call .callhead");
-  if (hd) hd.textContent = "Voice call · " + (callEngine() === "grok" ? "Grok Voice" : callNatural() ? "ElevenLabs · natural" : "ElevenLabs · classic");
+  if (hd) hd.textContent = "Voice call · " + (callNatural() ? "ElevenLabs · natural" : "ElevenLabs · classic");
   setAvatar($("call-av"), ch);
   $("call-name").textContent = ch.name;
   var wave = $("wave"); wave.innerHTML = ""; wave.classList.add("quiet");
@@ -11244,94 +11139,8 @@ function callScreen(ch){
 }
 function startCall(id){
   var ch = getChar(id), convo = getConvo(id); if (!ch || !convo || CALL) return;
-  var eng = callEngine();
-  if (!eng) { openVoiceSheet(ch); toast("Calls use ElevenLabs — add your key here"); return; }
-  if (eng === "el") { if (callNatural()) startCallAg(ch, convo); else startCallEl(ch, convo); return; }
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.WebSocket) { toast("This device can’t open the microphone here"); return; }
-  setAvatar($("call-av"), ch);
-  $("call-name").textContent = ch.name;
-  var wave = $("wave"); wave.innerHTML = ""; wave.classList.add("quiet");
-  for (var i = 0; i < 26; i++) {
-    var bar = document.createElement("i");
-    bar.style.animationDelay = (Math.random() * 1.1).toFixed(2) + "s";
-    bar.style.animationDuration = (0.8 + Math.random() * 0.7).toFixed(2) + "s";
-    wave.appendChild(bar);
-  }
-  $("call-time").textContent = "00:00"; $("call-cap").innerHTML = ""; $("call-lat").textContent = "";
-  $("call-mute").classList.remove("on"); $("call-mute").querySelector(".msr").textContent = "mic";
-  $("call-voice").textContent = "Voice: " + voiceLabel(ch);
-  var c = CALL = {ch: ch, id: id, t0: 0, lines: [], srcs: [], lat: [], turns: 0, cuts: 0, muted: false,
-    seed: (S.msgs[id] || []).filter(function(m){ return (m.who === "me" || m.who === "them") && (m.text || "").trim(); }).slice(-10)
-      .map(function(m){ return {who: m.who, text: String(m.text).slice(0, 600)}; })};
-  show("v-call"); callStatus("Opening the microphone…");
-  setBusyShell(true);
-  var fail = function(why){
-    if (CALL !== c) return;
-    L("call", "call with " + ch.name + " didn’t connect: " + why, true);
-    callStatus(why, true); callCleanup();
-  };
-  navigator.mediaDevices.getUserMedia({audio: xai().callHQ
-      ? {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}
-      : {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
-  .then(function(stream){
-    if (CALL !== c) { stream.getTracks().forEach(function(t){ t.stop(); }); return; }
-    c.stream = stream;
-    var AC = window.AudioContext || window.webkitAudioContext;
-    try { c.ctx = new AC({sampleRate: 24000}); } catch (e) { c.ctx = new AC(); }
-    if (c.ctx.state === "suspended") c.ctx.resume();
-    c.inRate = CALL_RATES.indexOf(c.ctx.sampleRate) >= 0 ? c.ctx.sampleRate : 24000;
-    callStatus("Connecting…");
-    return fetch(XAI_SECRET_URL, {method: "POST", headers: xaiHeaders(), body: JSON.stringify({expires_after: {seconds: 300}})})
-    .then(function(r){ return r.text().then(function(tx){
-      var j = null; try { j = JSON.parse(tx); } catch (e) {}
-      if (!r.ok || !j || !j.value) throw new Error("xAI wouldn’t start a call (HTTP " + r.status + "): " + String(tx).slice(0, 160));
-      return j.value;
-    }); })
-    .then(function(secret){
-      if (CALL !== c) return;
-      var ws = c.ws = new WebSocket(XAI_RT_URL + "?model=" + encodeURIComponent(XAI_VOICE_MODEL), ["xai-client-secret." + secret]);
-      ws.onopen = function(){
-        callSend({type: "session.update", session: {
-          voice: ch.voice || "eve", instructions: callPrompt(ch, convo),
-          reasoning: {effort: xai().callThink ? "high" : "none"},
-          turn_detection: {type: "server_vad"},
-          audio: {input: {format: {type: "audio/pcm", rate: c.inRate}, transcription: {model: "grok-transcribe", language: callLang()}},
-                  output: {format: {type: "audio/pcm", rate: 24000}}}}});
-        c.t0 = Date.now();
-        callTimer = setInterval(function(){
-          var s = Math.floor((Date.now() - c.t0) / 1000);
-          $("call-time").textContent = ("0" + Math.floor(s / 60)).slice(-2) + ":" + ("0" + (s % 60)).slice(-2);
-        }, 500);
-        /* microphone -> 16-bit PCM -> the socket, a few dozen ms at a time */
-        var srcNode = c.ctx.createMediaStreamSource(stream);
-        var proc = c.proc = c.ctx.createScriptProcessor(c.ctx.sampleRate >= 44100 ? 2048 : 1024, 1, 1);
-        var hush = c.ctx.createGain(); hush.gain.value = 0;
-        proc.onaudioprocess = function(e){
-          if (CALL !== c || c.muted || !c.live || ws.readyState !== 1) return;
-          callGate(c, e.inputBuffer.getChannelData(0)).forEach(function(x){
-            ws.send(JSON.stringify({type: "input_audio_buffer.append", audio: b64OfPcm(x, c.ctx.sampleRate, c.inRate)}));
-          });
-        };
-        srcNode.connect(proc); proc.connect(hush); hush.connect(c.ctx.destination);
-        c.nodes = [srcNode, proc, hush];
-      };
-      ws.onmessage = function(m){
-        if (typeof m.data !== "string") return;
-        var ev = null; try { ev = JSON.parse(m.data); } catch (e) { return; }
-        try { callEvent(ev); } catch (e) { L("call", "event " + ev.type + " threw: " + e.message, true); }
-      };
-      ws.onerror = function(){ c.wsErr = true; };
-      ws.onclose = function(e){
-        if (CALL !== c || c.ending) return;
-        if (!c.live) fail("The voice service closed the connection" + (e && e.code ? " (" + e.code + (e.reason ? ": " + e.reason : "") + ")" : "") +
-          ". Check that your xAI key has voice access.");
-        else { callStatus("The call dropped", true); endCall(true); }
-      };
-    });
-  }).catch(function(e){
-    var m = String(e && e.message || e);
-    fail(/NotAllowed|Permission|denied/i.test((e && e.name) + m) ? "Microphone permission was refused. Allow it for this app and call again." : m);
-  });
+  if (!callEngine()) { openVoiceSheet(ch); toast("Calls use ElevenLabs — add your key here"); return; }
+  if (callNatural()) startCallAg(ch, convo); else startCallEl(ch, convo);
 }
 function setBusyShell(on){
   try { if (window.PocketShell && PocketShell.keepAwake) PocketShell.keepAwake(on); } catch (e) {}
@@ -11366,7 +11175,7 @@ function endCall(keepOpen){
     (c.el ? " — talked through " + (c.passed || 0) + " stray sound(s), dipped " + (c.ducks || 0) + " time(s)" : "") +
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
     (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
-      : c.el ? " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken" : " — about $" + (secsOn / 60 * 0.08).toFixed(2)), true);
+      : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken"), true);
   /* the call becomes part of the conversation, so it is remembered */
   if (said.length && !callSaving()) {
     L("call", "call not saved: Save calls is off", true);
@@ -11439,9 +11248,8 @@ function callSaving(){ return xai().callSave !== false; }
    Chosen in their profile, heard before any call: each voice can be played
    saying the character's own opening line. Voices cloned in the xAI console
    belong to the key's team and are listed first. */
-var CALLVOICES = null, VOICE_PLAY = null;
+var VOICE_PLAY = null;
 function voiceLabel(ch){
-  if (callEngine() === "grok") return (ch && (ch.voiceName || ch.voice)) || "Eve";
   return (ch && ch.evoice && (ch.evoiceName || "Chosen")) || "Not chosen";
 }
 function voiceStop(){
@@ -11453,45 +11261,6 @@ function voiceLine(ch){
   var g = String(greetingOf(ch) || "").replace(/\*[^*]*\*/g, " ").replace(/\s+/g, " ").trim();
   if (g.length < 12) g = "Hey, it's " + ch.name + ". This is how I'd sound if you called me.";
   return g.slice(0, 220);
-}
-function voiceFetch(cb){
-  function get(u){ return fetch(u, {headers: xaiHeaders()}).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }); }
-  Promise.all([get(XAI_VOICES_URL), get(XAI_CUSTOM_URL + "?limit=50").catch(function(e){ L("call", "custom voices: " + (e && e.message || e)); return {voices: []}; })])
-    .then(function(r){
-      var mine = ((r[1] && r[1].voices) || []).map(function(v){ v.mine = 1; return v; });
-      var built = (r[0] && r[0].voices) || [];
-      if (!built.length && !mine.length) throw new Error("empty list");
-      CALLVOICES = mine.concat(built); cb(null);
-    }).catch(function(e){ L("call", "voice list failed: " + (e && e.message || e)); cb(e); });
-}
-function voicePreview(ch, vid, done){
-  var same = VOICE_PLAY && VOICE_PLAY.v === vid;
-  voiceStop();
-  if (same) { done(""); return; }
-  if (!xaiReady()) { done("Add your xAI key in Engines & keys first."); return; }
-  var tok = VOICE_PLAY = {v: vid, a: new Audio()};
-  done("");
-  fetch(XAI_TTS_URL, {method: "POST", headers: xaiHeaders(),
-    body: JSON.stringify({text: voiceLine(ch), voice_id: vid, language: "en"})})
-  .then(function(r){
-    if (!r.ok) return r.text().then(function(t){ throw new Error("HTTP " + r.status + " " + t.slice(0, 160)); });
-    if (/json/i.test(r.headers.get("content-type") || "")) return r.json().then(function(j){
-      var bin = atob(j.audio || ""), u = new Uint8Array(bin.length);
-      for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-      return new Blob([u], {type: j.content_type || "audio/mpeg"});
-    });
-    return r.blob();
-  }).then(function(blob){
-    if (VOICE_PLAY !== tok) return;
-    tok.a.src = URL.createObjectURL(blob);
-    tok.a.onended = function(){ if (VOICE_PLAY === tok) { voiceStop(); done(""); } };
-    return tok.a.play();
-  }).catch(function(e){
-    if (VOICE_PLAY !== tok) return;
-    voiceStop();
-    L("call", "voice sample failed (" + vid + "): " + (e && e.message || e), true);
-    done("Couldn’t play that voice — see Troubleshooting logs.");
-  });
 }
 /* ---- making a voice ----
    Two ways in, both on ElevenLabs: clone a voice from an audio file the user
@@ -11616,10 +11385,8 @@ function openVoiceSheet(who){
     try { vl.scrollIntoView({block: "center", behavior: "smooth"}); } catch (e) {}
     vl.classList.add("vnew"); setTimeout(function(){ vl.classList.remove("vnew"); }, 1600);
   }
-  function grok(){ return callEngine() === "grok"; }
   function pick(v, name){
-    if (grok()) { ch.voice = v; ch.voiceName = name || v; }
-    else { ch.evoice = v; ch.evoiceName = name || "Chosen"; }
+    ch.evoice = v; ch.evoiceName = name || "Chosen";
     if (ch.custom || ch.edited) ch.edited = true;
     save();
     if ($("pf-voice-val") && profId === ch.id) $("pf-voice-val").textContent = voiceLabel(ch);
@@ -11677,7 +11444,7 @@ function openVoiceSheet(who){
         '<button class="vpick" data-v="' + esc(v.voice_id) + '" data-n="' + esc(v.name || v.voice_id) + '"><b>' + esc(v.name || v.voice_id) + '</b>' +
         (d ? '<small>' + esc(d) + '</small>' : '') + '</button>' +
         (inCall ? '' : '<button class="vplay" data-p="' + esc(v.voice_id) + '">' + (VOICE_PLAY && VOICE_PLAY.v === v.voice_id ? "Stop" : "Listen") + '</button>') +
-        (!inCall && v.mine && !grok() ? '<button class="vplay vdel" data-del="' + esc(v.voice_id) + '">' + (delAsk === v.voice_id ? "Sure?" : "Remove") + '</button>' : '') +
+        (!inCall && v.mine ? '<button class="vplay vdel" data-del="' + esc(v.voice_id) + '">' + (delAsk === v.voice_id ? "Sure?" : "Remove") + '</button>' : '') +
         '</div>'; }).join("") + '</div>';
   }
   function wireRows(list){
@@ -11696,7 +11463,6 @@ function openVoiceSheet(who){
     sh.querySelectorAll("[data-p]").forEach(function(b){
       b.onclick = function(){
         var vid = b.dataset.p;
-        if (grok()) { voicePreview(ch, vid, function(msg){ note = msg; paint(); }); return; }
         var v = (list || []).filter(function(x){ return x.voice_id === vid; })[0];
         play(vid, v && v.preview ? v.preview : function(){ return elSay(vid, voiceLine(ch)); });
       };
@@ -11722,7 +11488,7 @@ function openVoiceSheet(who){
   }
   function askKey(){ view = "key"; note = ""; paint(); }
   function paintMain(){
-    var g = grok(), cur = g ? (ch.voice || "eve") : ch.evoice;
+    var cur = ch.evoice;
     var h = '<div class="grip"></div><div class="as-msg full">' + esc(ch.name) + '’s voice' + (inCall ? '. Applies from the next call.' : '') + '</div>' + noteHTML();
     if (cur) h += voiceRows([{voice_id: cur, name: voiceLabel(ch)}], cur);
     else if (elevenKey()) h += '<div class="phint" style="padding:8px 4px">No voice yet. Make one below, or pick from the list.</div>';
@@ -11731,16 +11497,14 @@ function openVoiceSheet(who){
       '<button class="vopt" id="voice-sample"><span class="msr">mic</span><b>Voice sample</b><small>Clone from an audio file</small></button>' +
       '<button class="vopt" id="voice-gen"><span class="msr">edit</span><b>Voice generator</b><small>Describe a voice and create it</small></button>' +
       '</div><input type="file" id="voice-file" accept="audio/*" style="display:none">' +
-      row("voice-built", "person", g ? "Grok voices" : "ElevenLabs voices", (g ? CALLVOICES : ELVOICES) ? String((g ? CALLVOICES : ELVOICES).length) : "") +
+      row("voice-built", "person", "ElevenLabs voices", ELVOICES ? String(ELVOICES.length) : "") +
       row("voice-key", "lock", "ElevenLabs key", "saved");
-    if (xaiReady() && elevenKey()) h += row("call-engine", "call", "Calls run on", g ? "Grok Voice" : "ElevenLabs");
-    h += row("call-save", "save", "Save calls", callSaving() ? "on — joins the chat and memory" : "off — calls leave no trace");
+    h += row("call-save", "save_alt", "Save calls", callSaving() ? "on" : "off — no trace");
     h += row("call-hq", "mic", "Headphones sound", xai().callHQ ? "on — full quality" : "off — speaker-safe");
     var agS = xai().elAgent;
-    if (!g) h += row("call-style", "forum", "Call style", !callNatural() ? "classic" : !agS || !agS.id ? "natural" : agExpressive() ? "natural · expressive voice" : "natural · plain voice");
-    if (!g && callNatural()) h += row("call-eager", "timer", "Reply timing", {patient: "patient — waits longer", normal: "normal", eager: "eager — jumps in sooner"}[agEager()]);
-    if (g || !callNatural()) h += row("call-focus", "hearing", "Background voices", {off: "let through", on: "filtered", strong: "filtered hard"}[callFocus()]);
-    if (g) h += row("call-think", "psychology", "Think before answering", xai().callThink ? "on — slower" : "off — fastest");
+    h += row("call-style", "forum", "Call style", !callNatural() ? "classic" : !agS || !agS.id ? "natural" : agExpressive() ? "natural · expressive voice" : "natural · plain voice");
+    if (callNatural()) h += row("call-eager", "more_horiz", "Reply timing", {patient: "patient — waits longer", normal: "normal", eager: "eager — jumps in sooner"}[agEager()]);
+    if (!callNatural()) h += row("call-focus", "volume_down", "Background voices", {off: "let through", on: "filtered", strong: "filtered hard"}[callFocus()]);
     sh.innerHTML = h;
     wireRows();
     $("voice-key").onclick = askKey;
@@ -11748,10 +11512,8 @@ function openVoiceSheet(who){
       $("voice-sample").onclick = function(){ if (!busy) $("voice-file").click(); };
       $("voice-file").onchange = function(){ var f = this.files && this.files[0]; this.value = ""; if (f) clone(f, f.name); };
       $("voice-gen").onclick = function(){ if (busy) return; view = "gen"; note = ""; voiceStop(); paint(); };
-      $("voice-built").onclick = function(){ view = "built"; note = (grok() ? CALLVOICES : ELVOICES) ? "" : "Loading voices…"; paint(); load(); };
+      $("voice-built").onclick = function(){ view = "built"; note = ELVOICES ? "" : "Loading voices…"; paint(); load(); };
     }
-    if ($("call-engine")) $("call-engine").onclick = function(){ xai().callGrok = !xai().callGrok; save(); note = ""; paint(); load(); if ($("pf-voice-val") && profId === ch.id) $("pf-voice-val").textContent = voiceLabel(ch); };
-    if ($("call-think")) $("call-think").onclick = function(){ xai().callThink = !xai().callThink; save(); paint(); };
     $("call-save").onclick = function(){
       xai().callSave = !callSaving(); save();
       note = callSaving() ? "Calls are saved into the chat and the character remembers them."
@@ -11783,7 +11545,7 @@ function openVoiceSheet(who){
     };
   }
   function paintBuilt(){
-    var g = grok(), list = (g ? CALLVOICES : ELVOICES) || [], cur = g ? (ch.voice || "eve") : ch.evoice;
+    var list = ELVOICES || [], cur = ch.evoice;
     sh.innerHTML = '<div class="grip"></div><div class="as-msg full">Listen to try a voice, tap its name to choose it.</div>' +
       noteHTML() + voiceRows(list, cur) + row("voice-back", "arrow_back_ios_new", "Back", "");
     wireRows(list);
@@ -11853,8 +11615,7 @@ function openVoiceSheet(who){
   }
   function load(){
     function fin(err){ if (view === "built") note = err ? "Couldn’t load the voice list." : ""; paint(); }
-    if (grok()) { if (!CALLVOICES) voiceFetch(fin); }
-    else if (elevenKey() && !ELVOICES) elVoicesFetch(fin);
+    if (elevenKey() && !ELVOICES) elVoicesFetch(fin);
   }
   sh.classList.add("voicesheet");
   paint();
