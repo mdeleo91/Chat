@@ -2020,7 +2020,31 @@ function refStyleNote(ch, cb){
    the reference-photo wrapper a selfie adds around it. Shared by grokImage
    and previewScenePrompt so a retry's "edit before sending" preview can
    never drift from what grokImage would otherwise have built itself. */
-function buildSceneText(desc, ch, isFront, isMature, bars, styleNote){
+/* A selfie is the picture the phone took, not a picture of someone taking
+   one. Descriptions like "taking a selfie, phone in hand" get painted
+   literally — a third person's view of her holding a phone up. Unless it is
+   a mirror shot (where the phone belongs in the reflection), the act of
+   taking it is cut from the description and the camera's point of view is
+   stated outright. */
+var SELFIE_POV = "A real selfie, seen through the phone's own front camera — the viewer IS the camera. " +
+  "The person looks straight into the lens from arm's length, face and upper body filling the frame, slightly wide-angle, " +
+  "one arm reaching toward the camera and running out of the edge of the frame. The phone is NOT in the picture: " +
+  "no phone, no hands holding a phone, no second view of them from the outside. ";
+function selfieDesc(desc){
+  var d = String(desc || "");
+  if (/\bmirror\b|\breflection\b/i.test(d)) return {mirror: true, text: d};
+  d = d.replace(/\b(?:taking|takes|snapping|snaps|shooting|capturing)\s+(?:a|another|this|the|her|my)?\s*(?:quick\s+|casual\s+|cute\s+)?(?:selfie|photo|picture|pic)\b(?:\s+of\s+(?:herself|myself))?/gi, "")
+       .replace(/\b(?:holding|holds|with|gripping|raising|lifting)\s+(?:up\s+)?(?:her|my|the|a)\s+(?:phone|smartphone|iphone|camera)\b(?:\s+(?:up|out|aloft|in\s+(?:one|her|my)\s+hand|at\s+arm'?s?\s+length|in\s+front\s+of\s+(?:her|me)(?:self)?))*/gi, "")
+       .replace(/\b(?:phone|smartphone|iphone)\s+(?:in|held\s+in)\s+(?:her|my|one)\s+hand\b/gi, "")
+       .replace(/\s+,/g, ",").replace(/,\s*(?=,)/g, "").replace(/^[\s,;.—-]+/, "").replace(/\s{2,}/g, " ").trim();
+  return {mirror: false, text: d || String(desc || "")};
+}
+function buildSceneText(desc, ch, isFront, isMature, bars, styleNote, isSelfie){
+  if (isSelfie) {
+    var sd = selfieDesc(desc);
+    desc = sd.text;
+    if (!sd.mirror) return SELFIE_POV + (isMature ? adultDesc(desc, ch) : desc) + (bars ? "\n\n" + GROK_CENSOR : "");
+  }
   /* the style note has to lead — "front-facing phone camera" is inherently
      photographic language, and an image model weights its opening words
      heaviest, so putting it first would push toward a realistic photo
@@ -2046,7 +2070,7 @@ function buildSceneText(desc, ch, isFront, isMature, bars, styleNote){
 function previewScenePrompt(desc, ch, isFront, isMature, isSelfie, cb){
   var bars = isMature && showsNudity(desc);
   if (!isSelfie) refStyleNote(ch, function(note){ cb(buildSceneText(desc, ch, isFront, isMature, bars, note)); });
-  else cb(buildSceneText(desc, ch, isFront, isMature, bars, ""));
+  else cb(buildSceneText(desc, ch, isFront, isMature, bars, "", true));
 }
 /* ================= real pictures of where they are =================
    When a character sends a photo, the place they are standing in is looked
@@ -2147,7 +2171,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   var faces = refs.length, locs = [], locName = "";
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
   function run(styleNote){
-    var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, bars, styleNote);
+    var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, bars, styleNote, isSelfie);
     /* real pictures of the place ride along after the pictures of the person */
     if (locs.length) { faces = Math.min(faces, 5 - locs.length); refs = refs.slice(0, faces).concat(locs); }
     var locNote = locs.length ? " The last " + (locs.length > 1 ? locs.length + " reference photos show" : "reference photo shows") +
@@ -2754,7 +2778,9 @@ function sysPrompt(ch, convo){
       "picture — what you're looking at, something you made, yourself — or when the user asks for " +
       "one. Choosing the tag: selfie is for any picture you appear in (your face or body, mirror " +
       "shots included), and its description must describe you — your expression, pose, what " +
-      "you're wearing. front is for turning your phone's own selfie camera toward something " +
+      "you're wearing — as the camera sees you. Describe what is in the picture, never the act of " +
+      "taking it: no \"taking a selfie\", no \"holding my phone\"; the phone is not in the shot unless " +
+      "it is a mirror picture. front is for turning your phone's own selfie camera toward something " +
       "close to you instead of posing for it: the food you're eating, your nails, your shoes, a " +
       "tattoo, something you're holding or wearing, a view right in front of you, a place or a " +
       "moment — the test is whether you'd hold the phone close to yourself to show it. You may be " +

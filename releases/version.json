@@ -1,6 +1,6 @@
 {
-  "versionCode": 245,
-  "versionName": "0.99.30",
+  "versionCode": 246,
+  "versionName": "0.99.31",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Swipe through pictures. In a chat, swipe a picture left or right to move between its versions instead of aiming for the arrows. Opened full screen, swipe to move through the same set, or through a character's photos. Also in this build: better-sounding calls, with a Headphones sound option under a character's Voice."
+  "notes": "Proper selfies. A selfie is now painted as the phone's own camera saw it — face to the lens, no phone in the shot — instead of a picture of someone holding a phone. Mirror selfies still show the phone. Also in this build: swipe through pictures, and better-sounding calls."
 }
