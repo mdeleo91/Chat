@@ -653,6 +653,15 @@
 .vrow.on{border-color:var(--acc)}
 .vpick{flex:1;text-align:left;background:none;border:0;padding:10px 14px;color:inherit;font:inherit;display:flex;flex-direction:column;gap:2px;min-width:0}
 .vpick small{opacity:.6;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vmake{display:flex;gap:8px;margin:10px 0 6px}
+.vopt{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:14px;color:inherit;font:inherit}
+.vopt .msr{font-size:24px;color:var(--acc);margin-bottom:4px}
+.vopt small{font-size:12px;opacity:.6;line-height:1.3}
+.vgdesc{resize:none;line-height:1.4;font:inherit;font-size:14px;margin-top:8px}
+div.vpick{justify-content:center}
+.vghost{background:none;border:1.5px solid var(--line);border-radius:999px;padding:7px 16px;color:var(--ink);font:inherit;font-size:12.5px;font-weight:700}
+.vghost:disabled{opacity:.5}
+.voicesheet .srvbtns{margin:10px 0}
 .vplay{background:none;border:0;border-left:1.5px solid var(--line);padding:0 16px;color:var(--acc);font:inherit;font-weight:600;min-width:76px}
   .callvoice{background:none;border:none;font:inherit;font-size:12.5px;color:var(--mist);padding:4px 10px;cursor:pointer}
   .wave.quiet i{animation-play-state:paused;height:6px;opacity:.35}
@@ -10418,10 +10427,108 @@ function voicePreview(ch, vid, done){
     done("Couldn’t play that voice — see Troubleshooting logs.");
   });
 }
+/* ---- making a voice ----
+   Two ways in, both ending at the same place: an audio sample becomes the
+   character's voice through xAI's voice cloning. The sample is either a file
+   the user already has, or one made here by describing the voice to
+   ElevenLabs' voice design. */
+var ELEVEN_DESIGN_URL = "https://api.elevenlabs.io/v1/text-to-voice/design";
+var VOICE_SAMPLE_TEXT = "Hey, it's me. I was just thinking about you, actually. So, okay, you will not believe the day I've had. " +
+  "I woke up late, which never happens, and then the coffee machine decided today was the day to give up. Honestly? I laughed. " +
+  "What else can you do. Anyway, I walked down to that little place on the corner instead, and it was so quiet and so nice that " +
+  "I stayed for almost an hour, just watching people go by. There was this old man with a tiny dog, and the dog was clearly the " +
+  "one in charge. I wish you'd seen it. Hmm. What about you, though? How are you really doing? Not the polite answer, the real " +
+  "one. You sounded a bit tired last time, and I've been wondering about it ever since. Take your time. I'm not going anywhere. " +
+  "And if you'd rather not talk about it, that's fine too. We can just sit here for a minute.";
+function elevenKey(){ return (xai().eleven || "").trim(); }
+function b64Blob(b64, type){
+  var bin = atob(b64 || ""), u = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new Blob([u], {type: type || "audio/mpeg"});
+}
+/* an audio file -> a voice on the xAI account */
+function voiceClone(ch, blob, fname, cb){
+  if (!xaiReady()) { cb("Add your xAI key in Engines & keys first."); return; }
+  var fd = new FormData();
+  fd.append("file", blob, fname || "sample.mp3");
+  fd.append("name", (ch.name + " voice").slice(0, 60));
+  fd.append("use_case", "characters");
+  fetch(XAI_CUSTOM_URL, {method: "POST", headers: {"Authorization": "Bearer " + xai().key.trim()}, body: fd})
+  .then(function(r){ return r.text().then(function(tx){
+    var j = null; try { j = JSON.parse(tx); } catch (e) {}
+    if (!r.ok) {
+      L("call", "voice clone refused (HTTP " + r.status + "): " + String(tx).slice(0, 300), true);
+      throw new Error(r.status === 401 || r.status === 403 || r.status === 404
+        ? "xAI refused to create the voice (HTTP " + r.status + "). Creating voices from the app needs API access that xAI gives to Enterprise teams; on other accounts, clone it in the xAI console and paste the voice ID."
+        : r.status === 413 ? "That file is too large. xAI takes up to 120 seconds of audio."
+        : "xAI couldn’t create the voice (HTTP " + r.status + "): " + clip((j && (j.error && (j.error.message || j.error) || j.message)) || tx, 160));
+    }
+    var v = j && (j.voice || j), id = v && (v.voice_id || v.id);
+    if (!id) { L("call", "voice clone: no id in " + String(tx).slice(0, 300), true); throw new Error("xAI answered without a voice ID — see Troubleshooting logs."); }
+    L("call", "voice created for " + ch.name + ": " + id, true);
+    cb(null, id, v.name || (ch.name + " voice"));
+  }); }).catch(function(e){ cb(String(e && e.message || e)); });
+}
+/* a description -> a few candidate voices, each as an audio clip */
+function voiceDesign(desc, cb){
+  fetch(ELEVEN_DESIGN_URL, {method: "POST", headers: {"Content-Type": "application/json", "xi-api-key": elevenKey()},
+    body: JSON.stringify({voice_description: desc, model_id: "eleven_ttv_v3", text: VOICE_SAMPLE_TEXT})})
+  .then(function(r){ return r.text().then(function(tx){
+    var j = null; try { j = JSON.parse(tx); } catch (e) {}
+    if (!r.ok) {
+      L("call", "voice design refused (HTTP " + r.status + "): " + String(tx).slice(0, 300), true);
+      var d = j && j.detail, why = d && (d.message || (typeof d === "string" ? d : "")) || tx;
+      throw new Error(r.status === 401 ? "ElevenLabs didn’t accept that API key." : "ElevenLabs couldn’t make the voice (HTTP " + r.status + "): " + clip(why, 160));
+    }
+    var out = ((j && j.previews) || []).filter(function(p){ return p && p.audio_base_64; })
+      .map(function(p){ return {id: p.generated_voice_id, b64: p.audio_base_64, type: p.media_type || "audio/mpeg", secs: p.duration_secs}; });
+    if (!out.length) throw new Error("ElevenLabs answered without any audio.");
+    cb(null, out);
+  }); }).catch(function(e){ cb(String(e && e.message || e)); });
+}
+/* a first draft of the description, from who the character is and how they write */
+function voiceSuggest(ch, cb){
+  if (!useLLM()) { cb("Add a text model in Engines & keys to get a suggestion."); return; }
+  var lines = (S.msgs[ch.id] || []).filter(function(m){ return m.who === "them" && m.text; }).slice(-12)
+    .map(function(m){ return "- " + clip(m.text, 200); }).join("\n");
+  var prof = ["Name: " + ch.name, ch.tag && "In short: " + fill(ch.tag, ch), ch.age && "Age: " + ch.age, ch.pronouns && "Pronouns: " + ch.pronouns,
+    ch.pers && "Personality: " + fill(ch.pers, ch), ch.style && "Speaking style: " + fill(ch.style, ch),
+    ch.back && "Background: " + clip(fill(ch.back, ch), 600)].filter(Boolean).join("\n");
+  ensureEngine(function(err, engine){
+    if (err) { cb("The text model isn’t ready."); return; }
+    completeOnce(engine, [
+      {role: "system", content: "You write voice descriptions for a voice-design tool that creates a speaking voice from text. " +
+        "Describe only how the voice SOUNDS: apparent age and gender, accent, pitch, timbre (warm, husky, bright, breathy…), pace, " +
+        "energy, and the feeling it carries. Include that it is a clean studio-quality recording. No names, no backstory, no " +
+        "appearance. One paragraph, 40 to 90 words, plain text only."},
+      {role: "user", content: "Character:\n" + prof + (lines ? "\n\nThings they have said recently:\n" + lines : "") + "\n\nVoice description:"}
+    ], 260, function(e2, text){
+      text = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "").replace(/^["“]|["”]$/g, "").trim();
+      if (e2 || text.length < 20) cb("Couldn’t draft a description."); else cb(null, text.slice(0, 1000));
+    });
+  });
+}
+function voiceShare(blob, name){
+  var fr = new FileReader();
+  fr.onload = function(){
+    if (window.PocketShell && PocketShell.shareMedia) {
+      var r = String(PocketShell.shareMedia(fr.result, name));
+      if (r !== "ok") { toast("Couldn’t open the share sheet"); L("call", "voice sample share failed: " + r, true); }
+      return;
+    }
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+    toast("Downloaded " + name);
+  };
+  fr.readAsDataURL(blob);
+}
 function openVoiceSheet(who){
   var ch = (who && who.id) ? who : (CALL && CALL.ch); if (!ch) return;
   var inCall = !!(CALL && CALL.ch === ch && $("v-call").classList.contains("on"));
-  var sh = $("asheet"), note = "";
+  var sh = $("asheet"), note = "", view = "main", busy = "";
+  var gen = {desc: ch.voiceDesc || "", list: []};
   function pick(v, name){
     ch.voice = v; ch.voiceName = name || v;
     if (ch.custom || ch.edited) ch.edited = true;
@@ -10429,31 +10536,58 @@ function openVoiceSheet(who){
     if ($("pf-voice-val") && profId === ch.id) $("pf-voice-val").textContent = voiceLabel(ch);
     if (CALL && CALL.ch === ch) $("call-voice").textContent = "Voice: " + voiceLabel(ch);
   }
-  function paint(){
-    if (!sh.classList.contains("voicesheet")) return;
-    var list = CALLVOICES || [{voice_id: ch.voice || "eve", name: voiceLabel(ch)}];
-    var cur = ch.voice || "eve";
-    if (!list.some(function(v){ return v.voice_id === cur; })) list = [{voice_id: cur, name: voiceLabel(ch), mine: 1}].concat(list);
-    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">' + esc(ch.name) + '’s voice' +
-      (inCall ? '. Applies from the next call.' : '. Listen to try one, tap a name to choose it.') + '</div>' +
-      (note ? '<div class="phint" style="padding:8px 4px">' + esc(note) + '</div>' : '') +
-      '<div class="vlist">' + list.map(function(v){
-        var d = [v.mine ? "Your voice" : "", v.gender, v.accent, v.tone, v.description].filter(Boolean).join(" · ");
-        return '<div class="vrow' + (cur === v.voice_id ? " on" : "") + '">' +
-          '<button class="vpick" data-v="' + esc(v.voice_id) + '" data-n="' + esc(v.name || v.voice_id) + '"><b>' + esc(v.name || v.voice_id) + '</b>' +
-          (d ? '<small>' + esc(d) + '</small>' : '') + '</button>' +
-          (inCall ? '' : '<button class="vplay" data-p="' + esc(v.voice_id) + '">' + (VOICE_PLAY && VOICE_PLAY.v === v.voice_id ? "Stop" : "Listen") + '</button>') +
-          '</div>'; }).join("") + '</div>' +
-      '<div class="phint" style="padding:10px 4px 4px">To add your own, clone a voice in the xAI console; it appears at the top.</div>' +
-      '<button class="srow" id="voice-id"><span class="ic msr">add</span><span class="lbl">Use a voice ID</span><span class="val">paste one from the console</span></button>' +
-      '<button class="srow" id="call-hq"><span class="ic msr">mic</span><span class="lbl">Headphones sound</span>' +
-      '<span class="val">' + (xai().callHQ ? "on — full quality" : "off — speaker-safe") + '</span></button>' +
-      '<button class="srow" id="call-think"><span class="ic msr">psychology</span><span class="lbl">Think before answering</span>' +
-      '<span class="val">' + (xai().callThink ? "on — slower" : "off — fastest") + '</span></button>';
+  function clone(blob, fname){
+    if (busy) return;
+    if (blob.size > 25 * 1024 * 1024) { note = "That file is too large. Use a clip of up to two minutes."; paint(); return; }
+    view = "main"; busy = "Creating " + ch.name + "’s voice from the sample…"; note = ""; voiceStop(); paint();
+    voiceClone(ch, blob, fname, function(err, id, name){
+      busy = "";
+      if (err) note = err;
+      else { pick(id, name); CALLVOICES = null; note = "Voice created. Tap Listen to hear it."; voiceFetch(function(){ paint(); }); }
+      paint();
+    });
+  }
+  function row(id, icon, lbl, val){
+    return '<button class="srow" id="' + id + '"><span class="ic msr">' + icon + '</span><span class="lbl">' + lbl + '</span>' +
+      '<span class="val">' + val + '</span></button>';
+  }
+  function noteHTML(){
+    return (busy ? '<div class="phint" style="padding:8px 4px">' + esc(busy) + '</div>' : '') +
+           (note ? '<div class="phint" style="padding:8px 4px">' + esc(note) + '</div>' : '');
+  }
+  function voiceRows(list, cur){
+    return '<div class="vlist">' + list.map(function(v){
+      var d = [v.mine ? "Your voice" : "", v.gender, v.accent, v.tone, v.description].filter(Boolean).join(" · ");
+      return '<div class="vrow' + (cur === v.voice_id ? " on" : "") + '">' +
+        '<button class="vpick" data-v="' + esc(v.voice_id) + '" data-n="' + esc(v.name || v.voice_id) + '"><b>' + esc(v.name || v.voice_id) + '</b>' +
+        (d ? '<small>' + esc(d) + '</small>' : '') + '</button>' +
+        (inCall ? '' : '<button class="vplay" data-p="' + esc(v.voice_id) + '">' + (VOICE_PLAY && VOICE_PLAY.v === v.voice_id ? "Stop" : "Listen") + '</button>') +
+        '</div>'; }).join("") + '</div>';
+  }
+  function wireRows(){
     sh.querySelectorAll("[data-v]").forEach(function(b){ b.onclick = function(){ pick(b.dataset.v, b.dataset.n); paint(); }; });
     sh.querySelectorAll("[data-p]").forEach(function(b){
       b.onclick = function(){ voicePreview(ch, b.dataset.p, function(msg){ note = msg; paint(); }); };
     });
+  }
+  function paintMain(){
+    var cur = ch.voice || "eve";
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">' + esc(ch.name) + '’s voice' + (inCall ? '. Applies from the next call.' : '') + '</div>' +
+      noteHTML() +
+      voiceRows([{voice_id: cur, name: voiceLabel(ch)}], cur) +
+      '<div class="vmake">' +
+      '<button class="vopt" id="voice-sample"><span class="msr">mic</span><b>Voice sample</b><small>Clone from an audio file</small></button>' +
+      '<button class="vopt" id="voice-gen"><span class="msr">edit</span><b>Voice generator</b><small>Describe a voice, then clone it</small></button>' +
+      '</div><input type="file" id="voice-file" accept="audio/*" style="display:none">' +
+      row("voice-built", "person", "Built-in voices", CALLVOICES ? String(CALLVOICES.length) : "") +
+      row("voice-id", "add", "Use a voice ID", "from the xAI console") +
+      row("call-hq", "mic", "Headphones sound", xai().callHQ ? "on — full quality" : "off — speaker-safe") +
+      row("call-think", "psychology", "Think before answering", xai().callThink ? "on — slower" : "off — fastest");
+    wireRows();
+    $("voice-sample").onclick = function(){ if (!busy) $("voice-file").click(); };
+    $("voice-file").onchange = function(){ var f = this.files && this.files[0]; this.value = ""; if (f) clone(f, f.name); };
+    $("voice-gen").onclick = function(){ if (busy) return; view = "gen"; note = ""; voiceStop(); paint(); };
+    $("voice-built").onclick = function(){ view = "built"; note = CALLVOICES ? "" : (xaiReady() ? "Loading voices…" : "Add your xAI key in Engines & keys to load the voices."); paint(); };
     $("voice-id").onclick = function(){
       var v = (prompt("Voice ID from the xAI console (three-dot menu on the voice → Copy Voice ID):", "") || "").trim();
       if (!v) return;
@@ -10463,16 +10597,84 @@ function openVoiceSheet(who){
     $("call-think").onclick = function(){ xai().callThink = !xai().callThink; save(); paint(); };
     $("call-hq").onclick = function(){
       xai().callHQ = !xai().callHQ; save();
-      note = xai().callHQ ? "Headphones sound is on: calls play at full quality, but only use it with headphones — on the speaker they would hear themselves. Applies from the next call."
-                          : "Headphones sound is off: calls use the phone’s echo cancelling, which is safe on the speaker but sounds thinner.";
+      note = xai().callHQ ? "Headphones sound is on: only use it with headphones. Applies from the next call."
+                          : "Headphones sound is off: safe on the speaker, but sounds thinner.";
       paint();
     };
   }
+  function paintBuilt(){
+    var list = CALLVOICES || [], cur = ch.voice || "eve";
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">Built-in voices. Listen to try one, tap a name to choose it.</div>' +
+      noteHTML() + voiceRows(list, cur) + row("voice-back", "arrow_back_ios_new", "Back", "");
+    wireRows();
+    $("voice-back").onclick = function(){ view = "main"; note = ""; voiceStop(); paint(); };
+  }
+  function paintGen(){
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">Voice generator. Describe how ' + esc(ch.name) + ' sounds.</div>' +
+      noteHTML() +
+      '<textarea id="vg-desc" class="srvinput vgdesc" rows="5" maxlength="1000" placeholder="e.g. A woman in her thirties with a soft Irish accent, warm and a little husky, unhurried, smiling as she talks. Clean studio recording.">' + esc(gen.desc) + '</textarea>' +
+      (elevenKey() ? '' : '<input id="vg-key" class="srvinput" type="password" autocomplete="off" placeholder="ElevenLabs API key" style="margin-top:8px">') +
+      '<div class="srvbtns"><button class="vghost" id="vg-suggest"' + (busy ? " disabled" : "") + '>Suggest description</button>' +
+      '<button class="use" id="vg-make"' + (busy ? " disabled" : "") + '>Generate</button></div>' +
+      (gen.list.length ? '<div class="vlist">' + gen.list.map(function(p, i){
+        return '<div class="vrow"><div class="vpick"><b>Option ' + (i + 1) + '</b>' + (p.secs ? '<small>' + Math.round(p.secs) + ' sec</small>' : '') + '</div>' +
+          '<button class="vplay" data-gp="' + i + '">' + (VOICE_PLAY && VOICE_PLAY.v === "gen" + i ? "Stop" : "Listen") + '</button>' +
+          '<button class="vplay" data-gs="' + i + '">Save</button>' +
+          '<button class="vplay" data-gu="' + i + '">Use</button></div>'; }).join("") + '</div>' : '') +
+      row("voice-back", "arrow_back_ios_new", "Back", "");
+    var ta = $("vg-desc");
+    ta.oninput = function(){ gen.desc = ta.value; };
+    if ($("vg-key")) $("vg-key").onchange = function(){ xai().eleven = this.value.trim(); save(); };
+    $("voice-back").onclick = function(){ view = "main"; note = ""; voiceStop(); paint(); };
+    $("vg-suggest").onclick = function(){
+      busy = "Drafting a description…"; note = ""; paint();
+      voiceSuggest(ch, function(err, text){ busy = ""; if (err) note = err; else gen.desc = text; if (view === "gen") paint(); });
+    };
+    $("vg-make").onclick = function(){
+      if ($("vg-key") && $("vg-key").value.trim()) { xai().eleven = $("vg-key").value.trim(); save(); }
+      var d = (gen.desc || "").trim();
+      if (!elevenKey()) { note = "Add your ElevenLabs API key to generate a voice."; paint(); return; }
+      if (d.length < 20) { note = "Describe the voice in a little more detail (at least 20 characters)."; paint(); return; }
+      ch.voiceDesc = d; save();
+      busy = "Generating voices… this takes a little while."; note = ""; voiceStop(); paint();
+      voiceDesign(d, function(err, list){
+        busy = "";
+        if (err) note = err; else { gen.list = list; note = "Listen, then tap Use to make it " + ch.name + "’s voice."; }
+        if (view === "gen") paint();
+      });
+    };
+    sh.querySelectorAll("[data-gp]").forEach(function(b){ b.onclick = function(){
+      var i = +b.dataset.gp, same = VOICE_PLAY && VOICE_PLAY.v === "gen" + i;
+      voiceStop();
+      if (!same) {
+        var tok = VOICE_PLAY = {v: "gen" + i, a: new Audio()};
+        tok.a.src = URL.createObjectURL(b64Blob(gen.list[i].b64, gen.list[i].type));
+        tok.a.onended = function(){ if (VOICE_PLAY === tok) { voiceStop(); if (view === "gen") paint(); } };
+        var pr = tok.a.play(); if (pr && pr.catch) pr.catch(function(){});
+      }
+      paint();
+    }; });
+    function fname(i){ return ch.name.replace(/[^\w-]+/g, "_") + "-voice-" + (i + 1) + ".mp3"; }
+    sh.querySelectorAll("[data-gs]").forEach(function(b){ b.onclick = function(){
+      var i = +b.dataset.gs; voiceShare(b64Blob(gen.list[i].b64, gen.list[i].type), fname(i));
+    }; });
+    sh.querySelectorAll("[data-gu]").forEach(function(b){ b.onclick = function(){
+      var i = +b.dataset.gu; clone(b64Blob(gen.list[i].b64, gen.list[i].type), fname(i));
+    }; });
+  }
+  function paint(){
+    if (!sh.classList.contains("voicesheet")) return;
+    var st = sh.scrollTop;
+    if (view === "gen") paintGen(); else if (view === "built") paintBuilt(); else paintMain();
+    sh.scrollTop = st;
+  }
   sh.classList.add("voicesheet");
-  note = CALLVOICES ? "" : (xaiReady() ? "Loading voices…" : "Add your xAI key in Engines & keys to load the voices.");
   paint();
   openSheet();
-  if (xaiReady()) voiceFetch(function(err){ note = err ? "Couldn’t load the voice list." : ""; paint(); });
+  if (xaiReady()) voiceFetch(function(err){
+    if (view === "built") note = err ? "Couldn’t load the voice list." : "";
+    paint();
+  });
 }
 
 /* ================= settings / update flow ================= */
@@ -10870,7 +11072,7 @@ else {
       if (ch.lifeDay) merged.lifeDay = ch.lifeDay;
       if (ch.calWritten) merged.calWritten = true;
       if (ch.lifeLogT) merged.lifeLogT = ch.lifeLogT;
-      ["bond","reach","owed","linger","socDay","socN","places","placeFor","home","area","voice","voiceName"].forEach(function(k){
+      ["bond","reach","owed","linger","socDay","socN","places","placeFor","home","area","voice","voiceName","voiceDesc"].forEach(function(k){
         if (ch[k] !== undefined) merged[k] = ch[k];
       });
       if (ch.refimgs) merged.refimgs = ch.refimgs;

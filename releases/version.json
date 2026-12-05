@@ -1,6 +1,6 @@
 {
-  "versionCode": 255,
-  "versionName": "0.99.40",
+  "versionCode": 256,
+  "versionName": "0.99.41",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Lessons guide how a character replies instead of being repeated word for word. Routines also bend around a live conversation."
+  "notes": "New voice setup in each character's profile: clone a voice from an audio file, or describe one and generate it. Lessons now guide replies instead of being repeated, and routines bend around a live conversation."
 }
