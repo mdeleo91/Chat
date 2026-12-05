@@ -660,6 +660,7 @@
 .vgdesc{resize:none;line-height:1.4;font:inherit;font-size:14px;margin-top:8px}
 div.vpick{justify-content:center}
 .vrow .vplay{min-width:0;padding:0 13px}
+.vrow .vdel{color:var(--dim,#8a938d)}
 .vbusy{display:flex;align-items:center;gap:10px;padding:10px 4px;font-size:13px;font-weight:600;color:var(--acc)}
 .vbusy i{flex:0 0 auto;width:18px;height:18px;border-radius:50%;border:2.5px solid var(--line);border-top-color:var(--acc);animation:vspin .8s linear infinite}
 @keyframes vspin{to{transform:rotate(360deg)}}
@@ -10385,7 +10386,30 @@ function elClone(ch, blob, fname, cb){
   });
 }
 /* a generated candidate -> a saved voice; if that is refused, clone its clip instead */
-function elKeepDesigned(ch, cand, desc, cb, draft){
+/* custom voice slots on the account are all taken */
+function elSlotsFull(e){ return /maximum amount of custom voices|voice_limit_reached/i.test(String(e && e.message || "") + " " + String(e && e.body || "")); }
+/* is this voice chosen by any character, in any profile on this device? */
+function elVoiceUsed(id){
+  if ((S.chars || []).some(function(c){ return c.evoice === id; })) return true;
+  return (S.workspaces || []).some(function(w){
+    try { return (localStorage.getItem(wsKey(w.id || w)) || "").indexOf('"' + id + '"') >= 0; } catch (e) { return false; }
+  });
+}
+function elDelete(id){
+  return fetch(EL_API + "/v1/voices/" + encodeURIComponent(id), {method: "DELETE", headers: elHeaders()})
+    .then(function(r){ if (!r.ok) return r.text().then(function(tx){ throw new Error(elWhy(r.status, tx)); }); ELVOICES = null; });
+}
+/* drafts this app saved only so a voice could be adjusted, and never cleaned
+   up (sheet closed, phone slept): remove the ones no character uses */
+function elFreeDrafts(cb){
+  elJSON("/v1/voices", {headers: elHeaders()}).then(function(j){
+    var old = (j.voices || []).filter(function(v){ return / · draft$/.test(v.name || "") && !elVoiceUsed(v.voice_id); });
+    return Promise.all(old.map(function(v){ return elDelete(v.voice_id).then(function(){ return 1; }, function(){ return 0; }); }))
+      .then(function(r){ var n = r.reduce(function(a, b){ return a + b; }, 0); if (n) L("call", "removed " + n + " leftover draft voice(s) to free slots", true); cb(n); });
+  }).catch(function(){ cb(0); });
+}
+var EL_FULL_MSG = "Your ElevenLabs account has no free custom voice slots. Open “ElevenLabs voices” here, remove one you don’t need (Remove, on the voices marked “Your voice”), then tap Use again.";
+function elKeepDesigned(ch, cand, desc, cb, draft, again){
   cb = voiceHeld(cb);
   elJSON("/v1/text-to-voice", {method: "POST", headers: elHeaders(true),
     body: JSON.stringify({voice_name: (ch.name + (draft ? " · draft" : " · Chat")).slice(0, 60), voice_description: String(desc || "").trim().slice(0, 1000), generated_voice_id: cand.id})})
@@ -10394,6 +10418,10 @@ function elKeepDesigned(ch, cand, desc, cb, draft){
     L("call", "designed voice saved for " + ch.name + ": " + j.voice_id, true);
     cb(null, j.voice_id, ch.name + "’s voice");
   }).catch(function(e){
+    if (elSlotsFull(e)) {
+      if (!again) { elFreeDrafts(function(n){ if (n) elKeepDesigned(ch, cand, desc, cb, draft, true); else cb(EL_FULL_MSG); }); return; }
+      cb(EL_FULL_MSG); return;
+    }
     if (draft) { cb(String(e && e.message || e)); return; }
     L("call", "saving the designed voice failed (" + (e && e.message || e) + ") — cloning its sample instead", true);
     var first = String(e && e.message || e);
@@ -11136,6 +11164,7 @@ function openVoiceSheet(who){
     return (busy ? '<div class="phint" style="padding:8px 4px">' + esc(busy) + '</div>' : '') +
            (note ? '<div class="phint" style="padding:8px 4px">' + esc(note) + '</div>' : '');
   }
+  var delAsk = "";
   function voiceRows(list, cur){
     return '<div class="vlist">' + list.map(function(v){
       var d = [v.mine ? "Your voice" : "", v.gender, v.accent, v.tone, v.description].filter(Boolean).join(" · ");
@@ -11143,9 +11172,21 @@ function openVoiceSheet(who){
         '<button class="vpick" data-v="' + esc(v.voice_id) + '" data-n="' + esc(v.name || v.voice_id) + '"><b>' + esc(v.name || v.voice_id) + '</b>' +
         (d ? '<small>' + esc(d) + '</small>' : '') + '</button>' +
         (inCall ? '' : '<button class="vplay" data-p="' + esc(v.voice_id) + '">' + (VOICE_PLAY && VOICE_PLAY.v === v.voice_id ? "Stop" : "Listen") + '</button>') +
+        (!inCall && v.mine && !grok() ? '<button class="vplay vdel" data-del="' + esc(v.voice_id) + '">' + (delAsk === v.voice_id ? "Sure?" : "Remove") + '</button>' : '') +
         '</div>'; }).join("") + '</div>';
   }
   function wireRows(list){
+    sh.querySelectorAll("[data-del]").forEach(function(b){
+      b.onclick = function(){
+        var vid = b.dataset.del;
+        if (delAsk !== vid) { delAsk = vid; paint(); return; }
+        delAsk = ""; b.disabled = true; b.textContent = "Removing…";
+        elDelete(vid).then(function(){
+          (S.chars || []).forEach(function(c){ if (c.evoice === vid) { delete c.evoice; delete c.evoiceName; } });
+          save(); elVoicesFetch(function(){ note = "Removed from your ElevenLabs account."; paint(); });
+        }, function(e){ note = String(e && e.message || e); paint(); });
+      };
+    });
     sh.querySelectorAll("[data-v]").forEach(function(b){ b.onclick = function(){ pick(b.dataset.v, b.dataset.n); paint(); }; });
     sh.querySelectorAll("[data-p]").forEach(function(b){
       b.onclick = function(){

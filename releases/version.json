@@ -1,6 +1,6 @@
 {
-  "versionCode": 262,
-  "versionName": "0.99.47",
+  "versionCode": 263,
+  "versionName": "0.99.48",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "When ElevenLabs refuses to save a generated voice, the app now shows ElevenLabs' actual reason."
+  "notes": "When your ElevenLabs voice slots are full, the app clears its own leftover draft voices and tries again. You can also remove your own voices from the ElevenLabs voices list."
 }
