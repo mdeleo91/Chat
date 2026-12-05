@@ -1,6 +1,6 @@
 {
-  "versionCode": 268,
-  "versionName": "0.99.53",
+  "versionCode": 269,
+  "versionName": "0.99.54",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Calls: characters now work out what you meant when the listener mishears, and your lines are rewritten into what you most likely said. Also fixes garbled listening from the background filter."
+  "notes": "Calls: new natural mode where ElevenLabs runs the whole conversation with its own turn-taking (needs the ElevenLabs Agents permission on your key; falls back to classic mode without it). Characters no longer ask you to repeat yourself."
 }
