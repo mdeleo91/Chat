@@ -486,7 +486,10 @@
     width:100%;text-align:left;color:var(--ink);font-family:inherit}
   .srow .ic{font-size:19px;width:30px;text-align:center}
   .srow .lbl{flex:1}
-  .srow .val{color:var(--mist);font-size:13px;max-width:55%;text-align:right}
+  .srow .val{color:var(--mist);font-size:13px;max-width:55%;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .srow .lbl{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .srow .val:empty{display:none}
+  #about-note{text-align:center;padding:18px 24px 26px}
   .srow .chev{color:var(--mist)}
   .srow.danger .lbl,.srow.danger .ic{color:var(--danger)}
   .note{font-size:12px;color:var(--mist);line-height:1.5;padding:14px 20px}
@@ -833,49 +836,41 @@
       <div class="rows">
         <div class="setcard"><span class="em msr" style="color:var(--acc-deep)">chat_bubble</span>
           <div><b>Chat</b><span id="set-sub"></span></div></div>
-        <div class="sechead">PROFILES</div>
-        <button class="srow" id="set-profiles"><span class="ic msr">refresh</span><span class="lbl">Profiles</span>
-          <span class="val" id="set-profiles-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="sechead">YOU</div>
+        <button class="srow" id="set-profiles"><span class="ic msr">group</span><span class="lbl">Profiles</span>
+          <span class="val" id="set-profiles-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-me"><span class="ic msr">account_circle</span><span class="lbl">Your persona</span>
           <span class="val" id="set-me-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
-        <div class="sechead">AI MODEL</div>
-        <button class="srow"><span class="ic msr">neurology</span><span class="lbl">Active model</span>
-          <span class="val" id="set-model-val"></span></button>
+        <div class="sechead">AI</div>
         <button class="srow" id="set-model"><span class="ic msr">package_2</span><span class="lbl">Engines &amp; keys</span>
-          <span class="val">GLM text · Grok images</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+          <span class="val" id="set-model-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="infocard" id="modelcard"></div>
-        <div class="sechead">FEATURES</div>
-        <button class="srow" id="set-voice"><span class="ic msr">mic</span><span class="lbl">Voice</span>
-          <span class="val">Per character</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
-        <button class="srow" id="set-rel"><span class="ic msr">group</span><span class="lbl">Relationships</span>
+        <div class="sechead">CHARACTERS</div>
+        <button class="srow" id="set-rel"><span class="ic msr">person</span><span class="lbl">Relationships</span>
           <span class="val" id="set-rel-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
-        <button class="srow" id="set-social"><span class="ic msr">group</span><span class="lbl">Characters talk to each other</span>
+        <button class="srow" id="set-social"><span class="ic msr">chat_bubble</span><span class="lbl">Talking to each other</span>
           <span class="val" id="set-social-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
-        <button class="srow" id="set-mem"><span class="ic msr">psychology</span><span class="lbl">Memory</span>
-          <span class="val">Manage memories</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-world"><span class="ic msr">public</span><span class="lbl">World &amp; places</span>
           <span class="val" id="set-world-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <div class="sechead">STORY TIME</div>
         <button class="srow" id="set-clock"><span class="ic msr">sync</span><span class="lbl">Clock</span>
           <span class="val" id="set-clock-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-timeline"><span class="ic msr">calendar_month</span><span class="lbl">Story timeline</span>
           <span class="val" id="set-timeline-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
-        <div class="sechead">APPEARANCE</div>
+        <div class="sechead">APP</div>
         <button class="srow" id="set-themes"><span class="ic msr">palette</span><span class="lbl">Themes</span>
           <span class="val" id="set-theme-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
-        <div class="sechead">UPDATES</div>
+        <button class="srow" id="set-lock"><span class="ic msr">lock</span><span class="lbl">App lock</span>
+          <span class="val" id="set-lock-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-update"><span class="ic msr" id="set-update-ic">download</span>
           <span class="lbl" id="set-update-lbl"></span><span class="val" id="set-update-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="infocard" id="upcard"></div>
-        <div class="sechead">SUPPORT</div>
         <button class="srow" id="set-logs"><span class="ic msr">bug_report</span><span class="lbl">Troubleshooting logs</span>
           <span class="val" id="set-logs-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="infocard" id="logcard"></div>
-        <button class="srow" id="set-lock"><span class="ic msr">lock</span><span class="lbl">App lock</span>
-          <span class="val" id="set-lock-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="sechead">DANGER ZONE</div>
-        <button class="srow danger" id="set-wipe"><span class="ic msr">delete</span>
-          <span class="lbl">Erase all data on this device</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <button class="srow danger" id="set-wipe"><span class="ic msr">delete</span><span class="lbl">Erase all data on this device</span>
+          <span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="note" id="about-note"></div>
       </div>
     </div>
@@ -1209,9 +1204,9 @@
     <div>
       <div class="ob-mascot"><span class="msr" style="color:var(--acc)">forum</span></div>
       <div class="ob-word">Chat<b>.</b></div>
-      <div class="ob-tag">Your AI. Your conversations.<br><b style="color:var(--acc)">100% Offline.</b></div>
-      <div class="ob-card"><span class="ic msr" style="color:var(--acc-deep)">lock</span><div><b>No internet. No cloud.</b>Everything stays on your device.</div></div>
-      <div class="ob-card"><span class="ic msr" style="color:var(--acc-deep)">security</span><div><b>Total privacy.</b>No accounts, no telemetry, no tracking.</div></div>
+      <div class="ob-tag">Your characters. Your conversations.<br><b style="color:var(--acc)">Kept on your device.</b></div>
+      <div class="ob-card"><span class="ic msr" style="color:var(--acc-deep)">lock</span><div><b>Stored on this device.</b>Chats, memories and pictures stay here.</div></div>
+      <div class="ob-card"><span class="ic msr" style="color:var(--acc-deep)">security</span><div><b>Your own keys.</b>No account. Replies come from the AI services you connect.</div></div>
       <button class="btn" id="ob-go">Get Started</button>
     </div>
   </div>
@@ -10570,21 +10565,24 @@ function openTimelineSheet(){
 }
 function initSettings(){
   paintLockVal();
-  $("set-sub").textContent = "v" + MY_VN + " · " + (IS_APK ? "Android app" : "web version") +
-    " · everything is stored locally";
+  $("set-sub").textContent = "Version " + MY_VN + (IS_APK ? "" : " · web");
   var curWs = (S.workspaces || []).filter(function(x){ return x.id === S.activeWorkspace; })[0];
   $("set-profiles-val").textContent = (curWs ? curWs.name : "Profile 1") +
     ((S.workspaces || []).length > 1 ? " · " + S.workspaces.length + " total" : "");
   $("set-model-val").textContent = friendlyModel();
+  paintSocialVal(); paintWorldVal();
+  var placed0 = S.chars.filter(function(c){ return (c.family || "").trim(); }).length;
+  $("set-rel-val").textContent = placed0 ? placed0 + " in a family" : "None set";
+  $("set-logs-val").textContent = LOGS.length + " entries";
   $("set-timeline-val").textContent = storyStamp();
   if ($("set-clock-val")) $("set-clock-val").textContent = clockLive() ? "Real time" : "Story time";
   var me = S.profile || {};
   $("set-me-val").textContent = !me.name && !me.desc ? "Not set"
     : (me.name || "Unnamed") + (me.desc ? (meOn() ? " · described" : " · description off") : "");
   if (IS_APK) {
-    $("set-update-ic").textContent = "sync";
+    $("set-update-ic").textContent = "download";
     $("set-update-lbl").textContent = "Check for updates";
-    $("set-update-val").textContent = "build " + (MY_VC || "?");
+    $("set-update-val").textContent = "";
   } else {
     $("set-update-ic").textContent = "android";
     $("set-update-lbl").textContent = "Download the Android app (APK)";
@@ -10641,7 +10639,7 @@ function renderLogCard(){
   var placed = S.chars.filter(function(c){ return (c.family || "").trim(); }).length;
   paintSocialVal(); paintWorldVal(); paintLockVal();
   var srv = $("set-rel-val");
-  if (srv) srv.textContent = placed ? placed + " placed" : "Family tree";
+  if (srv) srv.textContent = placed ? placed + " in a family" : "None set";
   $("set-logs-val").textContent = LOGS.length + " entries";
   if (!card.classList.contains("on")) return;
   var tail = LOGS.slice(-8).map(function(x){
@@ -11385,8 +11383,6 @@ $("me-toggle").onclick = function(){
   me.on = !meOn(); save(); renderMeToggle();
 };
 $("set-model").onclick = function(){ $("modelcard").classList.toggle("on"); renderModelUI(); };
-$("set-voice").onclick = function(){ toast("Each character’s voice is chosen in their profile, under Voice"); };
-$("set-mem").onclick = function(){ tab("mem"); };
 $("set-themes").onclick = function(){ renderThemes(); show("v-themes"); };
 $("th-back").onclick = function(){ hide("v-themes"); initSettings(); };
 var mcards = document.querySelectorAll(".modecard");
