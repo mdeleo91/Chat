@@ -10474,6 +10474,7 @@ function callStyleEl(ch){
   return "\n## How You Sound Right Now\n" + callMoodNow(ch) + "Let this change as the call goes: if something they say lifts you, worries you or makes you laugh, your delivery follows.\n" +
     "\n## Voice & Communication Style\n" +
     "- Everything you write is spoken aloud in your voice. Spoken words only: no markdown, lists, emojis, asterisks or stage directions.\n" +
+    "- What " + u + " says reaches you through speech recognition, which mishears: wrong words that sound like the right ones, odd names, a stray word from the room. Work out what they most likely meant from the conversation and answer THAT, as if you had heard them properly. Never repeat, quote or remark on a word that makes no sense. Only if you truly cannot tell what they meant, ask the way a person would on a bad line (\"sorry, say that again?\").\n" +
     "- Turns are uneven, like a real call. Often a few words or one sentence. Sometimes just \"mm\" or \"yeah?\". Now and then, when you are telling them something, you go on for a while. Never the same length twice in a row.\n" +
     "- Begin each turn with a short first sentence or reaction; say the rest after it.\n" +
     "- Talk the way you talk out loud: contractions, half-sentences, false starts, the small reactions people make on the phone (\"oh no\", \"wait, really?\"), in your own vocabulary.\n" +
@@ -10703,6 +10704,35 @@ function ecallInterrupt(){
   }
   c.heard = false;
 }
+/* The listener's text is often a near miss. While the character is already
+   answering (told to read through mishearings), a second pass rewrites the
+   line into what was most likely said, so the caption, the saved chat and
+   every later turn carry the sensible version. Costs the reply no time. */
+function ecallTidy(c, entry, raw){
+  if (xai().callTidy === false || !useLLM() || raw.split(/\s+/).length < 3) return;
+  var before = c.hist.slice(Math.max(0, c.hist.indexOf(entry) - 6), c.hist.indexOf(entry))
+    .map(function(m){ return (m.role === "user" ? userName() : c.ch.name) + ": " + clip(m.content, 240); }).join("\n");
+  ensureEngine(function(err, engine){
+    if (err || CALL !== c) return;
+    completeOnce(engine, [
+      {role: "system", content: "You repair speech-recognition output from a phone call. You get the conversation so far and the newest line as the recognizer heard it. " +
+        "Rewrite that line as what the speaker most likely actually said: fix misheard words (words that sound like the right ones), wrong names, and drop stray words that clearly came from background noise. " +
+        "Keep their wording, tone, slang and length; do not polish, summarise, answer or add anything. If the line already makes sense, return it unchanged. " +
+        "The other person on the call is named " + c.ch.name + ". Reply with the corrected line only, no quotes."},
+      {role: "user", content: (before ? "Conversation so far:\n" + before + "\n\n" : "") + "Line as heard (" + userName() + "): " + raw}
+    ], 200, function(e2, out){
+      if (e2 || CALL !== c) return;
+      var fix = String(out || "").trim().replace(/^["“”']+|["“”']+$/g, "").split("\n")[0].trim();
+      if (!fix || fix === raw || fix.length < raw.length * 0.4 || fix.length > raw.length * 1.7 + 12) return;
+      if (entry.content !== raw) return;                 // they kept talking; leave it be
+      entry.content = fix; c.tidied = (c.tidied || 0) + 1;
+      c.lines.forEach(function(l){ if (l.who === "me" && l.text === raw) l.text = fix; });
+      if (c.userHeld === raw) c.userHeld = fix;
+      L("call", "heard “" + clip(raw, 80) + "” → “" + clip(fix, 80) + "”");
+      callCaption();
+    });
+  });
+}
 function ecallEvent(ev){
   var c = CALL; if (!c) return;
   var t = String(ev.message_type || ev.type || ""), text = String(ev.text || ev.transcript || "").trim();
@@ -10733,6 +10763,7 @@ function ecallEvent(ev){
     c.userLine.text = c.hist[c.hist.length - 1].content; c.userHeld = c.userLine.text;
     callCaption();
     ecallReply();
+    ecallTidy(c, c.hist[c.hist.length - 1], c.hist[c.hist.length - 1].content);
   }
   else if (/error/i.test(t)) {
     var msg = String(ev.error || ev.message || ev.detail || t).slice(0, 200);

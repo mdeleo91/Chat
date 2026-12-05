@@ -1,6 +1,6 @@
 {
-  "versionCode": 267,
-  "versionName": "0.99.52",
+  "versionCode": 268,
+  "versionName": "0.99.53",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Calls: fixes garbled listening introduced with the background filter. The microphone is back to its earlier settings and the filter no longer clips words."
+  "notes": "Calls: characters now work out what you meant when the listener mishears, and your lines are rewritten into what you most likely said. Also fixes garbled listening from the background filter."
 }
