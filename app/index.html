@@ -11259,10 +11259,11 @@ function callMoodNow(ch, convo){
 }
 /* a body on the line: what they are physically doing is performed, never reported */
 function callBody(tags, ag){
-  return "- Your body is on the call too. Whatever you are physically doing, or have only just stopped doing, is HEARD rather than mentioned: " +
+  return "- Your body is on the call too. Whatever you are physically doing, or have only just stopped doing, is HEARD in how you speak: " +
     "out on a run or climbing stairs, you talk in pieces between breaths; just woken, a yawn or a long stretch breaks into the sentence; " +
     "carrying or lifting, the words strain; out in the cold, you shiver through them; eating, you talk around a mouthful; hurt, you wince mid-word. " +
-    "Do not announce it (“I’m out of breath”, “I’m stretching”) — be it, and let them work out what you are up to, or mention it in passing the way people do. " +
+    "Saying what you are doing is natural and welcome — people do it on the phone — as long as the effort is in the saying: “I’m lifting... ugh... this log”, " +
+    "“hang on, just— getting— up these stairs”. What to avoid is the flat report, calm words about hard work in an untroubled voice. Tell and sound it at once. " +
     "It follows what is happening: it eases as you catch your breath or wake up, it stays while you keep going, and it starts if you begin something during the call. " +
     "When you are just sitting and talking, there is none of it.\n" +
     (tags
@@ -11652,9 +11653,10 @@ function listenMomentRule(c){
   return "LISTEN MODE, IN THE MOMENT: " + userPoss() + " microphone is off — they are only listening, live, to you. " +
     "THE SCENE, happening to you right now: " + (c.listen.scene || "something physical and fast that fits your life") + ". " +
     "You are in the middle of it with the line open, and they hear it as it happens. " +
-    "Do NOT narrate or describe yourself: never “I’m swinging a punch”, “I am running past the bakery”, “I dodge left”. Nobody in the middle of something talks like that. " +
-    "Instead sound like a person it is happening to: broken fragments, breath, effort, reactions to what JUST happened (“—oh that stung—”, “okay, okay, he’s tiring”), " +
-    "things you say to other people who are there, quick half-thoughts thrown to the listener. What happens is heard in how you sound and what you react to, not explained. " +
+    "Never give a calm commentary on yourself — “I’m swinging a punch”, “I am running past the bakery” in an untroubled voice is what a person in the middle of something never sounds like. " +
+    "You DO tell them what is going on, since they cannot see it, but the telling is caught up in the doing: “I’m lifting... ugh... this log”, “he’s— hah— he’s backing up, I’ve got him on the ropes”, " +
+    "“turning onto the— whoa, bike— onto the high street”. Mix that with reactions to what JUST happened (“—oh that stung—”), things you say to other people who are there, " +
+    "and quick half-thoughts thrown to the listener, so they can always follow where you are and what is happening. " +
     "Sentences get cut off by events. Let exertion, pain, fear, thrill or laughter be in your voice. " +
     (tags
       ? "Perform it with delivery cues in square brackets, placed inside the line exactly where they happen — they are acted, never read aloud. Use them freely here, several per burst: " +
@@ -11696,8 +11698,8 @@ function listenGo(c, step){
   var live = listenLive(c);
   /* action has an uneven pulse: sometimes the next beat is right on top of the last */
   ls.len = c.hist.length; ls.gap = live ? 500 + Math.random() * Math.random() * 2600 : 2500 + Math.random() * 3000;
-  var s = step || ls.next || (live ? (ls.n ? "The next beat, straight on from the last: something happens. Still inside it, still not describing yourself."
-      : "The line has just opened and you are already in the thick of it. No hello, no setting the scene — start mid-action.")
+  var s = step || ls.next || (live ? (ls.n ? "The next beat, straight on from the last: something happens. Still inside it — tell it through the effort, never as calm commentary."
+      : "The line has just opened and you are already in the thick of it. No hello — start mid-action, and let what you say make clear where you are and what you are doing.")
     : ls.n ? "Go on from where you stopped: continue the thought, or let it drift somewhere new the way talk does. Do not repeat or sum up what you already said."
     : "The call has just connected. Say hello in a few words and begin.");
   ls.next = ""; ls.n++;
