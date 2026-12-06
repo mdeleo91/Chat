@@ -639,16 +639,43 @@
   .macrohint{font-size:11.5px;color:var(--mist)}
 
   /* ------- voice call ------- */
-  #v-call{align-items:center;justify-content:flex-start;text-align:center;z-index:30}
-  .callhead{padding:calc(18px + env(safe-area-inset-top)) 0 0;font-size:13px;color:var(--mist);width:100%}
-  .callav{width:150px;height:150px;border-radius:50%;background:var(--card2);display:flex;
-    align-items:center;justify-content:center;font-size:52px;border:4px solid var(--ring,var(--acc));
-    margin:40px auto 18px;position:relative;color:#fff;font-weight:700;letter-spacing:2px;overflow:hidden}
-  .callav::after{content:"";position:absolute;inset:-14px;border-radius:50%;
-    border:2px solid var(--acc);opacity:.35;animation:pulse 2s infinite}
-  @keyframes pulse{0%{transform:scale(.92);opacity:.5}70%{transform:scale(1.08);opacity:0}100%{opacity:0}}
-  .callname{font-size:26px;font-weight:800}
-  .callstat{font-size:14px;color:var(--acc-deep);margin-top:10px;min-height:20px;padding:0 24px}
+  /* One state at a time, said three ways: the pill names it, the ring around
+     the picture and the five bars show it. --who is the colour of whoever
+     has the floor; --lvl (0..1) is how loud they are right now. */
+  #v-call{align-items:center;justify-content:flex-start;text-align:center;z-index:30;--who:var(--mist);--lvl:0}
+  #v-call[data-state="speaking"]{--who:var(--acc)}
+  #v-call[data-state="hearing"]{--who:var(--ink)}
+  #v-call[data-state="problem"]{--who:var(--danger)}
+  .calltop{width:100%;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;
+    padding:calc(16px + env(safe-area-inset-top)) 22px 0;font-size:13px;color:var(--mist)}
+  .callhead{letter-spacing:.2px}
+  .callstage{display:flex;flex-direction:column;align-items:center;width:100%;margin-top:clamp(18px,7vh,56px)}
+  .callorb{position:relative;width:148px;height:148px;display:flex;align-items:center;justify-content:center}
+  .callav{width:132px;height:132px;border-radius:50%;background:var(--card2);display:flex;
+    align-items:center;justify-content:center;font-size:46px;position:relative;color:#fff;font-weight:700;letter-spacing:2px;overflow:hidden;
+    box-shadow:0 0 0 3px var(--surface),0 0 0 5px var(--who);transition:box-shadow .25s ease}
+  /* the halo swells with the voice of whoever is talking */
+  .callorb .halo{position:absolute;inset:0;border-radius:50%;background:var(--who);opacity:calc(.10 + var(--lvl) * .22);
+    transform:scale(calc(1 + var(--lvl) * .32));transition:transform .09s linear,opacity .2s ease,background .25s ease}
+  #v-call[data-state="listening"] .halo,#v-call[data-state="muted"] .halo{opacity:0}
+  #v-call[data-state="connecting"] .halo{animation:callbreathe 1.8s ease-in-out infinite}
+  @keyframes callbreathe{0%,100%{transform:scale(1);opacity:.06}50%{transform:scale(1.16);opacity:.16}}
+  /* thinking: an arc travels round the picture */
+  .callorb .arc{position:absolute;inset:-4px;border-radius:50%;border:3px solid transparent;border-top-color:var(--acc);border-right-color:var(--acc);
+    opacity:0;transition:opacity .2s ease}
+  #v-call[data-state="thinking"] .arc{opacity:1;animation:vspin 1.1s linear infinite}
+  #v-call[data-state="muted"] .callav{filter:saturate(.4) brightness(.9)}
+  .callname{font-size:25px;font-weight:800;margin-top:18px;padding:0 24px}
+  .callpill{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:6px 14px 6px 10px;border-radius:999px;
+    font-size:13.5px;font-weight:650;background:var(--card);border:1px solid var(--line);color:var(--ink);transition:background .2s ease,color .2s ease,border-color .2s ease}
+  .callpill .msr{font-size:17px;color:var(--who)}
+  #v-call[data-state="speaking"] .callpill{background:var(--acc-soft);border-color:transparent;color:var(--acc-deep)}
+  #v-call[data-state="speaking"] .callpill .msr{color:var(--acc-deep)}
+  #v-call[data-state="hearing"] .callpill{background:var(--ink);border-color:var(--ink);color:var(--surface)}
+  #v-call[data-state="hearing"] .callpill .msr{color:var(--surface)}
+  #v-call[data-state="muted"] .callpill,#v-call[data-state="problem"] .callpill{color:var(--danger)}
+  #v-call[data-state="muted"] .callpill .msr{color:var(--danger)}
+  .callstat{font-size:13px;color:var(--mist);margin-top:8px;min-height:18px;padding:0 28px;line-height:1.35}
   .vlist{display:flex;flex-direction:column;gap:6px;max-height:44vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:2px}
 .vrow{flex:0 0 auto;display:flex;align-items:stretch;gap:6px;border:1.5px solid var(--line);border-radius:14px;overflow:hidden}
 .vrow.on{border-color:var(--acc)}
@@ -671,23 +698,36 @@ div.vpick{justify-content:center}
 .vghost:disabled{opacity:.5}
 .voicesheet .srvbtns{margin:10px 0}
 .vplay{background:none;border:0;border-left:1.5px solid var(--line);padding:0 16px;color:var(--acc);font:inherit;font-weight:600;min-width:76px}
-  .callvoice{background:none;border:none;font:inherit;font-size:12.5px;color:var(--mist);padding:4px 10px;cursor:pointer}
-  .wave.quiet i{animation-play-state:paused;height:6px;opacity:.35}
-  .callcap{width:100%;max-width:420px;padding:0 22px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;
-    font-size:14.5px;line-height:1.35;min-height:84px;text-align:left}
-  .callcap .me{color:var(--mist);text-align:right}
-  .callcap .them{color:var(--ink)}
-  .calllat{font-size:12px;color:var(--mist);margin-top:8px;min-height:16px}
-  .calltime{font-size:15px;color:var(--mist);margin-top:4px;font-variant-numeric:tabular-nums}
-  .wave{display:flex;gap:4px;align-items:center;justify-content:center;height:56px;margin:34px 0}
-  .wave i{width:4px;border-radius:2px;background:var(--acc);animation:wv 1.1s ease-in-out infinite}
-  @keyframes wv{0%,100%{height:8px;opacity:.5}50%{height:44px;opacity:1}}
-  .callbtns{display:flex;gap:22px;align-items:center;justify-content:center;margin-top:auto;
-    padding-bottom:calc(48px + env(safe-area-inset-bottom))}
+  .callvoice{display:none}
+  /* five bars: their real loudness while someone talks, three hopping dots while they think, a flat row otherwise */
+  .wave{display:flex;gap:6px;align-items:center;justify-content:center;height:40px;margin-top:16px}
+  .wave i{width:6px;height:6px;border-radius:3px;background:var(--who);opacity:.9;transition:height .09s linear,background .25s ease,opacity .2s ease}
+  #v-call[data-state="listening"] .wave i,#v-call[data-state="muted"] .wave i,#v-call[data-state="connecting"] .wave i{opacity:.3}
+  #v-call[data-state="thinking"] .wave i{background:var(--acc);animation:callhop 1s ease-in-out infinite}
+  #v-call[data-state="thinking"] .wave i:nth-child(1),#v-call[data-state="thinking"] .wave i:nth-child(5){display:none}
+  #v-call[data-state="thinking"] .wave i:nth-child(3){animation-delay:.15s}
+  #v-call[data-state="thinking"] .wave i:nth-child(4){animation-delay:.3s}
+  @keyframes callhop{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-7px);opacity:1}}
+  .callcap{width:100%;max-width:440px;padding:0 24px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:flex-end;gap:8px;
+    font-size:15px;line-height:1.4;min-height:96px;max-height:30vh;overflow:hidden;text-align:left;margin-top:auto;
+    -webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 34%);mask-image:linear-gradient(to bottom,transparent 0,#000 34%)}
+  .callcap div{opacity:.5;transition:opacity .2s ease}
+  .callcap div:last-child{opacity:1}
+  .callcap .me{color:var(--mist);text-align:right;padding-left:36px}
+  .callcap .them{color:var(--ink);padding-right:36px}
+  .callcap .live::after{content:"…";opacity:.6}
+  .calllat{font-size:11px;color:var(--mist);opacity:.6;margin-top:10px;min-height:14px}
+  .calltime{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
+  .callbtns{display:flex;gap:30px;align-items:flex-start;justify-content:center;margin-top:14px;
+    padding-bottom:calc(30px + env(safe-area-inset-bottom))}
+  .cwrap{display:flex;flex-direction:column;align-items:center;gap:6px;width:68px}
+  .cwrap small{font-size:11.5px;color:var(--mist)}
   .cbtn{width:58px;height:58px;border-radius:50%;background:var(--card);border:1px solid var(--line);
-    color:var(--ink);font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center}
-  .cbtn.on{background:var(--ink);color:var(--surface)}
-  .cbtn.end{background:var(--danger);border-color:var(--danger);color:#fff;width:68px;height:68px}
+    color:var(--ink);font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s ease,transform .1s ease}
+  .cbtn:active{transform:scale(.94)}
+  .cbtn.on{background:var(--danger);border-color:var(--danger);color:#fff}
+  .cbtn.end{background:var(--danger);border-color:var(--danger);color:#fff;width:68px;height:68px;margin-top:-5px}
+  @media (prefers-reduced-motion:reduce){ .callorb .halo,.wave i{transition:none} #v-call[data-state="connecting"] .halo,#v-call[data-state="thinking"] .wave i{animation:none} }
 
   /* ------- model picker ------- */
   .modelrow{display:flex;align-items:center;gap:10px;padding:11px 2px;border-bottom:1px solid var(--line)}
@@ -1166,22 +1206,24 @@ div.vpick{justify-content:center}
 
   <!-- ============ VOICE CALL ============ -->
   <div class="view right" id="v-call">
-    <div class="callhead">Voice call</div>
-    <div class="callav" id="call-av"></div>
-    <div class="callname" id="call-name"></div>
-    <button class="callvoice" id="call-voice"></button>
-    <div class="calltime" id="call-time">00:00</div>
-    <div class="callstat" id="call-status"></div>
-    <div class="wave" id="wave"></div>
+    <div class="calltop"><span class="callhead">Voice call</span><span class="calltime" id="call-time">00:00</span></div>
+    <div class="callstage">
+      <div class="callorb"><i class="halo"></i><i class="arc"></i><div class="callav" id="call-av"></div></div>
+      <div class="callname" id="call-name"></div>
+      <div class="callpill" id="call-pill"><span class="msr" id="call-pill-ic">call</span><span id="call-pill-tx">Connecting</span></div>
+      <div class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="callstat" id="call-status"></div>
+    </div>
     <div class="callcap" id="call-cap"></div>
     <div class="calllat" id="call-lat"></div>
+    <button class="callvoice" id="call-voice" hidden></button>
     <div class="callbtns">
-      <button class="cbtn" id="call-mute" title="Mute">
-        <span class="msr">mic</span></button>
-      <button class="cbtn end" id="call-end" title="End call">
-        <span class="msr" style="font-size:26px">call_end</span></button>
-      <button class="cbtn" id="call-voice-btn" title="Voice">
-        <span class="msr">settings</span></button>
+      <div class="cwrap"><button class="cbtn" id="call-mute" title="Mute">
+        <span class="msr">mic</span></button><small id="call-mute-tx">Mute</small></div>
+      <div class="cwrap"><button class="cbtn end" id="call-end" title="End call">
+        <span class="msr" style="font-size:26px">call_end</span></button><small>End</small></div>
+      <div class="cwrap"><button class="cbtn" id="call-voice-btn" title="Voice">
+        <span class="msr">settings</span></button><small>Voice</small></div>
     </div>
   </div>
 
@@ -10110,7 +10152,60 @@ function saveMe(){
    anything else. Two ways of running it follow: the classic listen / think /
    speak pipeline, and the natural mode on ElevenLabs agents. */
 var CALL = null, callTimer = null;
-function callStatus(t, bad){ var el = $("call-status"); if (el) { el.textContent = t; el.style.color = bad ? "var(--danger)" : ""; } }
+/* the line under the bars is for what the pill cannot say: the step a call is at while connecting, and anything that went wrong */
+function callStatus(t, bad){
+  var el = $("call-status"); if (!el) return;
+  if (!bad && /^(Listening|Thinking…|.* is speaking)$/.test(t || "")) t = "";
+  el.textContent = t; el.style.color = bad ? "var(--danger)" : "";
+  if (CALL) CALL.bad = !!bad;
+  if (bad) { var v = $("v-call"); v.dataset.state = "problem"; $("call-pill-tx").textContent = "Problem"; $("call-pill-ic").textContent = "call_end"; }
+}
+/* how loud the microphone is right now, and whether that is the user talking */
+function callMic(c, f){
+  var sum = 0; for (var i = 0; i < f.length; i++) sum += f[i] * f[i];
+  var db = 10 * Math.log10(sum / f.length + 1e-10);
+  if (c.mfloor == null) c.mfloor = db;
+  c.mfloor += (db - c.mfloor) * (db < c.mfloor ? 0.3 : 0.004);
+  c.micLvl = Math.max(0, Math.min(1, (db + 55) / 40));
+  if (db > Math.max(c.mfloor + 12, -45)) c.talkAt = Date.now();
+}
+function callState(c){
+  if (c.bad && !c.live) return "problem";
+  if (!c.live) return "connecting";
+  if (callSpeaking()) return "speaking";
+  if (c.muted) return "muted";
+  if (Date.now() - (c.talkAt || 0) < 450 || (c.userLine && c.userLine.text && Date.now() - (c.talkAt || 0) < 1500)) return "hearing";
+  if (c.ag ? c.heard : (c.busy || c.heard)) return "thinking";
+  return "listening";
+}
+var CALL_PILL = {connecting: ["call", "Connecting"], listening: ["mic", "Listening"], hearing: ["mic", "Hearing you"], thinking: ["more_horiz", "Thinking"],
+  speaking: ["volume_down", "Speaking"], muted: ["mic_off", "Muted — they can’t hear you"], problem: ["call_end", "Problem"]};
+/* runs while the call screen is up: names the state and moves the ring and bars with the real sound */
+var CALL_VIZ = false;
+function callVizStart(){ if (!CALL_VIZ) { CALL_VIZ = true; requestAnimationFrame(callViz); } }
+function callViz(){
+  var c = CALL, v = $("v-call"); if (!c || !v) { CALL_VIZ = false; return; }
+  var st = callState(c);
+  if (v.dataset.state !== st) {
+    v.dataset.state = st;
+    $("call-pill-ic").textContent = CALL_PILL[st][0];
+    $("call-pill-tx").textContent = st === "speaking" ? c.ch.name.split(/\s+/)[0] + " is speaking" : CALL_PILL[st][1];
+  }
+  var lvl = 0;
+  if (st === "speaking" && c.an) {
+    var buf = c.anBuf || (c.anBuf = new Uint8Array(c.an.fftSize)); c.an.getByteTimeDomainData(buf);
+    var s2 = 0; for (var i = 0; i < buf.length; i++) { var x = (buf[i] - 128) / 128; s2 += x * x; }
+    lvl = Math.min(1, Math.sqrt(s2 / buf.length) * 4.5);
+  } else if (st === "hearing") lvl = c.micLvl || 0;
+  c.vizLvl = (c.vizLvl || 0) + (lvl - (c.vizLvl || 0)) * (lvl > (c.vizLvl || 0) ? 0.6 : 0.18);
+  v.style.setProperty("--lvl", c.vizLvl.toFixed(3));
+  var bars = $("wave").children, t = Date.now() / 1000, shape = [0.55, 0.8, 1, 0.8, 0.55];
+  for (var k = 0; k < bars.length; k++) {
+    var h = st === "speaking" || st === "hearing" ? 6 + c.vizLvl * 34 * shape[k] * (0.72 + 0.28 * Math.sin(t * 9 + k * 1.7)) : 6;
+    bars[k].style.height = h.toFixed(1) + "px";
+  }
+  requestAnimationFrame(callViz);
+}
 /* The call has its own prompt rather than the texting one with a note on
    the end. The texting prompt is mostly about typing — message length,
    photo tags, lookups — and a voice model told all that and then told to
@@ -10222,7 +10317,7 @@ function callCaption(){
   var el = $("call-cap"); if (!el || !CALL) return;
   var ls = CALL.lines.filter(function(l){ return l.text; }).slice(-3);
   el.innerHTML = ls.map(function(l){
-    return '<div class="' + (l.who === "me" ? "me" : "them") + '">' + esc(l.text) + '</div>'; }).join("");
+    return '<div class="' + (l.who === "me" ? "me" : "them") + (l === CALL.userLine ? " live" : "") + '">' + esc(l.text) + '</div>'; }).join("");
 }
 function b64OfPcm(f32, inRate, outRate){
   /* float samples -> 16-bit little-endian, resampled by nearest neighbour only
@@ -10247,8 +10342,7 @@ function callHQon(){
 function callSpeaking(){ return !!(CALL && CALL.ctx && CALL.playAt && CALL.playAt > CALL.ctx.currentTime + 0.02); }
 function callPaintState(){
   if (!CALL || !CALL.live) return;
-  callStatus(callSpeaking() ? CALL.ch.name + " is speaking" : CALL.heard ? "Thinking…" : "Listening");
-  $("wave").classList.toggle("quiet", !callSpeaking());
+  if (!CALL.bad) callStatus("");
 }
 /* ================= calls on ElevenLabs =================
    Three parts: ElevenLabs hears the user (Scribe,
@@ -10545,7 +10639,9 @@ function callPlayPcm(u8){
 /* everything the character says goes through one volume node, so it can dip
    while we work out whether a sound was the user, and fade rather than snap */
 function callOut(c){
-  if (!c.outGain) { c.outGain = c.ctx.createGain(); c.outGain.gain.value = 1; c.outGain.connect(c.ctx.destination); }
+  /* everything they say passes one meter on its way out, for the call screen */
+  if (!c.an) { c.an = c.ctx.createAnalyser(); c.an.fftSize = 512; c.an.connect(c.ctx.destination); }
+  if (!c.outGain) { c.outGain = c.ctx.createGain(); c.outGain.gain.value = 1; c.outGain.connect(c.an); }
   return c.outGain;
 }
 function ecallDuck(c){
@@ -10836,6 +10932,7 @@ function startCallEl(ch, convo, resume){
     hist: [], said: [], aborts: [], gen: 0, chars: 0, busy: false, quietAt: 0, resume: !!resume,
     seed: histWindow(convo).filter(function(m){ return (m.who === "me" || (m.who === "them" && (!convo.grp || m.by === ch.id))) && (m.text || "").trim(); }).slice(-HIST_CAP)
       .map(function(m){ return {who: m.who, text: String(m.text).slice(0, 700)}; })};
+  callVizStart();
   show("v-call"); callStatus("Opening the microphone…");
   setBusyShell(true);
   var fail = c.failWith = function(why){
@@ -10869,7 +10966,7 @@ function startCallEl(ch, convo, resume){
         var hush = c.ctx.createGain(); hush.gain.value = 0;
         proc.onaudioprocess = function(e){
           if (CALL !== c || ws.readyState !== 1) return;
-          var f = e.inputBuffer.getChannelData(0);
+          var f = e.inputBuffer.getChannelData(0); callMic(c, f);
           var fr = [new Float32Array(f.length)];                                     // silence keeps the line open
           if (!c.muted) { fr = []; callEcho(c, f).forEach(function(x){ fr = fr.concat(callGate(c, x)); }); }
           fr.forEach(function(x){
@@ -11335,6 +11432,7 @@ function startCallAg(ch, convo, resume){
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.WebSocket) { toast("This device can’t open the microphone here"); return; }
   callScreen(ch);
   var c = CALL = {ag: true, ch: ch, id: id, voice: ch.evoice, t0: 0, lines: [], srcs: [], lat: [], turns: 0, cuts: 0, muted: false, aborts: [], inRate: 16000, outRate: 16000, resume: !!resume};
+  callVizStart();
   show("v-call"); callStatus(resume ? "Reconnecting…" : "Opening the microphone…");
   setBusyShell(true);
   /* anything that stops the natural mode before the call is live drops to the classic one */
@@ -11400,7 +11498,7 @@ function startCallAg(ch, convo, resume){
       var hush = c.ctx.createGain(); hush.gain.value = 0;
       proc.onaudioprocess = function(e){
         if (CALL !== c || !c.live || ws.readyState !== 1) return;
-        var f = e.inputBuffer.getChannelData(0);
+        var f = e.inputBuffer.getChannelData(0); callMic(c, f);
         var fr = c.muted ? [new Float32Array(f.length)] : callEcho(c, f);          // silence keeps the line open
         fr.forEach(function(x){ ws.send(JSON.stringify({user_audio_chunk: agPcm(x, c.ctx.sampleRate, c.inRate)})); });
       };
@@ -11443,16 +11541,11 @@ function startCallAg(ch, convo, resume){
 }
 function callScreen(ch){
   var hd = document.querySelector("#v-call .callhead");
-  if (hd) hd.textContent = "Voice call · " + (callNatural() ? "ElevenLabs · natural" : "ElevenLabs · classic");
+  if (hd) hd.textContent = callNatural() ? "Natural call" : "Classic call";
+  $("v-call").dataset.state = "connecting"; $("call-pill-ic").textContent = "call"; $("call-pill-tx").textContent = "Connecting";
+  $("call-mute-tx").textContent = "Mute";
   setAvatar($("call-av"), ch);
   $("call-name").textContent = ch.name;
-  var wave = $("wave"); wave.innerHTML = ""; wave.classList.add("quiet");
-  for (var i = 0; i < 26; i++) {
-    var bar = document.createElement("i");
-    bar.style.animationDelay = (Math.random() * 1.1).toFixed(2) + "s";
-    bar.style.animationDuration = (0.8 + Math.random() * 0.7).toFixed(2) + "s";
-    wave.appendChild(bar);
-  }
   $("call-time").textContent = "00:00"; $("call-cap").innerHTML = ""; $("call-lat").textContent = "";
   $("call-mute").classList.remove("on"); $("call-mute").querySelector(".msr").textContent = "mic";
   $("call-voice").textContent = "Voice: " + voiceLabel(ch);
@@ -12629,6 +12722,7 @@ $("call-mute").onclick = function(){
   this.classList.toggle("on");
   if (CALL) CALL.muted = this.classList.contains("on");
   this.querySelector(".msr").textContent = this.classList.contains("on") ? "mic_off" : "mic";
+  $("call-mute-tx").textContent = this.classList.contains("on") ? "Muted" : "Mute";
 };
 $("call-voice").onclick = function(){ openVoiceSheet(); };
 $("call-voice-btn").onclick = function(){ openVoiceSheet(); };

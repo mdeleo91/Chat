@@ -1,6 +1,6 @@
 {
-  "versionCode": 281,
-  "versionName": "0.99.66",
+  "versionCode": 282,
+  "versionName": "0.99.67",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Natural calls: if the text model stops answering, the call carries on in classic mode instead of reconnecting over and over. Also addresses the likely cause (the model thinking before speaking) and logs timing checks that show it."
+  "notes": "New call screen: it always shows whose turn it is (listening, hearing you, thinking, speaking, muted), with a ring and bars that move with the real sound."
 }
