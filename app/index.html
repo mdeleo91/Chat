@@ -11001,6 +11001,7 @@ function callCaption(){
   el.innerHTML = ls.map(function(l){
     return '<div class="' + (l.who === "me" ? "me" : "them") + (l === CALL.userLine ? " live" : "") + (l.typed ? " typed" : "") + '">' + esc(l.text) + '</div>'; }).join("");
   if (whole) el.scrollTop = el.scrollHeight;
+  mouthWatch(CALL);
 }
 function b64OfPcm(f32, inRate, outRate){
   /* float samples -> 16-bit little-endian, resampled by nearest neighbour only
@@ -11270,9 +11271,10 @@ function callBody(tags, ag){
     "telling it through the effort and reacting as it happens, in short broken turns, and you come down from it afterwards.\n" +
     "- Your mouth too. When it is busy, the words come out around whatever is in it: eating, you talk through a mouthful, stop to chew and swallow, and finish the thought after; " +
     "licking an ice cream or sipping a drink, the sentence breaks for it; chewing gum, it is there under every word; with a hand, a pillow or a scarf over your mouth, or whispering into your sleeve, you are muffled and close. " +
-    "Keep those lines short and a little clumsy, the way talking with your mouth full really is.\n" +
+    "Keep those lines short and a little clumsy, and WRITE the words the way they come out, because the voice says exactly what you write: around a lollipop or a mouthful a few words per line go soft and slurred " +
+    "(“yeth”, “thorry”, “jusht a shecond”), with small sounds for the sucking, chewing or swallowing in between (“mm”, “mmf”). Still easy to follow — a few words bent, not all of them.\n" +
     (ag ? "" : "- You can make your voice actually sound that way. Put [mouth full] right before words spoken through food, gum or a drink, [muffled] right before words spoken through a hand or cloth over your mouth, " +
-      "and [clear] the moment your mouth is free again. The sound of the call changes to match. It lasts only until [clear] or the end of that turn, so mark it again on the next turn if it is still going. " +
+      "and [clear] the moment your mouth is free again. The sound of the call changes to match and stays that way, turn after turn, until you mark [clear]. " +
       "Use it only when your mouth really is occupied.\n") +
     (tags
       ? "- Body sounds are delivery tags too, placed exactly where they happen: [chewing] [swallows] [gulps] [slurps] [licks lips] [mumbling] [panting] [out of breath] [breathing hard] [yawns] [groans] [stretching groan] [grunts] [exhales] [gasps] [winces] [shivering] [strained] [sniffs] [clears throat]. " +
@@ -11357,12 +11359,15 @@ function callMuf(c, kind){
   var out = callOut(c);
   if (!c.muf || c.mufFor !== out) { c.muf = {}; c.mufFor = out; }
   if (!c.muf[kind]) {
-    var hand = kind === "hand", lp = c.ctx.createBiquadFilter(), dip = c.ctx.createBiquadFilter(), g = c.ctx.createGain();
-    lp.type = "lowpass"; lp.frequency.value = hand ? 900 : 2100; lp.Q.value = 0.6;
-    /* the mouth's own resonance is damped as well, which is what makes it sound closed-in rather than far away */
-    dip.type = "peaking"; dip.frequency.value = hand ? 2600 : 3200; dip.gain.value = hand ? -14 : -7; dip.Q.value = 0.8;
-    g.gain.value = hand ? 1.5 : 1.15;
-    lp.connect(dip); dip.connect(g); g.connect(out);
+    /* something held in the mouth: the top comes off the voice and it goes closed and nasal.
+       a hand or cloth over it: far more comes off, and what is left is boxed in. */
+    var hand = kind === "hand", lp = c.ctx.createBiquadFilter(), lp2 = c.ctx.createBiquadFilter(), dip = c.ctx.createBiquadFilter(), nose = c.ctx.createBiquadFilter(), g = c.ctx.createGain();
+    lp.type = "lowpass"; lp.frequency.value = hand ? 850 : 1500; lp.Q.value = 0.7;
+    lp2.type = "lowpass"; lp2.frequency.value = hand ? 1100 : 2400; lp2.Q.value = 0.5;
+    dip.type = "peaking"; dip.frequency.value = hand ? 2600 : 3000; dip.gain.value = hand ? -16 : -10; dip.Q.value = 0.8;
+    nose.type = "peaking"; nose.frequency.value = hand ? 420 : 320; nose.gain.value = hand ? 5 : 7; nose.Q.value = 1.1;
+    g.gain.value = hand ? 1.6 : 1.25;
+    lp.connect(lp2); lp2.connect(dip); dip.connect(nose); nose.connect(g); g.connect(out);
     c.muf[kind] = lp;
   }
   return c.muf[kind];
@@ -11399,7 +11404,10 @@ function ecallReal(c, text){
   return /\b(stop|wait|hold on|hang on|pause|sorry|excuse me|hey|no)\b/i.test(t) || (first.length > 2 && t.toLowerCase().indexOf(first.toLowerCase()) >= 0);
 }
 function callPlayBuf(buf, muf){
-  var c = CALL, src = c.ctx.createBufferSource(); src.buffer = buf; src.connect(muf ? callMuf(c, muf) : callOut(c));
+  var c = CALL, src = c.ctx.createBufferSource(); src.buffer = buf;
+  /* no mode given (a natural call's audio): whatever the mouth is doing right now */
+  if (muf === undefined) muf = c.mouth || "";
+  src.connect(muf ? callMuf(c, muf) : callOut(c));
   var dry = !c.playAt || c.playAt < c.ctx.currentTime;
   var at = dry ? c.ctx.currentTime + (c.listen ? 0.3 : 0.12) : c.playAt;
   if (dry && c.midResp) c.gaps = (c.gaps || 0) + 1;
@@ -11411,11 +11419,74 @@ function callPlayBuf(buf, muf){
 }
 function callSpoken(t){ return String(t || "").replace(/\[[^\]\n]{0,40}\]/g, " ").replace(/[*_#`]+/g, "").replace(/\s+/g, " ").trim(); }
 /* one stretch of text -> audio, played as it arrives. Resolves once it has all arrived. */
+/* ---- a mouth that is busy ----
+   The character can mark it, but nothing depends on that: the app also reads the
+   last few lines of the call whenever they mention anything a mouth could be busy
+   with, and decides for itself. The state then holds for everything they say —
+   the sound is filtered, and they are told to speak around it — until it is gone. */
+var MOUTH_WORDS = new RegExp("\\b(eat|eats|eating|ate|bite|bites|biting|chew|chews|chewing|gum|lollipop|lolly|lollies|sucker|candy|sweet|sweets|mint|ice cream|popsicle|" +
+  "lick|licks|licking|suck|sucks|sucking|mouth|mouthful|sip|sips|sipping|drink|drinks|drinking|straw|food|snack|snacking|munch|munching|crunch|crunching|swallow|swallows|" +
+  "toothbrush|brushing|teeth|toothpick|pen|pencil|thumb|pacifier|cigarette|cigar|vape|vaping|smoke|smoking|muffled|muffle|pillow|scarf|mask|gag|gagged|blanket|sleeve|" +
+  "breakfast|lunch|dinner|sandwich|pizza|apple|noodles|cereal|toast|cookie|chips|crisps|popcorn|chocolate|coffee|tea|smoothie)\\b|hand over|cover(?:s|ed|ing)? (?:my|her|his|your|their) mouth", "i");
+function mouthSet(c, mode, what, how){
+  mode = mode || ""; what = String(what || "").trim().slice(0, 60);
+  if ((c.mouth || "") === mode && (!what || what === c.mouthWhat)) return;
+  var was = c.mouth || "";
+  c.mouth = mode; c.mouthWhat = mode ? (what || c.mouthWhat || "") : "";
+  if (mode && mode !== was) c.mufs = (c.mufs || 0) + 1;
+  L("call", mode ? "their mouth is occupied (" + (mode === "hand" ? "covered" : "something in it") + (c.mouthWhat ? ": " + c.mouthWhat : "") + ", " + how + ") — voice changed to match"
+                 : "their mouth is free again (" + how + ") — voice back to normal", true);
+  /* a natural call's character lives at ElevenLabs: tell them there */
+  if (c.ag && c.ws && c.ws.readyState === 1) { try { c.ws.send(JSON.stringify({type: "contextual_update", text: mode ? mouthNote(c) : "Your mouth is free again. You speak normally."})); } catch (e) {} }
+}
+function mouthNote(c){
+  var w = c.mouthWhat || (c.mouth === "hand" ? "something" : "something");
+  return c.mouth === "hand"
+    ? "Right now your mouth is covered (" + w + "). Until that changes, everything you say comes out muffled and close: short lines, quieter, a word lost here and there — “mmf”, “hang on—”. The sound of the call is already muffled to match."
+    : "Right now you have " + w + " in your mouth. Until it is gone, every line comes out around it, and you WRITE the words the way they come out: " +
+      "soft, slurred consonants on a few words per line (“yeth”, “thorry”, “jusht a shecond”, “mm-hm”), little pauses to suck, chew or swallow (“mm”, “mmf”), " +
+      "shorter sentences, a pop or a breath when it leaves your mouth for a second. Still easy to understand — a few words bent, not all of them. The sound of the call is already changed to match.";
+}
+function mouthWatch(c){
+  if (!c || !c.live || !useLLM()) return;
+  clearTimeout(c.mouthT);
+  c.mouthT = setTimeout(function(){ mouthCheck(c); }, 500);
+}
+function mouthCheck(c){
+  if (CALL !== c || c.mouthBusy) return;
+  var ls = c.lines.filter(function(l){ return l.text && l !== c.userLine; }).slice(-6);
+  var sig = ls.map(function(l){ return l.text; }).join("|");
+  if (!ls.length || sig === c.mouthSig) return;
+  /* nothing a mouth could be busy with has come up, and it is not busy now: no need to ask */
+  if (!c.mouth && !MOUTH_WORDS.test(ls.slice(-3).map(function(l){ return l.text; }).join(" "))) return;
+  if (Date.now() - (c.mouthAt || 0) < 2500) { c.mouthT = setTimeout(function(){ mouthCheck(c); }, 2600); return; }
+  c.mouthSig = sig; c.mouthBusy = true; c.mouthAt = Date.now();
+  var who = c.ch.name, script = ls.map(function(l){ return (l.who === "me" ? userName() : who) + (l.typed ? " (texted)" : "") + ": " + clip(l.text, 300); }).join("\n");
+  ensureEngine(function(err, engine){
+    if (err || CALL !== c) { c.mouthBusy = false; return; }
+    completeOnce(engine, [
+      {role: "system", content: "You read the last lines of a phone call and decide one thing about " + who + ": at the very end of these lines, is " + who + "’s own mouth occupied or covered while they talk? " +
+        "Answer with exactly one line, nothing else:\n" +
+        "none — their mouth is free (also if they only mention food, or finished it, or it is the other person’s mouth)\n" +
+        "object: <what> — something is in their mouth as they speak: a lollipop, gum, a mouthful of food, a drink or straw, a toothbrush, a pen, a thumb, a cigarette\n" +
+        "covered: <what> — something is over their mouth: a hand, a pillow, a scarf, a mask, a sleeve, a gag\n" +
+        (c.mouth ? "It was " + (c.mouth === "hand" ? "covered" : "occupied") + (c.mouthWhat ? " (" + c.mouthWhat + ")" : "") + " a moment ago; say none only if these lines show it has ended (finished, swallowed, taken out, moved away)." : "")},
+      {role: "user", content: script}
+    ], 24, function(e2, out){
+      c.mouthBusy = false;
+      if (e2 || CALL !== c) return;
+      var m = /^\W*(none|object|covered)\b\W*(.*)$/i.exec(String(out || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim().split("\n")[0] || "");
+      if (!m) return;
+      var k = m[1].toLowerCase();
+      mouthSet(c, k === "none" ? "" : k === "covered" ? "hand" : "full", k === "none" ? "" : m[2].replace(/[.\s]+$/, ""), "read from the conversation");
+    });
+  });
+}
 var MUF_RE = /\[\s*(muffled|hand over mouth|covering mouth|mouth full|mouthful|chewing|clear)\s*\]/i;
 /* a stretch may change how the mouth sounds part-way through: each part is spoken in turn, in order */
 function ecallSpeak(c, my, text){
-  /* the mode carries from one piece of a turn to the next, and ends with the turn */
-  var parts = [], mode = c.mufGen === my ? (c.mufMode || "") : "", rest = String(text || ""), m;
+  /* the mode belongs to the call: it holds until they mark their mouth clear, or the app sees it is free again */
+  var parts = [], mode = c.mouth || "", rest = String(text || ""), m;
   while ((m = MUF_RE.exec(rest))) {
     if (m.index) parts.push([rest.slice(0, m.index), mode]);
     var k = m[1].toLowerCase();
@@ -11423,7 +11494,8 @@ function ecallSpeak(c, my, text){
     /* chewing is also something the voice can act, so that one stays in the line */
     rest = (k === "chewing" ? "[chewing] " : "") + rest.slice(m.index + m[0].length);
   }
-  parts.push([rest, mode]); c.mufGen = my; c.mufMode = mode;
+  parts.push([rest, mode]);
+  if (mode !== (c.mouth || "")) mouthSet(c, mode, "", "marked by them");
   parts = parts.filter(function(x){ return callSpoken(x[0]); });
   if (parts.some(function(x){ return x[1]; })) c.mufs = (c.mufs || 0) + 1;
   return parts.reduce(function(pr, x){
@@ -11496,7 +11568,7 @@ function ecallReply(note){
   var my = ++c.gen, convo = getConvo(c.id);
   c.askAt = Date.now(); c.heard = true; c.replyLine = null; c.replyHist = null; c.said = []; c.midResp = false; c.prevSaid = "";
   callPaintState();
-  var msgs = [{role: "system", content: callPrompt(c.ch, convo, true)}];
+  var msgs = [{role: "system", content: callPrompt(c.ch, convo, true) + (c.mouth ? "\n\n## Your Mouth Right Now\n" + mouthNote(c) : "")}];
   function add(role, text){
     var last = msgs[msgs.length - 1];
     if (last.role === role) last.content += "\n" + text; else msgs.push({role: role, content: text});

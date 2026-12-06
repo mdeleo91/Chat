@@ -1,6 +1,6 @@
 {
-  "versionCode": 300,
-  "versionName": "0.99.85",
+  "versionCode": 301,
+  "versionName": "0.99.86",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Calls: expression is always there and fits the conversation — a light touch in easy talk, more when it's funny, tender, tense or physical. A refused expressive voice no longer leaves later calls on the plain one."
+  "notes": "Calls: a busy mouth now really changes the voice. The app notices when they have a lollipop, gum, food or a hand over their mouth, muffles the sound for as long as it lasts — on every kind of call — and they slur their words around it."
 }
