@@ -1,6 +1,6 @@
 {
-  "versionCode": 277,
-  "versionName": "0.99.62",
+  "versionCode": 278,
+  "versionName": "0.99.63",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Voice generator shows one voice at a time and uses a shorter sample, so it costs fewer credits. Calls with Bluetooth headphones should now play in the headphones instead of the phone's speaker."
+  "notes": "Calls on the phone's speaker: stronger protection against the character hearing its own voice and answering it."
 }

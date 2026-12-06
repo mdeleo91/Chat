@@ -10736,12 +10736,24 @@ function ecallTidy(c, entry, raw){
     });
   });
 }
+/* words the microphone "heard" that are just what the character said a moment
+   ago, coming back from the speaker */
+function callIsEcho(c, text){
+  var w = String(text || "").toLowerCase().replace(/[^a-z0-9' ]+/g, " ").split(/\s+/).filter(function(x){ return x.length > 1; });
+  if (w.length < 2) return false;
+  var said = c.lines.filter(function(l){ return l.who === "them"; }).slice(-2).map(function(l){ return l.text; }).join(" ");
+  if (c.sayingText) said += " " + c.sayingText;
+  if (!said || !(callSpeaking() || (c.quietAt && Date.now() - c.quietAt < 6000))) return false;
+  var bag = {}; said.toLowerCase().replace(/[^a-z0-9' ]+/g, " ").split(/\s+/).forEach(function(x){ bag[x] = 1; });
+  var hit = 0; w.forEach(function(x){ if (bag[x]) hit++; });
+  return hit / w.length >= (w.length >= 4 ? 0.7 : 1);
+}
 function ecallEvent(ev){
   var c = CALL; if (!c) return;
   var t = String(ev.message_type || ev.type || ""), text = String(ev.text || ev.transcript || "").trim();
   if (t === "session_started") { ecallLive(); }
   else if (t === "partial_transcript") {
-    if (text.length < 3) return;
+    if (text.length < 3 || callIsEcho(c, text)) return;
     /* mid-sentence, a sound only dips the voice; it takes real words to stop it */
     if (callSpeaking() && !ecallReal(c, text)) { ecallDuck(c); return; }
     c.nudged = false; c.quietAt = 0;
@@ -10752,6 +10764,7 @@ function ecallEvent(ev){
   else if (/^committed_transcript/.test(t)) {
     if (!text || (c.lastCommit === text && Date.now() - c.lastCommitAt < 1500)) return;   // both the plain and the timestamped form may arrive
     c.lastCommit = text; c.lastCommitAt = Date.now();
+    if (callIsEcho(c, text)) { c.echoes = (c.echoes || 0) + 1; L("call", "ignored their own voice coming back: “" + clip(text, 60) + "”"); return; }
     if (callSpeaking() && !ecallReal(c, text)) {
       /* a stray word or the room: carry on with the thought */
       c.passed = (c.passed || 0) + 1; ecallUnduck(c);
@@ -10881,8 +10894,13 @@ function callFocus(){ var m = xai().callFocus; return m === "off" || m === "stro
    keeps going: a real voice cutting in. The quarter second before it opens is
    sent too, so the first word is not lost. */
 function callEcho(c, f){
-  var e = c.echo || (c.echo = {lvl: null, run: 0, open: false, hold: 0, prev: [], cut: 0, opened: 0});
-  var playing = callSpeaking() || c.srcs.length > 0 || (c.quietAt && Date.now() - c.quietAt < 450);
+  var e = c.echo;
+  if (!e) {
+    e = c.echo = {lvl: null, run: 0, open: false, hold: 0, prev: [], cut: 0, opened: 0, spk: true};
+    /* on the phone's own speaker their voice comes back loud and lingers in the room: be stricter */
+    try { if (window.PocketShell && PocketShell.headset) e.spk = !PocketShell.headset(); } catch (x) {}
+  }
+  var playing = callSpeaking() || c.srcs.length > 0 || (c.quietAt && Date.now() - c.quietAt < (e.spk ? 800 : 300));
   if (!playing) { e.open = false; e.run = 0; e.prev = []; return [f]; }
   var sum = 0, i; for (i = 0; i < f.length; i++) sum += f[i] * f[i];
   var db = 10 * Math.log10(sum / f.length + 1e-10), dt = f.length / c.ctx.sampleRate;
@@ -10892,7 +10910,7 @@ function callEcho(c, f){
     e.open = false; e.run = 0;
   }
   if (e.lvl == null) e.lvl = db;
-  var loud = db > Math.max(e.lvl + 7, -48);
+  var loud = db > Math.max(e.lvl + (e.spk ? 10 : 6), -48);
   if (loud) e.run++;
   else {
     e.run = 0;
@@ -10900,11 +10918,11 @@ function callEcho(c, f){
     e.lvl += (db - e.lvl) * (db > e.lvl ? 0.35 : 0.03);
   }
   e.prev.push(new Float32Array(f)); if (e.prev.length > 6) e.prev.shift();
-  if (e.run >= 4) { e.open = true; e.hold = 0.8; e.opened++; return e.prev.splice(0); }
+  if (e.run >= (e.spk ? 6 : 4)) { e.open = true; e.hold = 0.8; e.opened++; return e.prev.splice(0); }
   e.cut += dt;
   return [new Float32Array(f.length)];
 }
-function callEchoText(c){ var e = c.echo; return e ? ", own-voice guard held the microphone for " + Math.round(e.cut) + " s and let you cut in " + e.opened + "x" : ""; }
+function callEchoText(c){ var e = c.echo; return e ? ", " + (e.spk ? "on the speaker" : "on a headset") + ", own-voice guard held the microphone for " + Math.round(e.cut) + " s and let you cut in " + e.opened + "x" : ""; }
 function callGate(c, f){
   var mode = callFocus();
   if (mode === "off") return [f];
@@ -11411,7 +11429,7 @@ function endCall(keepOpen){
   L("call", "call with " + c.ch.name + ": " + Math.floor(secsOn / 60) + "m" + ("0" + secsOn % 60).slice(-2) + ", " + c.turns + " replies" +
     (lat.length ? ", replies started in " + (med / 1000).toFixed(1) + " s typically (slowest " + (lat[lat.length - 1] / 1000).toFixed(1) + " s)" : "") +
     ", interrupted " + c.cuts + " time" + (c.cuts === 1 ? "" : "s") + ", audio ran dry " + (c.gaps || 0) + "x" + (xai().callHQ ? ", headphones sound" : "") + callEchoText(c) +
-    (c.el ? " — talked through " + (c.passed || 0) + " stray sound(s), dipped " + (c.ducks || 0) + " time(s)" : "") +
+    (c.echoes ? ", ignored their own words coming back " + c.echoes + "x" : "") + (c.el ? " — talked through " + (c.passed || 0) + " stray sound(s), dipped " + (c.ducks || 0) + " time(s)" : "") +
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
     (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
       : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken"), true);
