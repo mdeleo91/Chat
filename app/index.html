@@ -10822,16 +10822,18 @@ function ecallLive(){
     }
   }, 500);
   callStatus("Ringing…");
-  ecallReply("[The call has just connected: " + userName() + " is calling you. Pick up the way you would right now, given what you are in the middle of. A few words.]");
+  ecallReply(c.resume
+    ? "[The line cut out for a moment and is back. Carry on from where the two of you were, in a few words, as people do when a call reconnects.]"
+    : "[The call has just connected: " + userName() + " is calling you. Pick up the way you would right now, given what you are in the middle of. A few words.]");
 }
-function startCallEl(ch, convo){
+function startCallEl(ch, convo, resume){
   var id = ch.id;
   if (!useLLM()) { toast("Calls need the text model — add its key under Settings › Engines & keys"); return; }
   if (!ch.evoice) { openVoiceSheet(ch); toast("Choose a voice for " + ch.name + " first"); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.WebSocket) { toast("This device can’t open the microphone here"); return; }
   callScreen(ch);
   var c = CALL = {el: true, ch: ch, id: id, voice: ch.evoice, t0: 0, lines: [], srcs: [], lat: [], turns: 0, cuts: 0, muted: false,
-    hist: [], said: [], aborts: [], gen: 0, chars: 0, busy: false, quietAt: 0,
+    hist: [], said: [], aborts: [], gen: 0, chars: 0, busy: false, quietAt: 0, resume: !!resume,
     seed: histWindow(convo).filter(function(m){ return (m.who === "me" || (m.who === "them" && (!convo.grp || m.by === ch.id))) && (m.text || "").trim(); }).slice(-HIST_CAP)
       .map(function(m){ return {who: m.who, text: String(m.text).slice(0, 700)}; })};
   show("v-call"); callStatus("Opening the microphone…");
@@ -10980,7 +10982,7 @@ function callGate(c, f){
    ("PocketAI calls") and gives it the character — prompt and voice — at the
    start of each call. If the account can't run agents, the call falls back
    to the classic listen / think / speak pipeline above. */
-var AG_VER = 6, AG_NAME = "PocketAI calls";
+var AG_VER = 7, AG_NAME = "PocketAI calls";
 /* who writes the character's words on a natural call: the app's own text
    model (the same one that texts, reached by ElevenLabs as a "custom LLM"), or
    a model ElevenLabs hosts. The own model needs its key stored as a secret in
@@ -11026,7 +11028,8 @@ function agSpec(){ var v = xai().agSpec; return v === true || (v === undefined &
    while: a model that was briefly unreachable is tried again */
 function agOwnBlocked(){
   var x = xai();
-  if (!x.agFix60) { x.agFix60 = 1; x.agOwnFail = 0; x.agUrlForm = 0; delete x.agOwnFailAt; save(); }
+  if (!x.agFix60) { x.agFix60 = 1; x.agUrlForm = 0; }
+  if (x.agFix66 !== AG_VER) { x.agFix66 = AG_VER; x.agOwnFail = 0; delete x.agOwnFailAt; save(); }
   if ((x.agOwnFail || 0) < 2) return false;
   if (Date.now() - (x.agOwnFailAt || 0) > 10 * 60000) { x.agOwnFail = 0; save(); return false; }
   return true;
@@ -11046,13 +11049,38 @@ function agWhy(c){
         (m.error ? ", error " + clip(JSON.stringify(m.error), 400) : "") + (tail ? "; last turns: " + tail : ""), true);
     }).catch(function(e){ L("call", "couldn’t read ElevenLabs’ record of the failed call: " + (e && e.message || e)); });
   }, 4000);
-  var t0 = Date.now();
-  fetch(GLM_URL, {method: "POST", headers: apiHeaders(), body: JSON.stringify({model: glm().model, stream: true, max_tokens: 20, temperature: 0.9,
-    thinking: {type: "disabled"}, messages: [{role: "system", content: "You are on a phone call."}, {role: "user", content: "Say hi."}],
-    tools: [{type: "function", function: {name: "end_call", description: "Hang up.", parameters: {type: "object", properties: {}}}}]})})
-  .then(function(r){ return r.text().then(function(b){
-    L("call", "direct check of the text model, asked the way ElevenLabs asks: HTTP " + r.status + " in " + ((Date.now() - t0) / 1000).toFixed(1) + " s" + (r.ok ? "" : " — " + clip(b, 300)), true);
-  }); }).catch(function(e){ L("call", "direct check of the text model failed: " + (e && e.message || e) + " (the provider is refusing or unreachable right now)", true); });
+  /* the same question three ways, one after another, timing when the model starts
+     thinking and when it starts speaking: shows whether thinking is what stalls it */
+  var sys = c.brief || "You are on a phone call.", lastMe = c.lines.filter(function(l){ return l.who === "me" && l.text; }).pop();
+  var msgs = [{role: "system", content: sys}, {role: "user", content: lastMe ? lastMe.text : "Hey, how has your day been?"}];
+  function probe(label, extra){
+    var t0 = Date.now(), body = {model: glm().model, stream: true, temperature: 0.9, messages: msgs};
+    for (var k in extra) body[k] = extra[k];
+    return fetch(GLM_URL, {method: "POST", headers: apiHeaders(), body: JSON.stringify(body)}).then(function(r){
+      if (!r.ok) return r.text().then(function(b){ L("call", "text-model check, " + label + ": HTTP " + r.status + " — " + clip(b, 200), true); });
+      var rd = r.body.getReader(), dec = new TextDecoder(), buf = "", think = 0, words = 0, tThink = 0, tWords = 0, fin = "";
+      function pump(){ return rd.read().then(function(x){
+        if (x.done) return;
+        buf += dec.decode(x.value, {stream: true});
+        var parts = buf.split("\n"); buf = parts.pop();
+        parts.forEach(function(ln){
+          if (ln.indexOf("data:") !== 0) return;
+          try { var ch0 = (JSON.parse(ln.slice(5)).choices || [])[0] || {}, d = ch0.delta || {};
+            if (d.reasoning_content) { think += d.reasoning_content.length; tThink = tThink || Date.now(); }
+            if (d.content) { words += d.content.length; tWords = tWords || Date.now(); }
+            if (ch0.finish_reason) fin = ch0.finish_reason; } catch (e) {}
+        });
+        return pump();
+      }); }
+      return pump().then(function(){
+        L("call", "text-model check, " + label + ": thinking " + think + " characters" + (tThink ? " from " + ((tThink - t0) / 1000).toFixed(1) + " s" : "") +
+          ", spoken words " + words + " characters" + (tWords ? " from " + ((tWords - t0) / 1000).toFixed(1) + " s" : " — NONE") + ", ended " + (fin || "?") + " after " + ((Date.now() - t0) / 1000).toFixed(1) + " s", true);
+      });
+    }).catch(function(e){ L("call", "text-model check, " + label + " failed: " + (e && e.message || e), true); });
+  }
+  probe("as ElevenLabs sent it before (limit 400)", {max_tokens: 400, elevenlabs_extra_body: {thinking: {type: "disabled"}}})
+    .then(function(){ return probe("as ElevenLabs sends it now (limit 3000, reasoning_effort none)", {max_tokens: 3000, reasoning_effort: "none", elevenlabs_extra_body: {thinking: {type: "disabled"}}}); })
+    .then(function(){ return probe("with thinking off, as texting does", {max_tokens: 400, thinking: {type: "disabled"}}); });
 }
 function agConfig(level, llm, ttsModel, own){
   var lang = callLang();
@@ -11072,6 +11100,7 @@ function agConfig(level, llm, ttsModel, own){
     var ap = cfg.conversation_config.agent.prompt;
     ap.llm = "custom-llm";
     ap.custom_llm = {url: own.url, model_id: own.model, api_key: {secret_id: own.secret}};
+    if (own.re) ap.reasoning_effort = "none";
     cfg.platform_settings.overrides.custom_llm_extra_body = true;
   }
   /* levels, richest first; each step down drops the settings most likely to be
@@ -11085,7 +11114,9 @@ function agConfig(level, llm, ttsModel, own){
   }
   if (level >= 3) {
     var pr = cfg.conversation_config.agent.prompt;
-    pr.temperature = 0.9; pr.ignore_default_personality = true; pr.max_tokens = 400;
+    pr.temperature = 0.9; pr.ignore_default_personality = true;
+    /* the app's own model may think before it speaks when reached this way: a small limit could be used up before the first word */
+    pr.max_tokens = own ? 3000 : 400;
     if (!own) pr.built_in_tools = {
       end_call: {type: "system", name: "end_call", description: "Hang up. Use only after you have said goodbye, when the call is really over.", params: {system_tool_type: "end_call"}},
       skip_turn: {type: "system", name: "skip_turn", description: "Say nothing this turn: a comfortable silence, or the other person is thinking or has asked for a moment.", params: {system_tool_type: "skip_turn"}}
@@ -11116,9 +11147,9 @@ function agEnsure(ttsModel){
   if (st && st.id && st.sig === sig) return Promise.resolve(st);
   var hosted = [[3, agLLM()], [2, agLLM()], [1, agLLM()], [1, "gemini-2.5-flash"]];
   var top = agSpec() ? [5, 4] : [4];
-  var tries = own ? top.concat([3, 2, 1]).map(function(l){ return [l, "own"]; }).concat(hosted) : top.map(function(l){ return [l, agLLM()]; }).concat(hosted), firstErr = null, secret = null;
+  var tries = own ? top.concat([3, 2, 1]).map(function(l){ return [l, "own"]; }).concat(hosted) : top.map(function(l){ return [l, agLLM()]; }).concat(hosted), firstErr = null, secret = null, withRE = true;
   function body(t){
-    return agConfig(t[0], t[1], ttsModel, t[1] === "own" ? {url: agOwnUrl(), model: glm().model, secret: secret} : null);
+    return agConfig(t[0], t[1], ttsModel, t[1] === "own" ? {url: agOwnUrl(), model: glm().model, secret: secret, re: withRE} : null);
   }
   if (own) return agSecret().then(function(id){ secret = id; return attempt(0); }, function(e){
     L("call", "couldn’t store the text-model key on ElevenLabs (" + (e && e.message || e) + ") — using ElevenLabs’ own model", true);
@@ -11130,7 +11161,7 @@ function agEnsure(ttsModel){
     .then(function(j){
       if (!j.agent_id) throw new Error("no agent ID came back");
       if (st && st.id) fetch(EL_API + "/v1/convai/agents/" + encodeURIComponent(st.id), {method: "DELETE", headers: elHeaders()}).catch(function(){});
-      var now = xai().elAgent = {id: j.agent_id, sig: sig, level: t[0], llm: t[1] === "own" ? "your text model (" + glm().model + ")" : t[1], brain: t[1] === "own" ? "own" : "hosted", tts: t[0] >= 2 ? ttsModel : "", why: firstErr ? clip(String(firstErr.message || ""), 160) : ""};
+      var now = xai().elAgent = {id: j.agent_id, sig: sig, level: t[0], llm: t[1] === "own" ? "your text model (" + glm().model + ")" : t[1], brain: t[1] === "own" ? "own" : "hosted", re: t[1] === "own" && withRE ? 1 : 0, tts: t[0] >= 2 ? ttsModel : "", why: firstErr ? clip(String(firstErr.message || ""), 160) : ""};
       save();
       /* what ElevenLabs actually stored can differ from what was asked for: read it back */
       return elJSON("/v1/convai/agents/" + encodeURIComponent(j.agent_id), {headers: elHeaders()}).then(function(g){
@@ -11140,10 +11171,12 @@ function agEnsure(ttsModel){
       }).catch(function(){}).then(function(){
         save();
         L("call", "natural calls set up on ElevenLabs (agent " + j.agent_id + ", thinking with " + now.llm + ", voice model " + (now.tts || "ElevenLabs default") +
-          (now.expr === false ? ", expressive mode OFF" : "") + ", settings level " + t[0] + (now.why ? " — refused first: " + now.why : "") + ")", true);
+          (now.expr === false ? ", expressive mode OFF" : "") + (now.brain === "own" ? (now.re ? ", asked not to think first" : ", could not ask it not to think first") : "") + ", settings level " + t[0] + (now.why ? " — refused first: " + now.why : "") + ")", true);
         return now;
       });
     }, function(e){
+      /* asking for no thinking is tried first; if that is what was refused, the same settings go again without it */
+      if (withRE && t[1] === "own" && /reasoning/i.test(String(e && (e.body || e.message) || ""))) { withRE = false; L("call", "agent setup: “no thinking” was refused, trying without it"); return attempt(i); }
       firstErr = firstErr || e;
       L("call", "agent setup attempt " + (i + 1) + " refused: " + (e && e.message || e));
       /* a key problem will not get better with a simpler request */
@@ -11360,7 +11393,7 @@ function startCallAg(ch, convo, resume){
         conversation_config_override: {agent: {prompt: {prompt: buildPrompt()}, first_message: "", language: callLang()}, tts: {voice_id: ch.evoice}}};
       /* the app's text model answers at once only with its thinking turned off, as in texting */
       if (c.agInfo && c.agInfo.brain === "own") init.custom_llm_extra_body = {thinking: {type: "disabled"}};
-      c.promptLen = init.conversation_config_override.agent.prompt.prompt.length;
+      c.brief = init.conversation_config_override.agent.prompt.prompt; c.promptLen = c.brief.length;
       ws.send(JSON.stringify(init));
       var srcNode = c.ctx.createMediaStreamSource(c.stream);
       var proc = c.proc = c.ctx.createScriptProcessor(c.ctx.sampleRate >= 44100 ? 2048 : 1024, 1, 1);
@@ -11396,12 +11429,13 @@ function startCallAg(ch, convo, resume){
         save(); agWhy(c);
         classic("your text model didn’t answer through ElevenLabs" + (why ? ": " + why : ""));
       } else if (e && e.code === 1000) { callStatus("Call ended"); endCall(); }
-      else if (c.agInfo && c.agInfo.brain === "own" && /llm/i.test(why) && (AG_RESUMES = AG_RESUMES.filter(function(t){ return Date.now() - t < 5 * 60000; })).length < 2) {
-        /* the text model missed one answer: the call picks itself back up rather than ending */
-        AG_RESUMES.push(Date.now());
-        L("call", "the text model missed an answer (" + why + ") — reconnecting the call", true); agWhy(c);
+      else if (c.agInfo && c.agInfo.brain === "own" && /llm/i.test(why)) {
+        /* the text model stopped answering through ElevenLabs: carry the call on in classic mode, which
+           reaches the model directly, and keep calls there for a while */
+        var x2 = xai(); x2.agOwnFail = 2; x2.agOwnFailAt = Date.now(); save();
+        L("call", "the text model stopped answering through ElevenLabs (" + why + ") — carrying on in classic mode", true); agWhy(c);
         endCall(true);
-        var cv = getConvo(id); if (cv && !CALL) startCallAg(ch, cv, true);
+        var cv = getConvo(id); if (cv && !CALL) { toast("Switched to classic mode to keep the call going"); startCallEl(ch, cv, true); }
       }
       else { L("call", "the call dropped: " + why, true); if (c.agInfo && c.agInfo.brain === "own" && /llm/i.test(why)) agWhy(c); callStatus("The call dropped" + (c.lastErr ? ": " + c.lastErr : ""), true); endCall(true); }
     };

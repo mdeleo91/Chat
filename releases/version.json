@@ -1,6 +1,6 @@
 {
-  "versionCode": 280,
-  "versionName": "0.99.65",
+  "versionCode": 281,
+  "versionName": "0.99.66",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Voice sheet: a My voices list pulls in the voices saved on your ElevenLabs account, including ones added from the voice library, so any of them can be given to a character."
+  "notes": "Natural calls: if the text model stops answering, the call carries on in classic mode instead of reconnecting over and over. Also addresses the likely cause (the model thinking before speaking) and logs timing checks that show it."
 }
