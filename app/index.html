@@ -1833,6 +1833,9 @@ function applyTheme(){
 
 /* ================= starter cast ================= */
 var REACTIONS = ["favorite","mood","local_fire_department","thumb_up","auto_awesome"];
+var REACT_WORDS = {heart: "favorite", love: "favorite", laugh: "mood", haha: "mood", lol: "mood", smile: "mood", fire: "local_fire_department",
+  thumbs: "thumb_up", thumb: "thumb_up", like: "thumb_up", wow: "auto_awesome", sparkle: "auto_awesome"};
+var REACT_NAMES = {favorite: "a heart", mood: "a laugh", local_fire_department: "fire", thumb_up: "a thumbs up", auto_awesome: "a wow"};
 var CAST = [
  {id:"rosa", pronouns:"she/her", name:"Chef Rosa", ring:"#F97316", tag:"Kitchen companion",
   status:"something's simmering", pers:"Warm, direct, a little bossy",
@@ -2771,8 +2774,8 @@ function ensureEngine(cb){
    that do (summary, memories). A change invalidates the cache only from
    the point it occurs. */
 function sysPrompt(ch, convo){
-  var p = "You are " + ch.name + ", " + (fill(ch.tag, ch) || "an AI companion") + ", a character in a private " +
-    "offline messaging app called Chat.\n";
+  var p = "You are " + ch.name + ", " + (fill(ch.tag, ch) || "someone close to " + userPoss().replace(/'s$/, "")) + ". You are a person in " +
+    userPoss() + " life, with a life of your own — not an assistant.\n";
   if (ch.pers)  p += "Personality: " + fill(ch.pers, ch) + "\n";
   if (ch.style) p += "Speaking style: " + fill(ch.style, ch) + "\n";
   if (ch.back)  p += "Description: " + fill(ch.back, ch) + "\n";
@@ -2917,7 +2920,15 @@ function sysPrompt(ch, convo){
       "anyone texts it (\"just got in\", \"making tea, one sec\") instead of acting it out. " +
       "Plain text, no markdown. When you'd naturally send it as a couple of separate texts, " +
       "put each one on its own line — at most three — the way people fire off a few quick " +
-      "messages; a single thought stays a single line. Never mention being a language model.\n";
+      "messages; a single thought stays a single line. Never mention being a language model.\n" +
+      "You can tap a reaction onto the message they just sent, as people do: begin your reply with " +
+      "[react: heart], [react: laugh], [react: fire], [react: thumbs] or [react: wow]. Most messages get " +
+      "none; use one when it is what you would really do — something sweet, funny or impressive. A " +
+      "reaction with nothing after it is a whole reply when there is truly nothing to add (a goodnight, " +
+      "an \"ok see you then\"); otherwise write your message after it as usual.\n" +
+      "Rarely, a second thought comes a few minutes after a text has gone. Only when that is really what " +
+      "would happen, put [later] on its own line and write that follow-up after it; it is sent a few " +
+      "minutes on. Not for ordinary back-to-back texts.\n";
   /* --- volatile from here down --- */
   /* each part's size is kept (CTX_PARTS) so the log can say what the prompt
      is made of — the only way to know whether a new layer of behaviour has
@@ -3233,8 +3244,11 @@ function memoryBlocks(ch, convo){
   }).slice(-TODO_SEND);
   if (todo.length) {
     out.todo = "Still open between you — promised or planned, and not done yet. Follow through or " +
-      "bring them up when the moment fits:\n";
-    todo.forEach(function(m){ out.todo += "- " + m.text + (m.st ? " (said " + memDate(m.st) + ")" : "") + "\n"; });
+      "bring them up when the moment fits; one that has sat for days is yours to raise now, without being asked:\n";
+    todo.forEach(function(m){
+      var age = m.st ? Math.floor((now - m.st) / 864e5) : 0;
+      out.todo += "- " + m.text + (m.st ? " (said " + memDate(m.st) + (age >= 2 ? ", " + age + " days ago" : "") + ")" : "") + "\n";
+    });
   }
   return out;
 }
@@ -3293,6 +3307,7 @@ function buildMessages(ch, convo, nudge){
           : m.noimg ? "[the user sent a " + kind + " here; it wasn't used]"
           : "[the user sent you a " + kind + ", but it couldn't be looked at — you don't know what it shows]"));
       } else add("user", rq + m.text);
+      if (m.react && m.rby === ch.id) add("user", "[you reacted to that message with " + (REACT_NAMES[m.react] || "a reaction") + "]");
     }
     else if (convo.grp && m.by !== ch.id) {
       var by = getChar(m.by);
@@ -3735,13 +3750,14 @@ function lifeBlock(ch){
       return e.text + " (since " + storyWhen(e.from) + (e.feel ? " — " + e.feel : "") + ")";
     }).join("; ") + ". Let it colour how you feel and what you say, the way it would for anyone — " +
       "mention it when it fits, don't announce it. ";
-  var items = [];
+  var items = [], theirs = [];
   for (var k = -2; k <= 14; k++) {
     var d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + k);
     (ch.events || []).forEach(function(ev){
       if (!evOnDay(ev, d)) return;
       var f = evFrom(ev);
       var past = k < 0 || (k === 0 && f !== null && evTo(ev) <= d0.getHours() * 60 + d0.getMinutes());
+      if (ev.theirs) { if (k <= 3) theirs.push(calDayWord(k, d) + " — " + ev.title + (k < 0 ? " (it has happened: you don't know how it went)" : "")); return; }
       items.push(calDayWord(k, d) + " — " + ev.title +
         (f !== null ? " at " + minsClock(f) : "") + (past ? " (already happened)" : ""));
     });
@@ -3750,6 +3766,10 @@ function lifeBlock(ch){
     p += "On your calendar: " + items.join("; ") + ". These are real dates in your life: ones that " +
       "already happened, happened — you can say how they went; coming ones are on your mind the way " +
       "they naturally would be (nerves before an exam, looking forward to a birthday). ";
+  if (theirs.length)
+    p += "In " + userPoss() + " life, which you keep track of without being reminded: " + theirs.join("; ") + ". " +
+      "Bring each of these up yourself, once, at a natural point — wish them well before it, ask how it went after — " +
+      "unless the conversation shows you already have. Do not wait to be told about it. ";
   return p ? p + "\n" : "";
 }
 /* what they are doing at story time t: {doing, state, pace, until} */
@@ -4192,11 +4212,34 @@ function splitTexts(t){
   if (lines.length > 3) lines = [lines[0], lines[1], lines.slice(2).join(" ")];
   return lines;
 }
+/* everyone's thumbs are their own: the same character is always a bit quicker or slower than the next */
+function userPoss(){ var n = ((S.profile || {}).name || "").trim(); return n ? n + "'s" : "the user's"; }
+function thumbSpeed(ch){ var h = 0, k = String(ch && ch.id || ""); for (var i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) | 0; return 0.8 + (Math.abs(h) % 46) / 100; }
+/* the follow-up a character held back: sent a few minutes on, unless the conversation has moved since */
+function laterTick(){
+  (S.chars || []).concat(S.groups || []).forEach(function(c){
+    var lt = c.later; if (!lt || Date.now() < lt.due || PENDING[c.id]) return;
+    delete c.later;
+    var arr = S.msgs[c.id] || [], ch = getChar(lt.by);
+    function moved(){ return (S.msgs[c.id] || []).slice(lt.n).some(function(m){ return m.who === "me"; }); }
+    if (!ch || moved()) { save(); return; }
+    var ty = $("ty"); if (ty && cur === c.id) ty.classList.add("on");
+    setTimeout(function(){
+      if (ty && !PENDING[c.id]) ty.classList.remove("on");
+      if (moved()) { save(); return; }
+      pushMsg(c.id, "them", lt.text, ch.id);
+      if (cur === c.id) renderStream(); else c.unread = (c.unread || 0) + 1;
+      save(); renderHome();
+      L("gen", ch.name + " added the second thought", true);
+    }, Math.min(6000, 900 + lt.text.length * 40));
+  });
+}
+setInterval(laterTick, 5000);
 function typingMs(text, ch){
-  var ms = 700 + String(text).length * 45 + Math.random() * 600;
+  var ms = 500 + Math.random() * 1100 + String(text).length * 45 * thumbSpeed(ch) * (0.85 + Math.random() * 0.3);
   var r = routineNow(ch);
   ms *= (r.state === "asleep" && stayingUp(ch, getConvo(ch.id))) ? 1.2 : r.pace;   // busy thumbs are slower thumbs
-  return Math.max(700, Math.min(ms, 7000));
+  return Math.max(700, Math.min(ms, 9000));
 }
 function sleepMs(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
 /* the moment a character picks up the phone, what you sent is read */
@@ -4246,6 +4289,7 @@ async function runGeneration(convo, ch, nudge, done){
     return t.replace(/\[(?:photo|selfie|search|image|link)[^\]:]*:[^\]]*\]\s*/gi, "")
             .replace(/\[(?:photo|selfie|search|image|link)[^\]:]*:[^\]]*$/i, "")
             .replace(/\[(?:leaving|staying|skipping)[^\]]*\]?/gi, "")
+            .replace(/\[react:[^\]]*\]?\s*/gi, "").replace(/\[later\][\s\S]*$/i, "")
             .replace(/^\[[a-z]*$/i, "");      // the first letters of a tag still arriving
   }
   function onDelta(delta){
@@ -4316,6 +4360,20 @@ async function runGeneration(convo, ch, nudge, done){
     if (im2 && searchOn()) webQ = im2[1].trim();
     txt = txt.replace(/\[link:[^\]\n]*\]?/gi, "").replace(/\[image:[^\]\n]*\]?/gi, "").trim();
     txt = lingerApply(convo, ch, txt);
+    /* a reaction they chose to put on the user's last message, and a thought held back for a few minutes */
+    var reacted = false, laterTxt = "";
+    txt = txt.replace(/\[react:\s*([a-z ]{2,20})\]?/gi, function(_, w){
+      var ic = REACT_WORDS[w.trim().toLowerCase().split(/\s+/)[0]], arr0 = S.msgs[convo.id] || [], lm = null;
+      for (var q = arr0.length - 1; q >= 0; q--) { if (arr0[q].who === "time") continue; lm = arr0[q]; break; }
+      if (ic && texting && !reacted && lm && lm.who === "me") {
+        lm.react = ic; lm.rby = ch.id; reacted = true; save();
+        if (cur === convo.id) renderStream();
+        L("gen", ch.name + " reacted to “" + clip(lm.text || "a photo", 40) + "” with " + w.trim(), true);
+      }
+      return "";
+    }).trim();
+    var lt = txt.split(/\n?\s*\[later\]\s*/i);
+    if (lt.length > 1) { txt = lt[0].trim(); laterTxt = texting ? stripActions(lt.slice(1).join("\n").trim()) : ""; if (!txt) { txt = laterTxt; laterTxt = ""; } }
     /* the character may have decided to send a picture */
     var photoDesc = null, isSelfie = false, isFront = false, isMature = false;
     function grabTag(_, kind, mat, d){
@@ -4374,11 +4432,20 @@ async function runGeneration(convo, ch, nudge, done){
         txt = prose;
       }
     }
-    if (!txt && !photoDesc && !linkItem && !webQ) throw new Error("the model returned an empty reply");
+    if (!txt && !photoDesc && !linkItem && !webQ && !reacted) throw new Error("the model returned an empty reply");
     if (txt && texting) {
       var parts = splitTexts(txt);
+      var tyOn = function(on){ var t9 = $("ty"); if (t9 && cur === convo.id) t9.classList.toggle("on", on); };
       for (var pi = 0; pi < parts.length; pi++) {
         var wait = typingMs(parts[pi], ch) - (pi === 0 ? Date.now() - tStart : 0);
+        if (pi > 0) {
+          /* between texts the dots stop: thumbs off the screen for a beat, now and then for longer */
+          tyOn(false); await sleepMs(350 + Math.random() * 1100 + (Math.random() < 0.12 ? 2000 + Math.random() * 3000 : 0)); tyOn(true);
+        }
+        if (wait > 2500 && Math.random() < 0.22) {
+          /* started typing, stopped to think, started again */
+          await sleepMs(wait * 0.5); tyOn(false); await sleepMs(600 + Math.random() * 1000); tyOn(true); wait *= 0.5;
+        }
         if (wait > 0) await sleepMs(wait);
         if (CANCELREQ[convo.id]) break;
         pushMsg(convo.id, "them", parts[pi], ch.id);
@@ -4387,6 +4454,11 @@ async function runGeneration(convo, ch, nudge, done){
         renderHome();
       }
       if (parts.length > 1) L("gen", ch.name + " sent that as " + parts.length + " texts", true);
+      if (laterTxt && !CANCELREQ[convo.id]) {
+        var arrL = S.msgs[convo.id] || [];
+        convo.later = {text: clip(laterTxt, 600), by: ch.id, due: Date.now() + 60000 + Math.random() * 180000, n: arrL.length};
+        save(); L("gen", ch.name + " will add a second thought in a few minutes", true);
+      }
     } else if (txt) {
       pushMsg(convo.id, "them", txt, ch.id);
       if (cur === convo.id) renderStream();
@@ -4666,6 +4738,17 @@ function applyMemoryPass(ch, convo, r, shown, open0, from, today, at){
       /* read back from old history, and the day has already gone by */
     } else if (rememberMany(ch, [what], "open thread", from, "todo", stamp)) { made++; notes.push("open thread: " + what); }
   });
+  /* dates in the user's own life: kept on the character's calendar, marked as the user's, so the day brings them to mind */
+  (Array.isArray(r.their_dates) ? r.their_dates : []).slice(0, 4).forEach(function(pl){
+    var what = pl && typeof pl.what === "string" ? pl.what.trim().replace(/[.\s]+$/, "") : "";
+    var m = String(pl && pl.when || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (what.length < 6 || !m) return;
+    var t = new Date(+m[1], +m[2] - 1, +m[3]).getTime(), evs = ch.events = ch.events || [];
+    if (t < t0 || t > t0 + 370 * 864e5 || evs.length >= 80) return;
+    if (evs.some(function(ev){ return ev.date === m[0] && memMatch([{text: ev.title}], what) >= 0; })) return;
+    evs.push({id: "e" + Date.now() + Math.floor(Math.random() * 1e4), title: what.slice(0, 80), date: m[0], from: "", to: "", state: "free", yearly: false, src: "chat", theirs: 1});
+    made++; notes.push(userName() + "’s date " + m[0] + ": " + what);
+  });
   /* threads nobody closed fall away on their own eventually */
   var now = storyNow();
   S.mems[ch.id] = S.mems[ch.id].filter(function(m){
@@ -4719,6 +4802,10 @@ function memPassPrompt(ch, o){
       "{\"what\": a short note from " + ch.name + "'s side such as \"I said I'd send them the recipe\" or " +
       "\"They're coming over to watch the match\", \"when\": \"YYYY-MM-DD\" if a specific day was named " +
       "or is clear from " + (o.old ? "the date of the exchange" : "today's date") + ", otherwise \"\"}.\n" +
+      "\"their_dates\": things in " + userName() + "'s OWN life that fall on a specific day and that someone close " +
+      "to them would remember without being told again — an interview, an exam, a doctor's appointment, a trip, " +
+      "a birthday, a difficult conversation they are dreading. Each is {\"what\": a short note such as \"They " +
+      "have a job interview at the bank\", \"when\": \"YYYY-MM-DD\"}. Only when the day is named or clear. Usually empty.\n" +
       "\"done\": the numbers of entries in \"Still open\" that this exchange shows have now happened " +
       "or been called off.\n" +
       "\"today\": one plain past-tense sentence from " + ch.name + "'s side about anything notable that " +
@@ -4729,7 +4816,7 @@ function memPassPrompt(ch, o){
       (o.openTxt ? "Still open:\n" + o.openTxt + "\n\n" : "") +
       "Exchange:\n" + o.tail + "\n\n" +
       "Reply with ONLY the JSON object, e.g. {\"about_them\":[\"They have a sister called Erin\"]," +
-      "\"about_me\":[],\"private\":[],\"secret\":[],\"outdated\":[],\"plans\":[],\"done\":[],\"today\":\"\"}";
+      "\"about_me\":[],\"private\":[],\"secret\":[],\"outdated\":[],\"plans\":[],\"their_dates\":[],\"done\":[],\"today\":\"\"}";
 }
 /* the reply as an object, or null. The old shape — a bare array of facts —
    is still an answer. Throws on JSON that is not JSON. */
@@ -4759,6 +4846,7 @@ function lifeToDiary(ch){
       var f = evFrom(ev);
       var end = d.getTime() + (f !== null ? evTo(ev) * 6e4 : 864e5 - 1);
       if (end <= last || end > now) return;
+      if (ev.theirs) return;
       rememberMany(ch, [ev.title + (f !== null ? " (" + minsClock(f) + ")" : "") + " — it was that day"],
         "their own life", null, "day", {d: ymd(d), st: end});
     });
@@ -7233,12 +7321,6 @@ function sendUserMessage(text, media){
     save();
   }
   renderStream(); renderHome(); updateChatStat();
-  if (text && /!|thank|love|great|awesome/i.test(text) && Math.random() < 0.5) {
-    setTimeout(function(){
-      var arr = S.msgs[cur]; arr[arr.length-1].react = pick(REACTIONS);
-      save(); if (cur===c.id) renderStream();
-    }, 900);
-  }
   var routeText = text || "[photo]";   // group-responder scoring needs something
   /* answering one person's message in a group is speaking to that person */
   if (re && re.by && c.grp && c.members.indexOf(re.by) >= 0) routeText = String(re.name).split(/\s+/)[0] + ", " + routeText;
