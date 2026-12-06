@@ -1,6 +1,6 @@
 {
-  "versionCode": 312,
-  "versionName": "0.99.97",
+  "versionCode": 313,
+  "versionName": "0.99.98",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "World: everyone is on the map now, including people who are out with no set place (shown faded near home). Tap anyone on the map list or in the world sheet to read their home and every place in full."
+  "notes": "World: every single thing a character does now has a place — a real one nearby, or home. Old \"out and about\" entries are worked out again. Everyone is on the map, and tapping a person shows their home and places in full."
 }

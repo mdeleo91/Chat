@@ -9056,7 +9056,8 @@ function worldActivities(ch, t){
 }
 function worldMissing(ch, t){
   var a = worldActivities(ch, t), pf = ch.placeFor || {};
-  return a.list.filter(function(x){ return pf[reachKey(x)] === undefined && !a.asleep[reachKey(x)]; });
+  /* an old "out" is not an answer any more: it is worked out again into a real place */
+  return a.list.filter(function(x){ var r = pf[reachKey(x)]; return (r === undefined || r === "out") && !a.asleep[reachKey(x)]; });
 }
 function trackPlaces(ch, cb){
   var w = world();
@@ -9083,13 +9084,16 @@ function trackPlaces(ch, cb){
     "Reply with ONLY a JSON object:\n" +
     (first ? "\"city\": empty, unless their description plainly says they live somewhere other than " + area.name +
       " — then that place's name.\n" : "") +
-    "\"where\": one entry per numbered line, in order. Each is \"home\", \"out\", or a place id.\n" +
+    "\"where\": one entry per numbered line, in order. Each is \"home\" or a place id — EVERY line gets one of the two; there is no \"out\", \"none\" or \"various\".\n" +
     "  home — done at home: getting up, meals in, winding down, gaming, chores, working from home.\n" +
     "  a place id — anything that happens at a particular sort of place out in the world: work, school, " +
     "practice, the gym, a cafe, a bar, a restaurant, shopping, an appointment, a class, a friend's regular spot. " +
     "Use the id of a place already in their life when it is the same thing (the same job is the same " +
     "building every time); otherwise make a new id and describe it under venues.\n" +
-    "  out — only for things with no fixed spot: commuting, driving, a walk, running errands around town.\n" +
+    "  Things that seem to have no fixed spot still get the real place they centre on: a walk or a run is a particular park or trail; " +
+    "errands and shopping are a particular shopping centre, market or high street; a commute or a drive is the place it ends at; " +
+    "\"out with friends\" is the bar, cafe or friend's place they would really go to. " +
+    "When one line lists several things (\"shopping, studying, getting ready\"), choose the place for the main one, the one that takes them out of the house.\n" +
     "\"venues\": every NEW id used above, each {\"id\": a short tag such as \"work\", \"school\", \"pool\", " +
     "\"cafe\", \"dentist\"; \"kind\": one of " + Object.keys(PLACE_KINDS).join(", ") + "; \"search\": two or three words " +
     "a map search would match for that specific sort of place (\"high school\", \"coffee shop\", \"law firm\", " +
@@ -9104,12 +9108,18 @@ function trackPlaces(ch, cb){
     var venues = (Array.isArray(plan.venues) ? plan.venues : []).filter(function(v){ return v && v.id && v.kind; }).map(function(v){
       return {id: String(v.id).toLowerCase().trim().slice(0, 20), kind: PLACE_KINDS[v.kind] !== undefined ? v.kind : "other",
               search: String(v.search || v.kind).slice(0, 40), what: String(v.what || "").slice(0, 60)};
-    }).filter(function(v){ return !ch.places[v.id] && where.indexOf(v.id) >= 0; }).slice(0, 7);
+    }).filter(function(v){ return !ch.places[v.id] && where.indexOf(v.id) >= 0; }).slice(0, 10);
     var go = function(ar){
       var lists = {};
       (function look(i){
         if (i >= venues.length) { choose(ar, lists); return; }
-        findVenues(ar, venues[i], function(e2, found){ lists[venues[i].id] = found || []; setTimeout(function(){ look(i + 1); }, 250); });
+        findVenues(ar, venues[i], function(e2, found){
+          if (found && found.length) { lists[venues[i].id] = found; setTimeout(function(){ look(i + 1); }, 250); return; }
+          /* nothing that close: look further out, and for the plain kind of place, before giving up on it */
+          var wide = {lat: ar.lat, lon: ar.lon, half: ar.half * 2.5, name: ar.name};
+          findVenues(wide, {id: venues[i].id, kind: venues[i].kind, search: venues[i].kind === "other" ? venues[i].search : venues[i].kind, what: venues[i].what},
+            function(e3, far){ lists[venues[i].id] = far || []; setTimeout(function(){ look(i + 1); }, 250); });
+        });
       })(0);
     };
     var finish = function(ar, lists, picks){
@@ -9121,11 +9131,14 @@ function trackPlaces(ch, cb){
         ch.places[v.id] = {id: v.id, kind: v.kind, what: v.what, name: c.name, addr: c.addr, lat: c.lat, lon: c.lon, osm: c.osm};
         got.push(v.id + " → " + c.name);
       });
-      /* a where that names nothing real falls back to "out", so it is settled
-         and not asked about again every tick */
+      /* everything they do happens somewhere. A where that names nothing real is tried
+         again a couple of times, and after that it is done from home rather than nowhere */
+      ch.placeTry = ch.placeTry || {};
       todo.forEach(function(x, i){
-        var ref = where[i];
-        ch.placeFor[reachKey(x)] = ref === "home" || ref === "out" || ch.places[ref] ? ref : "out";
+        var ref = where[i], k = reachKey(x);
+        if (ref === "home" || ch.places[ref]) { ch.placeFor[k] = ref; delete ch.placeTry[k]; return; }
+        ch.placeTry[k] = (ch.placeTry[k] || 0) + 1;
+        if (ch.placeTry[k] >= 3) { ch.placeFor[k] = "home"; delete ch.placeTry[k]; } else delete ch.placeFor[k];
       });
       setHome(ar);
       if (ar !== w && first) ch.area = ar;
@@ -9457,13 +9470,12 @@ function worldPersonHTML(c){
   function item(t, sub, more){ return '<div class="wpit"><b>' + esc(t) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + (more ? '<i>' + esc(more) + '</i>' : '') + '</div>'; }
   var out = "";
   if (w) out += sec("Right now") + item(w.kind === "place" ? w.label : w.kind === "home" ? "At home" : w.kind === "you" ? "With you" : "Out and about",
-    w.kind === "place" ? (w.place.addr || "") : w.kind === "home" ? (w.near || "") : w.kind === "out" ? "No set place for this — shown near home on the map" : "", w.doing || mapIdle(c));
+    w.kind === "place" ? (w.place.addr || "") : w.kind === "home" ? (w.near || "") : w.kind === "out" ? "The place for this is still being worked out — shown near home on the map" : "", w.doing || mapIdle(c));
   out += sec("Home") + (c.home ? item(h.addr || h.street || h.hood || "Somewhere in " + (h.area || "the area"), [h.hood, h.area].filter(function(x){ return x && x !== (h.addr || h.street || h.hood); }).join(" · "),
     (by.home || []).length ? "Here for: " + by.home.join("; ") : "") : item("Still being worked out", "", ""));
   var ks = Object.keys(pls);
   out += sec("Places") + (ks.length ? ks.map(function(k){ var p = pls[k]; return item(p.name, [p.what || p.kind, p.addr].filter(Boolean).join(" · "), (by[k] || []).length ? "Here for: " + by[k].join("; ") : ""); }).join("")
     : item(c.home ? "None — at home all week" : "Still being worked out", "", ""));
-  if ((by.out || []).length) out += sec("No set place") + item("Out and about", "", by.out.join("; "));
   var miss = []; try { miss = worldMissing(c); } catch (e) {}
   if (miss.length) out += sec("Still working out") + item(miss.join("; "), "", "");
   return out;
@@ -9493,7 +9505,7 @@ function renderMapPins(fit){
       var hp = mapHomePoint(x.c); if (!hp) return;
       var ic2 = L_.divIcon({className: "mappin out", iconSize: [40, 40], iconAnchor: [20, 20], html: avatarEl(x.c, "sm")});
       L_.marker(hp, {icon: ic2, opacity: 0.6}).addTo(MAPLAYER)
-        .bindPopup("<b>" + esc(x.c.name) + "</b><br>" + (x.w.kind === "you" ? "With you" : "Out and about — no set place, shown near home") + (x.w.doing ? "<br><i>" + esc(x.w.doing) + "</i>" : ""));
+        .bindPopup("<b>" + esc(x.c.name) + "</b><br>" + (x.w.kind === "you" ? "With you" : "Finding where this happens — shown near home for now") + (x.w.doing ? "<br><i>" + esc(x.w.doing) + "</i>" : ""));
       pts.push(hp); return;
     }
     /* two people at the same place stand side by side, not on top of each other */
