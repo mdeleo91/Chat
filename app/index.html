@@ -270,7 +270,7 @@
 
   /* ------- tab bar ------- */
   #nav{display:flex;align-items:flex-end;border-top:1px solid var(--line);background:var(--surface);
-    padding:6px 6px calc(6px + env(safe-area-inset-bottom));flex-shrink:0}
+    padding:6px 6px calc(6px + env(safe-area-inset-bottom));flex-shrink:0;margin-top:auto}
   .tabbtn{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 0 3px;
     color:var(--mist);cursor:pointer;font-size:10.5px;font-weight:600;background:none;border:none;font-family:inherit}
   .tabbtn.on{color:var(--acc)}
@@ -954,13 +954,6 @@ div.vpick{justify-content:center}
     <div class="pane on" id="p-chats">
       <div class="apphead">
         <div class="title">Chat<b>.</b></div>
-        <button class="icb" id="b-map" title="Where everyone is">
-          <span class="msr" style="font-size:20px">public</span></button>
-        <button class="icb" id="b-theme" title="Toggle theme">
-          <span class="msr" id="b-theme-ic" style="font-size:20px">dark_mode</span></button>
-        <button class="icb" id="b-settings" title="Settings">
-          <span class="msr" style="font-size:20px">settings</span>
-          <span class="badge" id="upbadge"></span></button>
       </div>
       <div class="search"><span class="msr" style="font-size:18px">search</span>
         <input id="q-chats" placeholder="Search"></div>
@@ -1025,6 +1018,8 @@ div.vpick{justify-content:center}
           <span class="val" id="set-profiles-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-me"><span class="ic msr">account_circle</span><span class="lbl">Your persona</span>
           <span class="val" id="set-me-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <button class="srow" id="set-mem"><span class="ic msr">psychology</span><span class="lbl">Memories</span>
+          <span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="sechead">AI</div>
         <button class="srow" id="set-model"><span class="ic msr">package_2</span><span class="lbl">Engines &amp; keys</span>
           <span class="val" id="set-model-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
@@ -1073,11 +1068,12 @@ div.vpick{justify-content:center}
       <button class="tabbtn" data-tab="contacts">
         <span class="msr" style="font-size:24px">group</span>
         <span>Contacts</span></button>
-      <button class="tabbtn" data-tab="mem">
-        <span class="msr" style="font-size:24px">psychology</span>
-        <span>Memories</span></button>
-      <button class="tabbtn" data-tab="set">
+      <button class="tabbtn" data-tab="world">
+        <span class="msr" style="font-size:24px">public</span>
+        <span>World</span></button>
+      <button class="tabbtn" data-tab="set" style="position:relative">
         <span class="msr" style="font-size:24px">settings</span>
+        <span class="badge" id="upbadge" style="top:2px;right:calc(50% - 18px)"></span>
         <span>Settings</span></button>
     </nav>
   </div>
@@ -6094,6 +6090,8 @@ function tab(name){
   try { callBarPaint(); } catch (e) {}
   if (name==="chats") renderHome();
   if (name==="calls") renderCalls();
+  /* the world is a tab too: its view sits above the bar instead of over it */
+  if (name==="world") { $("v-map").style.bottom = $("nav").offsetHeight + "px"; openMap(); }
   if (name==="contacts") renderContacts();
   if (name==="mem") renderMemHub();
   if (name==="set") initSettings();
@@ -13952,11 +13950,7 @@ $("b-new2").onclick = openNewSheet;
 $("grp-back").onclick = function(){ hide("v-grp"); };
 $("grp-save").onclick = saveGroup;
 
-$("b-theme").onclick = function(){
-  S.mode = isDark() ? "light" : "dark";
-  save(); applyTheme();
-};
-$("b-settings").onclick = function(){ tab("set"); };
+$("set-mem").onclick = function(){ tab("mem"); };
 
 var chipEls = document.querySelectorAll("#chips-chats .chip");
 for (var ci=0; ci<chipEls.length; ci++) (function(c){
@@ -14563,8 +14557,8 @@ $("set-me").onclick = openMe;
 $("set-timeline").onclick = openTimelineSheet;
 $("set-clock").onclick = openClockSheet;
 $("set-world").onclick = openWorldSheet;
-$("b-map").onclick = openMap;
-$("map-back").onclick = function(){ hide("v-map"); };
+
+$("map-back").onclick = function(){ tab("chats"); };
 $("map-edit").onclick = openWorldSheet;
 $("me-back").onclick = function(){ hide("v-me"); initSettings(); };
 $("me-save").onclick = saveMe;

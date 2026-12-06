@@ -1,6 +1,6 @@
 {
-  "versionCode": 310,
-  "versionName": "0.99.95",
+  "versionCode": 311,
+  "versionName": "0.99.96",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Calls have their own tab, texts and photos sent mid-call are reacted to out loud, and memories follow what is said on a call. The update card now has a second download link in case the first does nothing."
+  "notes": "World is a tab in the bottom bar now, in place of Memories (which moved into Settings). The Chats screen has a clean header: theme lives under Settings, Themes."
 }
