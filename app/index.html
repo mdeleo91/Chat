@@ -11231,7 +11231,9 @@ function elTagsOK(){ return /v3/i.test(EL_MODEL || xai().elModel || EL_V3); }
    default lets the model drift from the reference, so calls ask for a closer match */
 var EL_NOVS = false;
 function elMatch(){ var v = +xai().elMatch; return v >= 0 && v <= 1 && xai().elMatch != null ? v : 0.9; }
-function elVoiceSet(body){ if (!EL_NOVS) body.voice_settings = {similarity_boost: elMatch()}; return body; }
+/* By default nothing is overridden: ElevenLabs then speaks with the settings saved on the voice itself
+   (stability, similarity, style, speed), so it sounds the way it does there. */
+function elVoiceSet(body){ if (!EL_NOVS && xai().elMatch != null) body.voice_settings = {similarity_boost: elMatch()}; return body; }
 function elPickModel(){
   var forced = (xai().elModel || "").trim();
   if (forced) { EL_MODEL = forced; return Promise.resolve(forced); }
@@ -11464,7 +11466,7 @@ function callLLM(messages, onDelta, signal, maxTok){
 function callPlayPcm(u8, muf){
   var c = CALL; if (!c || !c.ctx) return 0;
   var n = u8.length >> 1; if (!n) return 0;
-  var buf = c.ctx.createBuffer(1, n, 24000), ch0 = buf.getChannelData(0), dv = new DataView(u8.buffer, u8.byteOffset, n * 2);
+  var buf = c.ctx.createBuffer(1, n, c.pcmRate || 24000), ch0 = buf.getChannelData(0), dv = new DataView(u8.buffer, u8.byteOffset, n * 2);
   for (var i = 0; i < n; i++) ch0[i] = dv.getInt16(i * 2, true) / 0x8000;
   return callPlayBuf(buf, muf);
 }
@@ -11729,16 +11731,18 @@ function ecallSpeak1(c, my, text, muf){
     l.text = (l.text + " " + shown).trim(); callCaption(); callPaintState();
   }
   function go(retry){
+    if (!c.pcmRate) c.pcmRate = c.ctx.sampleRate >= 44100 ? 44100 : 24000;
     var mp3 = c.mp3, ctl = new AbortController(); c.aborts.push(ctl);
     var body = elVoiceSet({text: send, model_id: EL_MODEL});
     if (!elTagsOK() && c.prevSaid) body.previous_text = c.prevSaid.slice(-300);
-    return fetch(EL_API + "/v1/text-to-speech/" + encodeURIComponent(c.voice) + "/stream?output_format=" + (mp3 ? "mp3_44100_128" : "pcm_24000"),
+    return fetch(EL_API + "/v1/text-to-speech/" + encodeURIComponent(c.voice) + "/stream?output_format=" + (mp3 ? "mp3_44100_128" : "pcm_" + c.pcmRate),
       {method: "POST", headers: elHeaders(true), body: JSON.stringify(body), signal: ctl.signal})
     .then(function(r){
       if (!r.ok) return r.text().then(function(tx){
         var e = new Error(elWhy(r.status, tx)); e.status = r.status;
         if (!retry && !EL_NOVS && /voice_settings|similarity/i.test(tx)) { EL_NOVS = true; L("call", "the closer voice match was refused (" + clip(tx, 120) + ") — using ElevenLabs’ default", true); return go(true); }
         /* two things an account may not have: raw audio output, and the expressive model */
+        /* full-quality raw audio needs a higher plan: MP3 at the same quality is the next best, a little slower to start */
         if (!retry && !mp3 && /output_format|pcm|subscription|tier/i.test(tx)) { c.mp3 = true; L("call", "raw audio isn’t available on this plan — using MP3 (a little slower to start)", true); return go(true); }
         if (!retry && EL_MODEL !== EL_FAST && !(xai().elModel || "").trim() && /model/i.test(tx)) {
           L("call", EL_MODEL + " was refused (" + clip(tx, 120) + ") — switching to " + EL_FAST, true);
@@ -11756,7 +11760,7 @@ function ecallSpeak1(c, my, text, muf){
       });
       var reader = r.body.getReader(), hold = new Uint8Array(0);
       function flush(all){
-        var n = all ? hold.length & ~1 : (hold.length >= 4800 ? hold.length & ~1 : 0);
+        var n = all ? hold.length & ~1 : (hold.length >= (c.pcmRate || 24000) / 5 ? hold.length & ~1 : 0);
         if (!n || my !== c.gen || CALL !== c) return;
         var at = callPlayPcm(hold.subarray(0, n), muf); hold = hold.slice(n); first(at);
       }
@@ -12159,7 +12163,7 @@ function startCallEl(ch, convo, resume, listen){
     /* nobody is going to speak: no microphone, no listening connection */
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
-      try { c.ctx = new AC({sampleRate: 24000}); } catch (e) { c.ctx = new AC(); }
+      c.ctx = new AC();   // the device's own rate: the voice is asked for at full quality
       if (c.ctx.state === "suspended") c.ctx.resume();
     } catch (e2) { c.failWith("This device can’t play the call’s sound here."); return; }
     elPickModel().then(function(){ if (CALL === c) ecallLive(); }).catch(function(e){ c.failWith(String(e && e.message || e)); });
@@ -12184,7 +12188,7 @@ function ecallMicOpen(c){
     c.stream = stream;
     if (!c.ctx) {
       var AC = window.AudioContext || window.webkitAudioContext;
-      try { c.ctx = new AC({sampleRate: 24000}); } catch (e) { c.ctx = new AC(); }
+      c.ctx = new AC();
     }
     if (c.ctx.state === "suspended") c.ctx.resume();
     c.inRate = [8000, 16000, 22050, 24000, 44100, 48000].indexOf(c.ctx.sampleRate) >= 0 ? c.ctx.sampleRate : 16000;
@@ -12459,7 +12463,7 @@ function agConfig(level, llm, ttsModel, own){
       skip_turn: {type: "system", name: "skip_turn", description: "Say nothing this turn: a comfortable silence, or the other person is thinking or has asked for a moment.", params: {system_tool_type: "skip_turn"}}
     };
     cfg.conversation_config.tts.agent_output_audio_format = "pcm_24000";
-    cfg.conversation_config.tts.similarity_boost = elMatch();
+    if (xai().elMatch != null) cfg.conversation_config.tts.similarity_boost = elMatch();
     if (v3) cfg.conversation_config.tts.suggested_audio_tags = AG_TAGS.map(function(t){ return {tag: t[0], description: t[1]}; });
   }
   if (level >= 4) {
@@ -12913,7 +12917,7 @@ function endCall(keepOpen){
     (c.echoes ? ", ignored their own words coming back " + c.echoes + "x" : "") + (c.el ? " — talked through " + (c.passed || 0) + " stray sound(s), dipped " + (c.ducks || 0) + " time(s)" : "") +
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
     (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + (c.memFed ? ", brought back " + c.memFed + " memories as you talked" : "") + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
-      : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken" +
+      : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3, 44.1 kHz)" : " (raw, " + (c.pcmRate || 24000) + " Hz)") + (xai().elMatch != null ? ", match set to " + elMatch() : ", the voice’s own saved settings") + ", " + c.chars + " characters spoken" +
         ", " + (c.cues || 0) + " delivery cues written" + (elTagsOK() ? "" : " — but this voice model can’t act them (only v3 models do), so they were dropped") +
         (c.mufs ? ", busy mouth noticed " + c.mufs + "x" : "") + (c.sfxN ? ", " + c.sfxN + " mouth sounds played" : "") +
         (c.listen || c.listenWas ? ", listen mode (" + (c.listen || c.listenWas).n + " stretches), microphone open " + micSecs + " s" : "")), true);

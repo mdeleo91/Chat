@@ -1,6 +1,6 @@
 {
-  "versionCode": 313,
-  "versionName": "0.99.98",
+  "versionCode": 314,
+  "versionName": "0.99.99",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "World: every single thing a character does now has a place — a real one nearby, or home. Old \"out and about\" entries are worked out again. Everyone is on the map, and tapping a person shows their home and places in full."
+  "notes": "Voices sound closer to how they do in ElevenLabs: calls now use the settings saved on the voice itself instead of overriding them, and classic calls ask for full-quality audio."
 }
