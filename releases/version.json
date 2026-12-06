@@ -1,6 +1,6 @@
 {
-  "versionCode": 286,
-  "versionName": "0.99.71",
+  "versionCode": 287,
+  "versionName": "0.99.72",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Spending: a new table under Settings shows what each service has cost — Z.ai, Grok, ElevenLabs, Google Maps and Brave — this month or all time, with prices you can correct."
+  "notes": "Selfies and photos now hold the character's art style: it is read from the pictures in their photos section and enforced on every picture, including ones set in real places."
 }
