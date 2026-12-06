@@ -10811,7 +10811,9 @@ function callMic(c, f){
 function callState(c){
   if (c.bad && !c.live) return "problem";
   if (!c.live) return "connecting";
-  if (callSpeaking()) return "speaking";
+  if (callSpeaking()) { c.spokeAt = Date.now(); return "speaking"; }
+  /* a short gap inside a stretch is still them speaking, not a new thought */
+  if (c.listen && !c.listen.paused && c.busy && c.midResp && Date.now() - (c.spokeAt || 0) < 2500) return "speaking";
   if (c.listen) return c.listen.paused ? "paused" : "thinking";
   if (c.muted) return "muted";
   if (Date.now() - (c.talkAt || 0) < 450 || (c.userLine && c.userLine.text && Date.now() - (c.talkAt || 0) < 1500)) return "hearing";
@@ -11316,7 +11318,7 @@ function ecallReal(c, text){
 function callPlayBuf(buf){
   var c = CALL, src = c.ctx.createBufferSource(); src.buffer = buf; src.connect(callOut(c));
   var dry = !c.playAt || c.playAt < c.ctx.currentTime;
-  var at = dry ? c.ctx.currentTime + 0.12 : c.playAt;
+  var at = dry ? c.ctx.currentTime + (c.listen ? 0.3 : 0.12) : c.playAt;
   if (dry && c.midResp) c.gaps = (c.gaps || 0) + 1;
   c.midResp = true;
   src.start(at); c.playAt = at + buf.duration;
@@ -11434,7 +11436,9 @@ function ecallReply(note){
     st.raw += d; st.buf += d;
     /* everything up to the last sentence end is ready to be spoken */
     var m = st.buf.match(/^[\s\S]*[.!?…]["'”’)\]]*(?=\s)/);
-    if (m && callSpoken(m[0]).length >= 2) { st.ready += m[0]; st.buf = st.buf.slice(m[0].length); pump(); }
+    /* in listen mode nobody is waiting on the first word, and every seam between pieces of
+       voice is a chance for a gap — so the voice is asked for in long pieces, not sentence by sentence */
+    if (m && callSpoken(m[0]).length >= (c.listen ? 240 : 2)) { st.ready += m[0]; st.buf = st.buf.slice(m[0].length); pump(); }
   }, ctl.signal).then(function(){ st.done = true; pump(); }).catch(function(e){
     if (my !== c.gen || CALL !== c) return;
     st.done = true; st.failed = true;
@@ -11584,7 +11588,8 @@ function listenRule(c){
   return "LISTEN MODE: " + userPoss() + " microphone is off — they only want to listen to you. You do all the talking. " +
     "They are not speaking at all, so you never hear their voice. Now and then a text message from them may pop up on your screen while you talk, " +
     "marked [text message]. That is something you READ, not something they said: never say you heard them, never reply as if they spoke " +
-    "(no “you said”, “I heard that”, “say that again”). React the way a person does who glances at a text mid-sentence — “oh, just saw your message” — or simply take it in and respond. " +
+    "(no “you said”, “I heard that”, “say that again”). Do not announce that a text arrived either — no “got your text”, “just saw your message”, “hey, you texted”. " +
+    "Just respond to what it says, the way you would if it had come up in the flow of talk, and only on the stretch right after it arrives; later stretches do not mention it again. " +
     "Otherwise take it that they are there, listening. " + v[3] + " " +
     "Each time, speak one natural stretch of about 60 to 100 words — this replaces the usual short phone turns — then stop; " +
     "you will be asked to go on after a breath. Do not ask questions that need an answer, do not check whether they are there, " +
@@ -11639,7 +11644,7 @@ function listenType(){
   /* marked in the call's own history, so it stays a text on every later turn too */
   c.hist.push({role: "user", content: "[text message from " + userName() + ", read on your screen — not spoken]: " + text});
   c.lines.push({who: "me", id: "u" + Date.now(), text: text, typed: 1}); c.userLine = null; callCaption();
-  listenGo(c, "That text message from them just came up on your screen. They did not say it aloud — they are still silent, only listening. Respond to what it says as a message you read, then carry on talking.");
+  listenGo(c, "That text message from them just came up on your screen. They did not say it aloud — they are still silent, only listening. Go straight to responding to what it says, without saying that you got or saw a text, then carry on talking.");
   listenPaint();
 }
 /* into listen mode from a call that is already running */

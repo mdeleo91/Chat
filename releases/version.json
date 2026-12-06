@@ -1,6 +1,6 @@
 {
-  "versionCode": 289,
-  "versionName": "0.99.74",
+  "versionCode": 290,
+  "versionName": "0.99.75",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Listen mode: a call where they do the talking. Hold the call button (or use the Listen button during a call). What you type reaches them as a text message they read, not as something you said."
+  "notes": "Listen mode: they no longer announce that they got your text, and the voice is requested in longer pieces so it doesn't stutter between sentences."
 }
