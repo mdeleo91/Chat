@@ -1,6 +1,6 @@
 {
-  "versionCode": 294,
-  "versionName": "0.99.79",
+  "versionCode": 295,
+  "versionName": "0.99.80",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Listen mode: In the moment. Set a scene — a boxing match, a run through town — and they live it out loud, breath and effort included, instead of describing it."
+  "notes": "Calls: what they're physically doing is in their voice — out of breath on a run, yawning and stretching when just woken — performed, not described. Plus In the moment listen mode and the back gesture."
 }

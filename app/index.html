@@ -11250,12 +11250,25 @@ function elSay(vid, text){
 function callMoodNow(ch, convo){
   var p = "", h = new Date(storyNow()).getHours(), r = null;
   try { r = routineNow(ch, storyNow()); } catch (e) {}
-  if (r && r.state === "asleep") p += "The call woke you. Your voice is low, slow and thick with sleep; short answers, long pauses, and you warm up only gradually. ";
+  if (r && r.state === "asleep") p += "The call woke you. Your voice is low, slow and thick with sleep; short answers, long pauses, a yawn or a stretch breaking into a sentence, and you warm up only gradually. ";
   else if (h >= 23 || h < 5) p += "It is the middle of the night: you are quieter and slower than in the day, a little tired or a little too awake. ";
   else if (h < 9) p += "It is early. You are not fully up to speed yet. ";
-  if (r && r.state === "busy" && r.doing) p += "You picked up in the middle of this: " + r.doing + ". It is in your voice — a bit distracted, out of breath or hushed, whatever fits it — and you may have to go back to it. ";
-  else if (r && r.doing && r.state !== "asleep") p += "You were " + r.doing + " when the phone rang; you sound like someone who was just doing that. ";
+  if (r && r.state === "busy" && r.doing) p += "You picked up in the middle of this: " + r.doing + ". It is in your voice and your breath — distracted, winded, straining or hushed, whatever that activity does to a body — and you may have to go back to it. ";
+  else if (r && r.doing && r.state !== "asleep") p += "You were " + r.doing + " when the phone rang; you sound like someone whose body was just doing that. ";
   return p || "Nothing special is going on; you sound like yourself on an ordinary day. ";
+}
+/* a body on the line: what they are physically doing is performed, never reported */
+function callBody(tags, ag){
+  return "- Your body is on the call too. Whatever you are physically doing, or have only just stopped doing, is HEARD rather than mentioned: " +
+    "out on a run or climbing stairs, you talk in pieces between breaths; just woken, a yawn or a long stretch breaks into the sentence; " +
+    "carrying or lifting, the words strain; out in the cold, you shiver through them; eating, you talk around a mouthful; hurt, you wince mid-word. " +
+    "Do not announce it (“I’m out of breath”, “I’m stretching”) — be it, and let them work out what you are up to, or mention it in passing the way people do. " +
+    "It follows what is happening: it eases as you catch your breath or wake up, it stays while you keep going, and it starts if you begin something during the call. " +
+    "When you are just sitting and talking, there is none of it.\n" +
+    (tags
+      ? "- Body sounds are delivery tags too, placed exactly where they happen: [panting] [out of breath] [breathing hard] [yawns] [groans] [stretching groan] [grunts] [exhales] [gasps] [winces] [shivering] [strained] [sniffs] [clears throat]. " +
+        "While your body is busy these come as often as they really would" + (ag ? ", on top of the feeling tags" : " — the usual limit on tags does not count them") + ".\n"
+      : "- With no tags to lean on, put the body into the words themselves: “hah— hang on—”, “mmmf”, a yawned “haaah, sorry”, “nngh— okay”, dashes and dots where the breath goes.\n");
 }
 function callStyleEl(ch, ag){
   var u = userName(), tags = ag ? agExpressive() : elTagsOK();
@@ -11278,8 +11291,9 @@ function callStyleEl(ch, ag){
       : tags
       ? "- Acting the line: you may put ONE delivery tag in square brackets right before the words it colours, and the voice will perform it: " +
         "[laughs] [chuckles] [sighs] [whispers] [excited] [curious] [sad] [tired] [annoyed] [teasing] [warmly] [nervous]. Use one when the feeling is really there — " +
-        "many turns have none, no turn has more than two. Pauses come from punctuation: a dash or \"...\" for a beat. No other brackets.\n"
-      : "- Nothing in brackets. Feeling comes through your choice of words, your pauses (a dash or \"...\") and how much you say.\n") +
+        "many turns have none, no turn has more than two. Pauses come from punctuation: a dash or \"...\" for a beat.\n"
+      : "- Nothing in brackets" + (ag ? "" : " except [quiet] and [hangup]") + ". Feeling comes through your choice of words, your pauses (a dash or \"...\") and how much you say.\n") +
+    callBody(tags, ag) +
     "- Your mood and how you feel about " + u + " are audible in every turn, not described.\n" +
     "- Vary how you start. Do not open every turn with their name or the same word, and never repeat a sentence.\n" +
     (ag
