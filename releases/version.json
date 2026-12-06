@@ -1,6 +1,6 @@
 {
-  "versionCode": 279,
-  "versionName": "0.99.64",
+  "versionCode": 280,
+  "versionName": "0.99.65",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Natural calls: fixes the likely cause of calls dropping after a few replies, and a call that loses the text model now reconnects by itself instead of ending."
+  "notes": "Voice sheet: a My voices list pulls in the voices saved on your ElevenLabs account, including ones added from the voice library, so any of them can be given to a character."
 }

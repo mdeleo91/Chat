@@ -10353,9 +10353,25 @@ function elVoicesFetch(cb){
       var lb = v.labels || {};
       var o = {voice_id: v.voice_id, name: v.name, gender: lb.gender, accent: lb.accent, tone: lb.descriptive || lb.description,
                description: lb.use_case || "", preview: v.preview_url || "", mine: /cloned|generated|professional/i.test(v.category || "") ? 1 : 0};
-      (o.mine ? own : rest).push(o);
+      /* "My Voices" on ElevenLabs: the ones made on the account plus the ones added to it from the voice library */
+      o.my = o.mine || (v.category && !/premade|default/i.test(v.category)) ? 1 : 0;
+      (o.my ? own : rest).push(o);
     });
-    ELVOICES = own.concat(rest); cb(null);
+    function conv(v){ var lb = v.labels || {}; return {voice_id: v.voice_id, name: v.name, gender: lb.gender, accent: lb.accent, tone: lb.descriptive || lb.description,
+      description: lb.use_case || "", preview: v.preview_url || "", mine: /cloned|generated|professional/i.test(v.category || "") ? 1 : 0, my: 1}; }
+    /* the saved collection, asked for directly as well: the plain list can leave some of it out */
+    function saved(token, n){
+      return elJSON("/v2/voices?voice_type=saved&page_size=100" + (token ? "&next_page_token=" + encodeURIComponent(token) : ""), {headers: elHeaders()}).then(function(k){
+        (k.voices || []).forEach(function(v){
+          var had = own.concat(rest).filter(function(x){ return x.voice_id === v.voice_id; })[0];
+          if (!had) own.push(conv(v));
+          else if (!had.my) { had.my = 1; rest.splice(rest.indexOf(had), 1); own.push(had); }
+        });
+        if (k.has_more && k.next_page_token && n < 5) return saved(k.next_page_token, n + 1);
+      });
+    }
+    return saved("", 0).catch(function(e){ L("call", "ElevenLabs saved-voices list failed (" + (e && e.message || e) + ") — using the plain list"); })
+      .then(function(){ ELVOICES = own.concat(rest); cb(null); });
   }).catch(function(e){ L("call", "ElevenLabs voice list failed: " + (e && e.message || e), true); cb(e); });
 }
 /* an audio file -> a cloned voice on the ElevenLabs account */
@@ -11772,6 +11788,7 @@ function openVoiceSheet(who){
       '<button class="vopt" id="voice-sample"><span class="msr">mic</span><b>Voice sample</b><small>Clone from an audio file</small></button>' +
       '<button class="vopt" id="voice-gen"><span class="msr">edit</span><b>Voice generator</b><small>Describe a voice and create it</small></button>' +
       '</div><input type="file" id="voice-file" accept="audio/*" style="display:none">' +
+      row("voice-mine", "person", "My voices", ELVOICES ? String(ELVOICES.filter(function(v){ return v.my; }).length) : "from your ElevenLabs account") +
       row("voice-built", "person", "ElevenLabs voices", ELVOICES ? String(ELVOICES.length) : "") +
       row("voice-key", "lock", "ElevenLabs key", "saved");
     h += row("call-save", "save_alt", "Save calls", callSaving() ? "on" : "off — no trace");
@@ -11790,6 +11807,8 @@ function openVoiceSheet(who){
       $("voice-file").onchange = function(){ var f = this.files && this.files[0]; this.value = ""; if (f) clone(f, f.name); };
       $("voice-gen").onclick = function(){ if (busy) return; view = "gen"; note = ""; voiceStop(); paint(); };
       $("voice-built").onclick = function(){ view = "built"; note = ELVOICES ? "" : "Loading voices…"; paint(); load(); };
+      /* always asked afresh, so a voice just made or added on elevenlabs.io shows up */
+      $("voice-mine").onclick = function(){ view = "mine"; note = "Loading your voices…"; ELVOICES = null; paint(); load(); };
     }
     $("call-save").onclick = function(){
       xai().callSave = !callSaving(); save();
@@ -11838,9 +11857,9 @@ function openVoiceSheet(who){
     };
   }
   function paintBuilt(){
-    var list = ELVOICES || [], cur = ch.evoice;
-    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">Listen to try a voice, tap its name to choose it.</div>' +
-      noteHTML() + voiceRows(list, cur) + row("voice-back", "arrow_back_ios_new", "Back", "");
+    var my = view === "mine", list = (ELVOICES || []).filter(function(v){ return !my || v.my; }), cur = ch.evoice;
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">' + (my ? "Your voices on ElevenLabs. " : "") + 'Listen to try a voice, tap its name to choose it.</div>' +
+      noteHTML() + (my && ELVOICES && !list.length ? '<div class="phint" style="padding:8px 4px">No voices of your own on this ElevenLabs account yet. Make one here, or add one to My Voices on elevenlabs.io.</div>' : '') + voiceRows(list, cur) + row("voice-back", "arrow_back_ios_new", "Back", "");
     wireRows(list);
     $("voice-back").onclick = function(){ view = "main"; note = ""; voiceStop(); paint(); };
   }
@@ -11907,11 +11926,11 @@ function openVoiceSheet(who){
   function paint(){
     if (!sh.classList.contains("voicesheet")) return;
     var st = sh.scrollTop;
-    if (view === "gen") paintGen(); else if (view === "built") paintBuilt(); else if (view === "key") paintKey(); else paintMain();
+    if (view === "gen") paintGen(); else if (view === "built" || view === "mine") paintBuilt(); else if (view === "key") paintKey(); else paintMain();
     sh.scrollTop = st;
   }
   function load(){
-    function fin(err){ if (view === "built") note = err ? "Couldn’t load the voice list." : ""; paint(); }
+    function fin(err){ if (view === "built" || view === "mine") note = err ? "Couldn’t load the voice list." : ""; paint(); }
     if (elevenKey() && !ELVOICES) elVoicesFetch(fin);
   }
   sh.classList.add("voicesheet");
