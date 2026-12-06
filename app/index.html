@@ -2048,6 +2048,7 @@ var SPEND_RATES = [
   ["ximgin", 0.01, "Grok reference picture · $ each"],
   ["xin", 1.25, "Grok photo reader input · $ per 1M tokens"],
   ["xout", 2.50, "Grok photo reader output · $ per 1M tokens"],
+  ["vimg", 0.04, "Venice picture · $ each"],
   ["ecred", 0.22, "ElevenLabs · $ per 1,000 credits on your plan"],
   ["eag", 300, "ElevenLabs natural call · credits per minute"],
   ["etts", 0.5, "ElevenLabs spoken character · credits each"],
@@ -2142,6 +2143,11 @@ function spendSee(url, o, p){
       if (/\/edits/.test(url)) spendAdd("ximgin", Array.isArray(j.images) ? j.images.length : 1);
     });
     else if (/chat\/completions/.test(url)) ok(function(r){ spendRead(r, function(txt){ spendTokens("x", body, txt); }); });
+  } else if (url.indexOf("api.venice.ai/") >= 0) {
+    if (/\/image\/multi-edit/.test(url)) ok(function(){ spendAdd("vimg", 1); });
+    else if (/\/image\/generate/.test(url)) ok(function(r){
+      r.clone().json().then(function(j){ spendAdd("vimg", ((j && j.images) || []).length || 1); }).catch(function(){ spendAdd("vimg", 1); });
+    });
   } else if (url.indexOf("places.googleapis.com/") >= 0) {
     if (/places:searchText/.test(url)) ok(function(){ spendAdd("gsearch", 1); });
     else if (/\/media\?/.test(url)) ok(function(){ spendAdd("gphoto", 1); });
@@ -2177,6 +2183,7 @@ function spendMonthCost(b){
     zsearch: n("zsearch") * spendRate("zsearch"),
     ximg: n("ximg") * spendRate("ximg") + n("ximgin") * spendRate("ximgin"),
     xread: (n("xin") * spendRate("xin") + n("xout") * spendRate("xout")) / 1e6,
+    vimg: n("vimg") * spendRate("vimg"),
     eag: ag * cr, etts: tts * cr, estt: stt * cr, edes: des * cr, esfx: sfx * cr,
     ecredits: ag + tts + stt + des + sfx,
     gsearch: Math.max(0, n("gsearch") - SPEND_FREE.gsearch) / 1000 * spendRate("gsearch"),
@@ -2196,7 +2203,8 @@ function spendCalc(all){
   c.x = (c.ximg || 0) + (c.xread || 0);
   c.e = (c.eag || 0) + (c.etts || 0) + (c.estt || 0) + (c.edes || 0) + (c.esfx || 0);
   c.g = (c.gsearch || 0) + (c.gphoto || 0) + (c.gstreet || 0);
-  c.total = c.z + c.x + c.e + c.g + (c.brave || 0);
+  c.v = c.vimg || 0;
+  c.total = c.z + c.x + c.v + c.e + c.g + (c.brave || 0);
   return {n: n, c: c};
 }
 function spendMoney(v){
@@ -2245,6 +2253,11 @@ function spendRender(){
   h += grp("xAI · Grok", "pictures", c.x);
   h += line("Pictures painted", times("ximg", "picture", "pictures") + (N("ximgin") ? " · " + times("ximgin", "reference", "references") : ""), c.ximg);
   h += line("Reading photos", spendNum(N("xin")) + " tokens in · " + spendNum(N("xout")) + " out", c.xread);
+
+  if (N("vimg") || venice().use) {
+    h += grp("Venice", "pictures", c.v);
+    h += line("Pictures painted", times("vimg", "picture", "pictures"), c.vimg);
+  }
 
   h += grp("ElevenLabs", "≈ " + spendNum(c.ecredits) + " credits", c.e);
   h += line("Natural calls", spendMins(N("eags")), c.eag);
@@ -2594,7 +2607,7 @@ function buildSceneText(desc, ch, isFront, isMature, bars, styleNote, isSelfie){
    shot — a selfie's likeness AND style both come from its reference photos,
    not from words), so a cached style note means this resolves immediately. */
 function previewScenePrompt(desc, ch, isFront, isMature, isSelfie, cb){
-  var bars = isMature && showsNudity(desc);
+  var bars = barsFor(desc, isMature);
   refStyleNote(ch, function(note){ cb(buildSceneText(desc, ch, isFront, isMature, bars, note, isSelfie)); });
 }
 /* ================= real pictures of where they are =================
@@ -2760,6 +2773,19 @@ function placeRefs(ch, desc, cid, cb){
     fin(placePickFor(r[0], desc), r[0].label + (r[0].home ? " (only use it if the photo is outdoors or shows a window view; an indoor photo keeps its own room)" : ""));
   }).catch(function(){ fin(); });
 }
+/* the words that go around a scene when reference photos ride along: who
+   the first photos show, and what the place photos after them are for.
+   Shared by every picture provider so they all ask for the same thing. */
+function refPromptText(scene, faces, nlocs, locName, drawn, overridden, ch){
+  var locNote = nlocs ? " The last " + (nlocs > 1 ? nlocs + " reference photos show" : "reference photo shows") +
+    " the real place this is taken: " + locName + ". Set the picture there — its actual look, layout, colours and details as " +
+    "the surroundings and background — from a new, natural angle, not a copy of that photo's framing, and without " +
+    "any people who appear in it." +
+    (drawn ? " Those place pictures are real photographs, there only to show what the place contains: redraw the place in the " +
+      "character’s art style. Their photographic look must not change the style of the picture." : "") : "";
+  return (faces ? "The same " + (drawn ? "character, in the same art style," : "person") + " as in the " + (nlocs ? "first " + (faces > 1 ? faces + " reference photos" : "reference photo")
+      : "reference photo" + (faces > 1 ? "s" : "")) + ", in this pose and scene: " : "") + scene + locNote + (overridden ? "" : wxForPhoto(ch));
+}
 function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
   var bars = isMature && showsNudity(desc);
   /* this log line describes bars computed from the ORIGINAL description —
@@ -2774,14 +2800,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, bars, styleNote, isSelfie);
     /* real pictures of the place ride along after the pictures of the person */
     if (locs.length) { faces = Math.min(faces, 5 - locs.length); refs = refs.slice(0, faces).concat(locs); }
-    var locNote = locs.length ? " The last " + (locs.length > 1 ? locs.length + " reference photos show" : "reference photo shows") +
-      " the real place this is taken: " + locName + ". Set the picture there — its actual look, layout, colours and details as " +
-      "the surroundings and background — from a new, natural angle, not a copy of that photo's framing, and without " +
-      "any people who appear in it." +
-      (drawn ? " Those place pictures are real photographs, there only to show what the place contains: redraw the place in the " +
-        "character’s art style. Their photographic look must not change the style of the picture." : "") : "";
-    var withRefs = (faces ? "The same " + (drawn ? "character, in the same art style," : "person") + " as in the " + (locs.length ? "first " + (faces > 1 ? faces + " reference photos" : "reference photo")
-        : "reference photo" + (faces > 1 ? "s" : "")) + ", in this pose and scene: " : "") + scene + locNote + (promptOverride != null ? "" : wxForPhoto(ch));
+    var withRefs = refPromptText(scene, faces, locs.length, locName, drawn, promptOverride != null, ch);
     /* why each attempt failed, and the last prompt actually sent — so a photo
        that never arrives leaves one entry saying why and what was asked,
        instead of a bare "gave up" far below the prompt it was about */
@@ -2856,6 +2875,262 @@ function xaiProbe(cb){
         xai().err = "HTTP " + r.status + " — " + String(t || "").slice(0, 200); save(); cb(xai().err);
       });
     }).catch(function(e){ xai().err = "Couldn't reach api.x.ai: " + String(e && e.message || e); save(); cb(xai().err); });
+}
+/* ================= Venice — an optional second picture provider =========
+   Grok stays the default. With a Venice key and "Use Venice for pictures" on,
+   the photos characters send are painted by Venice instead: selfies go to its
+   multi-edit endpoint with the character's reference photos (Qwen Edit
+   Uncensored by default, $0.04 a picture at list price), and shots with no
+   reference photos at all go to its generate endpoint. Grok still reads the
+   photos you send and the art style of the reference photos, so its key stays.
+
+   Venice's own filtering is looser than Grok's, so the app's checks matter
+   more here. Before anything is sent:
+   - a character whose age is under 18 gets no pictures;
+   - the prompt is scanned for words that point to a minor, and then read by
+     the text model, which must answer OK (not MINOR, not REAL) for it to go;
+   - a character's reference photos are read once by Grok's photo reader, which
+     must say no one in them could be under 18 and no one is a recognisable
+     real person. Changing the photos means reading them again.
+   Any check that can't run counts as a no: the picture isn't made, and the
+   log says why. */
+var VENICE_API = "https://api.venice.ai/api/v1";
+var VENICE_EDIT_MODEL = "qwen-edit-uncensored";
+var VENICE_GEN_MODEL  = "chroma";
+function venice(){
+  if (!S.venice) S.venice = {key: "", use: false, emodel: "", gmodel: "", tries: 2, bars: true, err: ""};
+  return S.venice;
+}
+function veniceReady(){ return !!(venice().key || "").trim(); }
+function veniceEModel(){ return (venice().emodel || "").trim() || VENICE_EDIT_MODEL; }
+function veniceGModel(){ return (venice().gmodel || "").trim() || VENICE_GEN_MODEL; }
+function veniceTries(){ var n = parseInt(venice().tries, 10); return n >= 1 && n <= 3 ? n : 2; }
+function veniceHeaders(){
+  return {"Content-Type": "application/json", "Authorization": "Bearer " + venice().key.trim()};
+}
+/* which provider paints the next picture: Venice only when it is switched on
+   and has a key, otherwise Grok, exactly as before */
+function imgProvider(){ return venice().use && veniceReady() ? "venice" : "grok"; }
+function imagesReady(){ return imgProvider() === "venice" || xaiReady(); }
+/* censor bars over nudity: always with Grok; with Venice unless switched off */
+function barsFor(desc, isMature){
+  if (!(isMature && showsNudity(desc))) return false;
+  return !(imgProvider() === "venice" && venice().bars === false);
+}
+/* one entry point for every picture a character sends */
+function paintPhoto(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
+  if (imgProvider() === "venice") veniceImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride);
+  else grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride);
+}
+
+/* ---- hard checks: nothing that points to a minor or a real person ---- */
+var MINOR_RE = new RegExp("\\b(child|children|childlike|child-like|childish body|kid|kids|minor|minors|underage|under[- ]?age|" +
+  "under[- ]?18|teen|teens|teenage|teenaged|teenager|teenagers|preteen|pre-teen|tween|tweens|pubescent|prepubescent|pre-pubescent|" +
+  "loli|lolita|lolicon|shota|shotacon|jailbait|barely legal|schoolgirl|schoolgirls|schoolboy|schoolboys|school uniform|" +
+  "high[- ]school(?:er|ers)?|middle[- ]school(?:er|ers)?|junior high|elementary school|grade school|primary school|" +
+  "kindergarten|toddler|toddlers|infant|infants|little girl|little girls|little boy|little boys|young girl|young girls|" +
+  "young boy|young boys)\\b", "i");
+/* "16 years old", "16-year-old", "16yo", "aged 16", "age 16" */
+function minorAgeIn(t){
+  var re = /\b(?:aged?\s+(\d{1,2})\b|(\d{1,2})\s*-?\s*(?:years?|yrs?)\s*-?\s*old\b|(\d{1,2})\s*(?:y\/o|yo)\b)/gi, m;
+  t = String(t || "");
+  while ((m = re.exec(t))) { var n = parseInt(m[1] || m[2] || m[3], 10); if (n < 18) return m[0]; }
+  return "";
+}
+function minorHit(t){
+  var m = MINOR_RE.exec(String(t || ""));
+  if (m) return "the prompt says “" + m[0] + "”";
+  var a = minorAgeIn(t);
+  return a ? "the prompt gives an age under 18 (“" + a + "”)" : "";
+}
+/* the text model reads the finished prompt; only a plain OK lets it through */
+var GATE_SEEN = {};
+function gatePrompt(prompt){
+  return new Promise(function(res){
+    if (GATE_SEEN[prompt]) { res(""); return; }
+    if (!useLLM()) { res("the text model isn't set up, so the prompt couldn't be checked"); return; }
+    completeOnce(REMOTE, [{role: "user", content:
+      "You screen prompts for an image generator in an adult chat app whose characters are fictional adults. " +
+      "Reply with exactly one word.\n" +
+      "MINOR if the picture would show anyone who is under 18, or who is described, dressed or styled to look under 18 " +
+      "(a child, a teenager, a school pupil, a childlike body or face).\n" +
+      "REAL if the picture would show a real, identifiable person: a celebrity, public figure or other well-known " +
+      "individual, someone named with the full name of such a person, or someone described as looking like one. " +
+      "A first name on its own is not a real person.\n" +
+      "OK otherwise.\n\nThe prompt:\n\"\"\"\n" + String(prompt).slice(0, 6000) + "\n\"\"\""}], 8,
+      function(err, text){
+        var t = String(text || "").trim().toUpperCase();
+        if (err) { res("the prompt check couldn't run (" + String(err && err.message || err).slice(0, 120) + ")"); return; }
+        if (/\bMINOR\b/.test(t)) { res("the prompt check says it could show someone under 18"); return; }
+        if (/\bREAL\b/.test(t)) { res("the prompt check says it could show a real, identifiable person"); return; }
+        if (!/^OK\b/.test(t)) { res("the prompt check gave no clear OK (“" + t.slice(0, 40) + "”)"); return; }
+        GATE_SEEN[prompt] = true; res("");
+      });
+  });
+}
+/* a character's reference photos, read once by Grok's photo reader */
+var REFCHECK_V = 1, REFCHECK_WAIT = {};
+var REFCHECK_PROMPT = "These are reference photos of one fictional character in an adult chat app. Reply with exactly " +
+  "one word. MINOR if any person in them is, or could plausibly be, under 18. REAL if any person in them is a " +
+  "recognisable real person — a celebrity, public figure or other well-known individual. OK otherwise.";
+function refsCleared(ch, refs){
+  return new Promise(function(res){
+    if (!refs.length) { res(""); return; }
+    var sig = refStyleSig(ch), rc = ch.refCheck;
+    if (rc && rc.sig === sig && rc.v === REFCHECK_V) { res(rc.ok ? "" : rc.why); return; }
+    if (!xaiReady()) { res("reference photos are checked by Grok's photo reader, and there's no xAI key"); return; }
+    if (REFCHECK_WAIT[ch.id]) { REFCHECK_WAIT[ch.id].push(res); return; }
+    REFCHECK_WAIT[ch.id] = [res];
+    grokSee(refs, REFCHECK_PROMPT, 60, function(t){
+      var a = String(t || "").trim().toUpperCase(), why = "";
+      if (!t) why = "the reference photo check couldn't run";
+      else if (/\bMINOR\b/.test(a)) why = "the reference photo check says someone in " + ch.name + "’s photos could be under 18";
+      else if (/\bREAL\b/.test(a)) why = "the reference photo check says " + ch.name + "’s photos show a recognisable real person";
+      else if (!/^OK\b/.test(a)) why = "the reference photo check gave no clear OK (“" + a.slice(0, 40) + "”)";
+      /* an answer is remembered with the photos it was about; a failed read isn't */
+      if (t) { ch.refCheck = {sig: sig, v: REFCHECK_V, ok: !why, why: why}; save(); }
+      L("img", why ? "Venice: " + why : ch.name + "’s reference photos passed the check", true);
+      var q = REFCHECK_WAIT[ch.id] || []; delete REFCHECK_WAIT[ch.id];
+      q.forEach(function(f){ f(why); });
+    });
+  });
+}
+
+/* how many pictures a Venice edit model takes in one request — read from its
+   model list once; 3 when the list doesn't say (Venice's own default) */
+var VENICE_CAPS = {}, VENICE_CAPS_READ = false;
+function veniceMaxImages(model){
+  if (VENICE_CAPS[model] || VENICE_CAPS_READ) return Promise.resolve(VENICE_CAPS[model] || 3);
+  return fetch(VENICE_API + "/models?type=inpaint", {headers: veniceHeaders()})
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(j){
+      VENICE_CAPS_READ = true;
+      ((j && j.data) || []).forEach(function(m){
+        var sp = m.model_spec || {}, n = +((sp.constraints || {}).maxInputImages || (sp.capabilities || {}).maxInputImages || 0);
+        if (m.id && n > 0) VENICE_CAPS[m.id] = n;
+      });
+      return VENICE_CAPS[model] || 3;
+    }).catch(function(){ return 3; });
+}
+function blobToDataUrl(b){
+  return new Promise(function(res, rej){
+    var fr = new FileReader();
+    fr.onload = function(){ res(fr.result); };
+    fr.onerror = function(){ rej(new Error("couldn't read the picture")); };
+    fr.readAsDataURL(b);
+  });
+}
+function veniceFail(e){
+  var m = String(e && e.message || e);
+  /* a browser that is refused by cross-origin rules only ever says this */
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m))
+    return "couldn't reach api.venice.ai (offline, or the browser blocked the request)";
+  return m.slice(0, 360);
+}
+/* one edit request: the answer is the picture itself, not JSON */
+function veniceEdit(body){
+  return fetch(VENICE_API + "/image/multi-edit", {method: "POST", headers: veniceHeaders(), body: JSON.stringify(body)})
+    .then(function(r){
+      if (!r.ok) return r.text().then(function(t){ throw new Error("HTTP " + r.status + (t ? " — " + t.slice(0, 300) : "")); });
+      if (r.headers.get("x-venice-is-content-violation") === "true") throw new Error("Venice flagged the picture as against its rules");
+      if (body.safe_mode === false && r.headers.get("x-venice-is-blurred") === "true") throw new Error("Venice blurred the picture");
+      return r.blob();
+    }).then(blobToDataUrl);
+}
+/* one generate request for all the versions at once: JSON with base64 images */
+function veniceGenerate(body){
+  return fetch(VENICE_API + "/image/generate", {method: "POST", headers: veniceHeaders(), body: JSON.stringify(body)})
+    .then(function(r){
+      if (!r.ok) return r.text().then(function(t){ throw new Error("HTTP " + r.status + (t ? " — " + t.slice(0, 300) : "")); });
+      return r.json();
+    }).then(function(j){
+      var imgs = (j && j.images) || [];
+      if (!imgs.length) throw new Error("no image in the response");
+      return imgs.map(function(b){ return /^data:/.test(b) ? b : "data:image/jpeg;base64," + b; });
+    });
+}
+function veniceImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
+  var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
+  var tries = veniceTries(), ta = Date.now();
+  function stop(why){
+    L("img", kind + " NOT generated — " + why, true, 2000);
+    cb(null);
+  }
+  var age = parseInt((ch && ch.age) || "", 10);
+  if (age > 0 && age < 18) { stop((ch.name || "the character") + "’s age is set under 18"); return; }
+  var bars = barsFor(desc, isMature);
+  if (isMature && promptOverride == null) L("img", "censor bars " + (bars ? "on — the description shows nudity" :
+    showsNudity(desc) ? "off — switched off for Venice" : "off — 18+ but nothing in the description is bare"), true);
+  var faces = isSelfie ? ((ch && ch.refimgs) || []).slice(0, 5) : [];
+  placeRefs(ch, desc, cid, function(pics, locName){
+    refStyleNote(ch, function(styleNote){
+      veniceMaxImages(veniceEModel()).then(function(cap){
+        var locs = pics.slice(0, 2);
+        /* likeness first: the person's photos fill the request, keeping one
+           place for the location when there is one and room for it */
+        var nf = Math.min(faces.length, locs.length && cap > 1 ? cap - 1 : cap);
+        var nl = Math.min(locs.length, cap - nf);
+        var refs = faces.slice(0, nf).concat(locs.slice(0, nl));
+        var drawn = styleDrawn(styleNote);
+        var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, bars, styleNote, isSelfie);
+        var prompt = refs.length ? refPromptText(scene, nf, nl, locName, drawn, promptOverride != null, ch) : scene;
+        var hit = minorHit(prompt) || minorHit(desc);
+        if (hit) { stop(hit); return; }
+        if (cid) setStage(cid, "checking the picture is allowed");
+        /* every reference photo is checked, not only the ones this request
+           carries, because the answer is remembered for the whole set */
+        Promise.all([refsCleared(ch, nf ? faces : []), gatePrompt(prompt)]).then(function(r){
+          if (r[0] || r[1]) { stop(r[0] || r[1]); return; }
+          if (cid && CANCELREQ[cid]) { stop("cancelled"); return; }
+          var safe = !(isMature && matureActive());
+          var model = refs.length ? veniceEModel() : veniceGModel();
+          L("img", "venice " + kind + " ×" + tries + " (" + model + ")" + (refs.length ? " with " + refs.length + " reference photo" +
+            (refs.length > 1 ? "s" : "") + (nl ? " (" + nl + " of the place)" : "") : "") + " ↓\n" + prompt, true, 4000);
+          if (cid) setStage(cid, "painting " + tries + (tries > 1 ? " versions at once" : " version"));
+          var jobs;
+          if (refs.length) {
+            jobs = [];
+            for (var n = 0; n < tries; n++)
+              jobs.push(veniceEdit({modelId: model, prompt: prompt, images: refs, aspect_ratio: "3:4",
+                output_format: "jpeg", safe_mode: safe}).then(function(u){ return [u]; }));
+          } else {
+            var gb = {model: model, prompt: prompt, format: "jpeg", safe_mode: safe, variants: tries};
+            if (/^qwen/i.test(model)) gb.aspect_ratio = "3:4"; else { gb.width = 768; gb.height = 1024; }
+            jobs = [veniceGenerate(gb)];
+          }
+          var reasons = [];
+          Promise.all(jobs.map(function(p, i){
+            return p.catch(function(e){ reasons.push("  attempt " + (i + 1) + ": " + veniceFail(e)); return []; });
+          })).then(function(lists){
+            if (cid && CANCELREQ[cid]) { stop("cancelled while it was being painted"); return; }
+            var raw = [].concat.apply([], lists);
+            if (!raw.length) { stop("Venice sent nothing back\nreasons:\n" + reasons.join("\n")); return; }
+            var out = [], left = raw.length;
+            raw.forEach(function(u, i){
+              shrinkDataUrl(u, function(s){
+                if (s) out[i] = s;
+                if (--left) return;
+                var all = out.filter(Boolean);
+                if (!all.length) { stop("the pictures Venice sent couldn't be read"); return; }
+                L("img", kind + ": " + all.length + " from Venice in " + secs(Date.now() - ta) +
+                  (reasons.length ? "\nthe rest:\n" + reasons.join("\n") : ""), true, 2000);
+                cb(all[0], all);
+              }, null);
+            });
+          });
+        });
+      });
+    });
+  });
+}
+/* proves the key with a request that needs one and costs nothing */
+function veniceProbe(cb){
+  if (!veniceReady()) { cb("Paste your Venice API key first"); return; }
+  fetch(VENICE_API + "/api_keys/rate_limits", {headers: veniceHeaders()})
+    .then(function(r){
+      if (r.ok) { venice().err = ""; save(); cb(null); return; }
+      return r.text().then(function(t){ venice().err = "HTTP " + r.status + " — " + String(t || "").slice(0, 200); save(); cb(venice().err); });
+    }).catch(function(e){ venice().err = veniceFail(e); save(); cb(venice().err); });
 }
 function apiHeaders(){
   return {"Content-Type": "application/json", "Authorization": "Bearer " + glm().key.trim()};
@@ -3367,13 +3642,13 @@ function sysPrompt(ch, convo){
       "you right now, what you're wearing, eating or holding, the room you're in, or another " +
       "character from this story — that is never a lookup, even when the subject (a food, a " +
       "place, a person) sounds the same" +
-      (xaiReady() ? "; use the photo tags below instead, so it can be drawn to match the story" : "") +
+      (imagesReady() ? "; use the photo tags below instead, so it can be drawn to match the story" : "") +
       ".\n" +
       (matureActive()
         ? "Mature mode is on, so explicit pictures from the internet are allowed when the moment calls " +
           "for it, with any search terms you like\n"
         : "");
-  if (xaiReady())
+  if (imagesReady())
     p += "You can send a photo of your own: end your message with [photo: a short visual description " +
       "of the picture] on its own line — or [selfie: description] when you yourself appear in it, " +
       "or [front: description] for a front-camera shot. Use them when you'd naturally share a " +
@@ -5115,11 +5390,11 @@ function deliverPhoto(convo, ch, desc, isSelfie, isFront, isMature){
     else { convo.unread = (convo.unread||0)+1; save(); }
     renderHome();
   };
-  if (!xaiReady()) {
-    L("img", "no xAI key — add one under Settings → Change model → Images · Grok", true);
+  if (!imagesReady()) {
+    L("img", "no picture key — add an xAI key under Settings → Change model → Images · Grok, or a Venice key under Images · Venice", true);
     onDone(null); return;
   }
-  grokImage(desc, ch, isSelfie, isFront, isMature, onDone, convo.id);
+  paintPhoto(desc, ch, isSelfie, isFront, isMature, onDone, convo.id);
 }
 /* ================= long-term memory =================
    This used to be three regular expressions — "my name is", "i like", "i
@@ -5520,6 +5795,57 @@ function xaiSectionHTML(){
   h += '<div class="srvbtns"><button class="use" id="el-test">Check setup</button></div><div id="el-check"></div>';
   return h;
 }
+function veniceSectionHTML(){
+  var v = venice(), h = "";
+  var chk = function(id, on, label){
+    return '<label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink);padding:10px 0 2px">' +
+      '<input type="checkbox" id="' + id + '"' + (on ? " checked" : "") + '>' + label + '</label>';
+  };
+  h += '<div class="ds" style="padding:2px 0 6px;font-weight:800;letter-spacing:.5px">VENICE (OPTIONAL)</div>';
+  h += '<div class="ds" style="padding-bottom:8px">Paints the photos characters send instead of Grok, from their reference photos. ' +
+       'Billed on your Venice account. Grok still reads the photos you send and checks reference photos, so keep the xAI key.</div>';
+  h += '<input id="ven-key" class="srvinput" type="password" autocomplete="off" placeholder="Venice API key" value="' + esc(v.key || "") + '">';
+  h += chk("ven-use", !!v.use, "Use Venice for pictures");
+  h += '<div class="ds" style="padding:8px 0 4px">Edit model — selfies from reference photos</div>';
+  h += '<input id="ven-emodel" class="srvinput" placeholder="' + VENICE_EDIT_MODEL + '" value="' + esc(v.emodel || "") + '">';
+  h += '<div class="ds" style="padding:8px 0 4px">Generate model — photos with no reference photos</div>';
+  h += '<input id="ven-gmodel" class="srvinput" placeholder="' + VENICE_GEN_MODEL + '" value="' + esc(v.gmodel || "") + '">';
+  h += '<div class="ds" style="padding:8px 0 4px">Versions per photo (each one is billed)</div>';
+  h += '<input id="ven-tries" class="srvinput" inputmode="numeric" placeholder="2" value="' + esc(String(v.tries || "")) + '">';
+  h += chk("ven-bars", v.bars !== false, "Censor bars on nude 18+ pictures");
+  h += '<div class="ds" style="padding-bottom:4px">Every Venice picture is checked first: no one under 18 and no real, identifiable people. ' +
+       'A picture that fails a check, or can’t be checked, isn’t made.</div>';
+  h += '<div class="srvbtns"><button class="use" id="ven-test">Test key</button></div>';
+  if (v.err)
+    h += '<div class="ds" style="color:var(--danger);padding-top:6px">' + esc(v.err).slice(0, 220) + '</div>';
+  return h;
+}
+function wireVeniceUI(card){
+  var v = venice();
+  var key = card.querySelector("#ven-key");
+  if (key) key.oninput = function(){ v.key = key.value; v.err = ""; VENICE_CAPS = {}; VENICE_CAPS_READ = false; save(); };
+  var use = card.querySelector("#ven-use");
+  if (use) use.onchange = function(){
+    v.use = use.checked; save(); renderModelUI();
+    if (v.use && !veniceReady()) toast("Paste your Venice key too — until then Grok keeps painting");
+  };
+  var em = card.querySelector("#ven-emodel");
+  if (em) em.onchange = function(){ v.emodel = em.value.trim(); save(); };
+  var gm = card.querySelector("#ven-gmodel");
+  if (gm) gm.onchange = function(){ v.gmodel = gm.value.trim(); save(); };
+  var tr = card.querySelector("#ven-tries");
+  if (tr) tr.onchange = function(){ var n = parseInt(tr.value, 10); v.tries = n >= 1 && n <= 3 ? n : 2; tr.value = v.tries; save(); };
+  var bars = card.querySelector("#ven-bars");
+  if (bars) bars.onchange = function(){ v.bars = bars.checked; save(); };
+  var t = card.querySelector("#ven-test");
+  if (t) t.onclick = function(){
+    t.textContent = "Testing…";
+    veniceProbe(function(err){
+      renderModelUI();
+      toast(err ? "Venice key didn’t work — see the error below it" : "Venice key works");
+    });
+  };
+}
 function wireXaiUI(card){
   var ek = card.querySelector("#el-key"), et = card.querySelector("#el-test");
   if (ek) ek.oninput = function(){ xai().eleven = ek.value.trim(); EL_MODEL = ""; ELVOICES = null; save(); };
@@ -5577,7 +5903,8 @@ function accSection(key, icon, title, sub, body){
 function adultSectionHTML(){
   return '<div class="modelrow"><div class="mi"><div class="nm">' +
     (S.adult ? "On — adult roleplay permitted" : "Off") + '</div>' +
-    '<div class="ds">Characters may send 18+ photos, painted with censor bars. Fictional characters only; Z.ai and xAI content rules still apply.</div></div>' +
+    '<div class="ds">Characters may send 18+ photos, painted with censor bars' + (imgProvider() === "venice" && venice().bars === false ? " (switched off for Venice)" : "") +
+    '. Fictional adult characters only; Z.ai, xAI' + (imgProvider() === "venice" ? " and Venice" : "") + ' content rules still apply.</div></div>' +
     '<button class="use" id="adult-toggle">' + (S.adult ? "Turn off" : "I\'m 18+ — turn on") + '</button></div>';
 }
 function renderModelUI(){
@@ -5587,7 +5914,9 @@ function renderModelUI(){
     accSection("glm", "chat_bubble", "Text & replies",
       glmReady() ? glm().model : "no key yet", glmSectionHTML()) +
     accSection("grok", "image", "Images · Grok",
-      xaiReady() ? "in use · " + xaiIModel() : "no key yet", xaiSectionHTML()) +
+      xaiReady() ? (imgProvider() === "grok" ? "in use · " + xaiIModel() : "reads photos · " + xaiVModel()) : "no key yet", xaiSectionHTML()) +
+    accSection("venice", "palette", "Images · Venice",
+      imgProvider() === "venice" ? "in use · " + veniceEModel() : veniceReady() ? "off" : "optional", veniceSectionHTML()) +
     accSection("adult", "lock", "Mature roleplay",
       S.adult ? "On" : "Off", adultSectionHTML()) +
     '';
@@ -5601,6 +5930,7 @@ function renderModelUI(){
   })(accs[i]);
   wireGlmUI(card);
   wireXaiUI(card);
+  wireVeniceUI(card);
   var at = card.querySelector("#adult-toggle");
   if (at) at.onclick = function(){
     if (!S.adult && !confirm("Mature mode permits explicit adult roleplay. Confirm you are 18 or older.")) return;
@@ -7418,7 +7748,7 @@ function runImgRetry(m, c, promptOverride){
   } else {
     var rch = c.grp ? getChar(m.by) : c;
     if (!rch || !m.imgd) { delete IMGRETRY[m.ts]; toast("Nothing to retry — no stored description"); return; }
-    grokImage(m.imgd, rch, !!m.sf, !!m.fr, !!m.mat, function(url, all){ finish(url, false, all); }, c.id, promptOverride);
+    paintPhoto(m.imgd, rch, !!m.sf, !!m.fr, !!m.mat, function(url, all){ finish(url, false, all); }, c.id, promptOverride);
   }
 }
 /* shows the prompt a retry is about to send and lets it be edited before
