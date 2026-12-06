@@ -1,6 +1,6 @@
 {
-  "versionCode": 284,
-  "versionName": "0.99.69",
+  "versionCode": 285,
+  "versionName": "0.99.70",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters feel more real in texting: they choose their own reactions (and can react instead of replying), type with a more human rhythm, sometimes add a second thought minutes later, and remember dates in your life to bring up on the day."
+  "notes": "Real places: characters know what the venue they are at is actually like, see the real weather there, and their photos pick the right real pictures of the place. The chat shows a card and header backdrop of where they are. Also fixes the chat header layout."
 }

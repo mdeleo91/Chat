@@ -167,6 +167,17 @@
   .apphead{padding:calc(14px + env(safe-area-inset-top)) 18px 8px;display:flex;align-items:center;gap:10px}
   .apphead .title{font-size:27px;font-weight:800;letter-spacing:-.7px;flex:1}
   .apphead .title b{color:var(--acc)}
+  /* where they are, behind the header: the real picture of the place, faded so the text stays readable */
+  #v-chat .subhead.haspl{background-image:linear-gradient(to right,var(--surface) 34%,color-mix(in srgb,var(--surface) 62%,transparent)),var(--plpic);
+    background-size:cover;background-position:center}
+  .plcard{align-self:center;width:min(86%,340px);border-radius:18px;overflow:hidden;background:var(--card);border:1px solid var(--line);margin:6px 0}
+  .plcard img{display:block;width:100%;height:132px;object-fit:cover;background:var(--card2)}
+  .plcard .plt{padding:10px 14px 12px;text-align:left}
+  .plcard b{display:block;font-size:14.5px}
+  .plcard small{display:block;font-size:12px;color:var(--mist);margin-top:2px;line-height:1.35}
+  .plcard .plk{font-size:10.5px;letter-spacing:.6px;text-transform:uppercase;color:var(--acc-deep);font-weight:700;margin-bottom:3px}
+  #v-call{isolation:isolate}
+  #v-call.haspl::before{content:"";position:absolute;inset:-30px;z-index:-1;background:var(--plpic) center/cover;opacity:.2;filter:blur(22px) saturate(1.1);pointer-events:none}
   .subhead{display:flex;align-items:center;gap:10px;
     padding:calc(10px + env(safe-area-inset-top)) 12px 8px;border-bottom:1px solid var(--line);
     background:var(--surface)}
@@ -720,8 +731,8 @@ div.vpick{justify-content:center}
   .calltime{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
   .callbtns{display:flex;gap:30px;align-items:flex-start;justify-content:center;margin-top:14px;
     padding-bottom:calc(30px + env(safe-area-inset-bottom))}
-  .cwrap{display:flex;flex-direction:column;align-items:center;gap:6px;width:68px}
-  .cwrap small{font-size:11.5px;color:var(--mist)}
+  .cbwrap{display:flex;flex-direction:column;align-items:center;gap:6px;width:68px}
+  .cbwrap small{font-size:11.5px;color:var(--mist)}
   .cbtn{width:58px;height:58px;border-radius:50%;background:var(--card);border:1px solid var(--line);
     color:var(--ink);font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s ease,transform .1s ease}
   .cbtn:active{transform:scale(.94)}
@@ -1218,11 +1229,11 @@ div.vpick{justify-content:center}
     <div class="calllat" id="call-lat"></div>
     <button class="callvoice" id="call-voice" hidden></button>
     <div class="callbtns">
-      <div class="cwrap"><button class="cbtn" id="call-mute" title="Mute">
+      <div class="cbwrap"><button class="cbtn" id="call-mute" title="Mute">
         <span class="msr">mic</span></button><small id="call-mute-tx">Mute</small></div>
-      <div class="cwrap"><button class="cbtn end" id="call-end" title="End call">
+      <div class="cbwrap"><button class="cbtn end" id="call-end" title="End call">
         <span class="msr" style="font-size:26px">call_end</span></button><small>End</small></div>
-      <div class="cwrap"><button class="cbtn" id="call-voice-btn" title="Voice">
+      <div class="cbwrap"><button class="cbtn" id="call-voice-btn" title="Voice">
         <span class="msr">settings</span></button><small>Voice</small></div>
     </div>
   </div>
@@ -1401,7 +1412,7 @@ var KEY = "pocketai.v1";
 var AKEYS = ["glm","xai","mode","accent","wall","theme","workspaces","activeWorkspace"];
 var PKEYS = ["chars","msgs","mems","memts","groups","gseeded","gopen2","gal","sums","scenes",
              "modes","lens","clock","removed","adult","seeded","onboarded","profile","kin1","cast2","lessons","guides",
-             "duos","social","world"];
+             "duos","social","world","placeInfo"];
 function wsKey(id){ return KEY + ".ws." + id; }
 /* a fresh picture id is stamped with its profile so pictures from different
    profiles can share one IndexedDB store without ever colliding or being
@@ -2172,14 +2183,55 @@ async function streetViewPic(loc){
   if (!m || m.status !== "OK") { if (m && m.status && m.status !== "ZERO_RESULTS") throw new Error("Street View: " + m.status + (m.error_message ? " — " + m.error_message : "")); return null; }
   return picData("https://maps.googleapis.com/maps/api/streetview?size=640x640&fov=90&" + q);
 }
+/* real pictures of places are kept on the device in their own small store, so a
+   place is looked up once, not every session */
+var PDB = null;
+function pdb(cb){
+  if (PDB) { cb(PDB); return; }
+  try {
+    var rq = indexedDB.open("pocketai-places", 1);
+    rq.onupgradeneeded = function(){ rq.result.createObjectStore("p"); };
+    rq.onsuccess = function(){ PDB = rq.result; cb(PDB); };
+    rq.onerror = rq.onblocked = function(){ cb(null); };
+  } catch (e) { cb(null); }
+}
+function pdbGet(key){
+  return new Promise(function(res){ pdb(function(db){
+    if (!db) { res(null); return; }
+    try { var r = db.transaction("p").objectStore("p").get(key); r.onsuccess = function(){ res(r.result || null); }; r.onerror = function(){ res(null); }; }
+    catch (e) { res(null); }
+  }); });
+}
+function pdbPut(key, val){ pdb(function(db){ if (db) try { db.transaction("p", "readwrite").objectStore("p").put(val, key); } catch (e) {} }); }
+function placeKeyOf(pl){ return "p:" + (pl.osm || pl.name); }
+function placeInfoOf(pl){ return pl ? (S.placeInfo || {})[placeKeyOf(pl)] || null : null; }
+/* the venue's own listing: its pictures, and what it is actually like */
 async function googlePlacePics(pl, n){
-  var r = await fetch("https://places.googleapis.com/v1/places:searchText", {method: "POST",
-    headers: {"Content-Type": "application/json", "X-Goog-Api-Key": gmapsKey(), "X-Goog-FieldMask": "places.id,places.displayName,places.photos"},
-    body: JSON.stringify({textQuery: pl.name + (pl.addr ? ", " + pl.addr : ""), maxResultCount: 1,
-      locationBias: {circle: {center: {latitude: pl.lat, longitude: pl.lon}, radius: 500}}})});
-  var j = await r.json();
-  if (!r.ok) throw new Error("Google Places " + r.status + ": " + ((j && j.error && j.error.message) || "").slice(0, 160));
-  var photos = (((j.places || [])[0] || {}).photos || []).slice(0, n), out = [];
+  var rich = "places.id,places.displayName,places.photos,places.editorialSummary,places.primaryTypeDisplayName,places.priceLevel," +
+    "places.rating,places.userRatingCount,places.regularOpeningHours.weekdayDescriptions,places.reviews";
+  async function ask(mask){
+    var r = await fetch("https://places.googleapis.com/v1/places:searchText", {method: "POST",
+      headers: {"Content-Type": "application/json", "X-Goog-Api-Key": gmapsKey(), "X-Goog-FieldMask": mask},
+      body: JSON.stringify({textQuery: pl.name + (pl.addr ? ", " + pl.addr : ""), maxResultCount: 1,
+        locationBias: {circle: {center: {latitude: pl.lat, longitude: pl.lon}, radius: 500}}})});
+    var j = await r.json();
+    if (!r.ok) throw new Error("Google Places " + r.status + ": " + ((j && j.error && j.error.message) || "").slice(0, 160));
+    return j;
+  }
+  var j;
+  try { j = await ask(rich); }
+  catch (e) { L("img", "the fuller listing for " + pl.name + " was refused (" + String(e.message || e).slice(0, 120) + ") — asking for pictures only", true); j = await ask("places.id,places.displayName,places.photos"); }
+  var g = (j.places || [])[0] || {};
+  try {
+    var txt = function(o){ return o && (o.text || o) && typeof (o.text || o) === "string" ? (o.text || o) : ""; };
+    var info = {at: Date.now(), type: txt(g.primaryTypeDisplayName), sum: txt(g.editorialSummary),
+      price: {PRICE_LEVEL_INEXPENSIVE: "inexpensive", PRICE_LEVEL_MODERATE: "moderately priced", PRICE_LEVEL_EXPENSIVE: "expensive", PRICE_LEVEL_VERY_EXPENSIVE: "very expensive"}[g.priceLevel] || "",
+      rating: g.rating || 0, n: g.userRatingCount || 0,
+      hours: ((g.regularOpeningHours || {}).weekdayDescriptions || []).slice(0, 7),
+      said: (g.reviews || []).map(function(rv){ return clip(txt(rv.text).replace(/\s+/g, " "), 170); }).filter(function(x){ return x.length > 30; }).slice(0, 3)};
+    if (info.type || info.sum || info.hours.length || info.said.length) { (S.placeInfo = S.placeInfo || {})[placeKeyOf(pl)] = info; save(); }
+  } catch (e) {}
+  var photos = (g.photos || []).slice(0, n), out = [];
   for (var i = 0; i < photos.length; i++) {
     var m = await (await fetch("https://places.googleapis.com/v1/" + photos[i].name + "/media?maxWidthPx=1024&skipHttpRedirect=true&key=" +
       encodeURIComponent(gmapsKey()))).json();
@@ -2188,15 +2240,42 @@ async function googlePlacePics(pl, n){
   }
   return out;
 }
+/* which of a place's pictures show the inside, the outside, or what it serves:
+   asked once per place, so a photo taken at the counter is not set on the street */
+function placeKinds(pics){
+  return new Promise(function(res){
+    if (pics.length < 2 || !xaiReady()) { res([]); return; }
+    var done = false; setTimeout(function(){ if (!done) { done = true; res([]); } }, 20000);
+    grokSee(pics, "These are " + pics.length + " photos of the same venue, in order. For each one answer with a single word: inside, outside, food or other. " +
+      "Reply with only those " + pics.length + " words, separated by commas.", 60, function(t){
+      if (done) return; done = true;
+      var k = String(t || "").toLowerCase().split(/[,\n]+/).map(function(x){ var m = x.match(/inside|outside|food|other/); return m ? m[0] : ""; }).filter(Boolean);
+      res(k.length === pics.length ? k : []);
+    });
+  });
+}
+/* the two pictures that suit the photo being taken */
+function placePickFor(rec, desc){
+  var pics = rec.pics || [], kinds = rec.kinds || [];
+  if (pics.length <= 2 || kinds.length !== pics.length) return pics.slice(0, 2);
+  var d = String(desc || "").toLowerCase();
+  var want = /\b(outside|outdoors?|street|sidewalk|patio|terrace|storefront|entrance|parking|sky|sunset|sunrise|walking up|out front)\b/.test(d) ? ["outside", "inside", "other", "food"]
+    : /\b(latte|coffee|cup|mug|plate|food|drink|meal|dessert|pastry|cake|sandwich|cocktail|beer|wine|menu|order)\b/.test(d) ? ["food", "inside", "other", "outside"]
+    : ["inside", "other", "food", "outside"];
+  var idx = pics.map(function(_, i){ return i; }).sort(function(x, y){ return want.indexOf(kinds[x]) - want.indexOf(kinds[y]) || x - y; });
+  return idx.slice(0, 2).map(function(i){ return pics[i]; });
+}
 async function placePics(ch, w){
   var isHome = w.kind === "home", h = ch.home || {};
   var key = isHome ? "h:" + ch.id + ":" + (h.addr || h.lat) : "p:" + (w.place.osm || w.place.name);
   if (PLACEPIC[key]) return PLACEPIC[key];
+  var kept = await pdbGet(key);
+  if (kept && kept.pics && kept.pics.length && Date.now() - (kept.at || 0) < 90 * 864e5 && (isHome || placeInfoOf(w.place) || !gmapsKey())) return (PLACEPIC[key] = kept);
   var label = isHome ? "the street outside their home" + (h.street ? " on " + h.street : "") : w.place.name;
   var pics = [], src = "";
   try {
     if (gmapsKey()) {
-      if (!isHome) { pics = await googlePlacePics(w.place, 2); src = "Google Maps photos"; }
+      if (!isHome) { pics = await googlePlacePics(w.place, 5); src = "Google Maps photos"; }
       if (!pics.length) {
         var sv = await streetViewPic(isHome && h.addr ? h.addr + (h.city ? ", " + h.city : "") + (h.zip ? " " + h.zip : "") : w.lat + "," + w.lon);
         if (sv) { pics = [sv]; src = "Street View"; if (!isHome) label = "the street outside " + w.place.name; }
@@ -2212,7 +2291,12 @@ async function placePics(ch, w){
   }
   L("img", pics.length ? pics.length + " real picture" + (pics.length > 1 ? "s" : "") + " of " + label + " from " + src
                        : "no real picture found for " + label, true);
-  return (PLACEPIC[key] = {pics: pics, label: label, home: isHome});
+  var rec = PLACEPIC[key] = {pics: pics, label: label, home: isHome, kinds: [], at: Date.now()};
+  if (pics.length) {
+    pdbPut(key, rec);
+    if (!isHome) placeKinds(pics).then(function(k){ if (k.length) { rec.kinds = k; pdbPut(key, rec); L("img", "pictures of " + label + " show: " + k.join(", ")); } });
+  }
+  return rec;
 }
 /* is the photo being asked for one taken where they are right now? A
    throwback, a picture of somewhere else, a screenshot — those keep their own
@@ -2238,7 +2322,7 @@ function placeRefs(ch, desc, cid, cb){
     if (!r[0].pics.length) { fin(); return; }
     if (!r[1]) { L("img", "the photo isn't of where they are now — not using the real pictures of " + r[0].label, true); fin(); return; }
     /* indoors at home, Street View is only the outside of the building */
-    fin(r[0].pics, r[0].label + (r[0].home ? " (only use it if the photo is outdoors or shows a window view; an indoor photo keeps its own room)" : ""));
+    fin(placePickFor(r[0], desc), r[0].label + (r[0].home ? " (only use it if the photo is outdoors or shows a window view; an indoor photo keeps its own room)" : ""));
   }).catch(function(){ fin(); });
 }
 function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
@@ -2259,7 +2343,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
       "the surroundings and background — from a new, natural angle, not a copy of that photo's framing, and without " +
       "any people who appear in it." : "";
     var withRefs = (faces ? "The same person as in the " + (locs.length ? "first " + (faces > 1 ? faces + " reference photos" : "reference photo")
-        : "reference photo" + (faces > 1 ? "s" : "")) + ", in this pose and scene: " : "") + scene + locNote;
+        : "reference photo" + (faces > 1 ? "s" : "")) + ", in this pose and scene: " : "") + scene + locNote + (promptOverride != null ? "" : wxForPhoto(ch));
     /* why each attempt failed, and the last prompt actually sent — so a photo
        that never arrives leaves one entry saying why and what was asked,
        instead of a bare "gave up" far below the prompt it was about */
@@ -5075,9 +5159,43 @@ function renderModelUI(){
     S.adult = !S.adult; save(); renderModelUI();
   };
 }
+/* the real picture of where they are: behind the chat header and the call screen,
+   and as a card in the chat the first time they are found there that day */
+var PLSHOW = {};
+function placeShow(c){
+  var hd = document.querySelector("#v-chat .subhead"), cv = $("v-call");
+  function clear(){ if (hd) hd.classList.remove("haspl"); PLSHOW.key = ""; }
+  if (!c || c.grp || c.duo || !c.home || !(gmapsKey() || braveKey())) { clear(); return; }
+  var w = null; try { w = whereAt(c); } catch (e) {}
+  if (!w || w.kind !== "place") { clear(); if (cv && !(CALL && CALL.ch === c)) cv.classList.remove("haspl"); return; }
+  var key = placeKeyOf(w.place), tag = c.id + "|" + key;
+  if (PLSHOW.key === tag || PLSHOW.busy === tag) return;
+  /* a place with no picture, or a lookup that failed, is not asked about again for a while */
+  PLSHOW.miss = PLSHOW.miss || {};
+  if (Date.now() - (PLSHOW.miss[tag] || 0) < 15 * 6e4) { clear(); return; }
+  PLSHOW.busy = tag; clear();
+  placePics(c, w).then(function(rec){
+    if (PLSHOW.busy === tag) PLSHOW.busy = "";
+    if (!rec || !rec.pics || !rec.pics.length) { PLSHOW.miss[tag] = Date.now(); return; }
+    var url = 'url("' + rec.pics[0] + '")';
+    if (CALL && CALL.ch === c && cv) { cv.style.setProperty("--plpic", url); cv.classList.add("haspl"); }
+    if (cur !== c.id) return;
+    PLSHOW.key = tag;
+    if (hd) { hd.style.setProperty("--plpic", url); hd.classList.add("haspl"); }
+    var day = ymd(new Date(storyNow())), mark = key + "|" + day;
+    if (c.plCard !== mark && chatMode(c.id) !== "person") {
+      c.plCard = mark;
+      (S.msgs[c.id] = S.msgs[c.id] || []).push({who: "time", text: c.name + " is at " + w.place.name, ts: Date.now(), st: storyNow(), by: null, react: null, img: null,
+        place: {key: key, name: w.place.name, addr: w.place.addr || ""}});
+      save(); renderStream();
+    }
+    updateChatStat();
+  }).catch(function(){ if (PLSHOW.busy === tag) PLSHOW.busy = ""; PLSHOW.miss[tag] = Date.now(); });
+}
 function updateChatStat(){
   if (!cur) return;
   var c = getConvo(cur); if (!c || c.grp) return;
+  placeShow(c);
   var el = $("chat-stat");
   if (glmReady()) {
     var pr = presence(c);
@@ -5922,6 +6040,18 @@ function renderStream(){
   var all = S.msgs[cur] || [], lastMe = -1;
   for (var li = all.length - 1; li >= 0; li--) if (all[li].who === "me") { lastMe = li; break; }
   all.forEach(function(msg, idx){
+    if (msg.who === "time" && msg.place) {
+      var pc = document.createElement("div"); pc.className = "plcard";
+      var inf = (S.placeInfo || {})[msg.place.key];
+      pc.innerHTML = '<img alt=""><div class="plt"><div class="plk">' + esc(c.name.split(/\s+/)[0]) + ' is here</div><b>' + esc(msg.place.name) + '</b>' +
+        '<small>' + esc([inf && inf.type, msg.place.addr].filter(Boolean).join(" · ")) + '</small></div>';
+      (function(im, key){
+        var set = function(rec){ if (rec && rec.pics && rec.pics[0]) im.src = rec.pics[0]; else im.style.display = "none"; };
+        if (PLACEPIC[key]) set(PLACEPIC[key]); else pdbGet(key).then(set);
+      })(pc.firstChild, msg.place.key);
+      st.appendChild(pc);
+      return;
+    }
     if (msg.who === "scene" || msg.who === "time") {
       var sc = document.createElement("div"); sc.className = "day";
       sc.innerHTML = '<span class="msr" style="font-size:12px">' +
@@ -8678,14 +8808,66 @@ function whereAt(ch, t){
   return {kind: "out", label: "out and about", doing: r.doing};
 }
 /* told to the character: where they are standing, and the places they know */
+/* what the venue is really like, from its own listing: so they talk about the place that exists */
+function placeKnow(pl){
+  var i = placeInfoOf(pl); if (!i) return "";
+  var bits = [];
+  if (i.type) bits.push("it is a " + i.type.toLowerCase());
+  if (i.sum) bits.push(i.sum.replace(/[.\s]+$/, ""));
+  if (i.price) bits.push(i.price);
+  if (i.rating && i.n) bits.push("rated " + i.rating + " by " + i.n + " people");
+  var day = new Date(storyNow()).getDay(), hrs = (i.hours || [])[(day + 6) % 7];
+  if (hrs) bits.push("hours today: " + hrs.replace(/^[A-Za-z]+:\s*/, ""));
+  var p = bits.length ? "What " + pl.name + " is really like: " + bits.join("; ") + ". " : "";
+  if ((i.said || []).length) p += "Things people say about it: " + i.said.map(function(x){ return "“" + x + "”"; }).join(" ") + " ";
+  return p ? p + "You know this place as someone who goes there: let these details come up naturally (what you ordered, the queue, the seat by the window), never recite them. " : "";
+}
+/* ---- the real weather where they are ---- */
+var WX = {};
+var WX_WORD = {0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "overcast", 45: "foggy", 48: "foggy", 51: "light drizzle", 53: "drizzle", 55: "heavy drizzle",
+  56: "freezing drizzle", 57: "freezing drizzle", 61: "light rain", 63: "rain", 65: "heavy rain", 66: "freezing rain", 67: "freezing rain", 71: "light snow", 73: "snow", 75: "heavy snow",
+  77: "snow", 80: "rain showers", 81: "rain showers", 82: "heavy rain showers", 85: "snow showers", 86: "heavy snow showers", 95: "a thunderstorm", 96: "a thunderstorm with hail", 99: "a thunderstorm with hail"};
+function wxAt(lat, lon){
+  if (!lat || !lon || !clockLive()) return null;            // a story set at another time has its own weather
+  var key = (+lat).toFixed(1) + "," + (+lon).toFixed(1), c = WX[key];
+  if (!c || (Date.now() - c.at > 30 * 6e4 && !c.busy)) {
+    c = WX[key] = c || {at: 0}; c.busy = true;
+    fetch("https://api.open-meteo.com/v1/forecast?latitude=" + (+lat).toFixed(3) + "&longitude=" + (+lon).toFixed(3) +
+      "&current=temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m&daily=sunrise,sunset&timezone=auto&forecast_days=1")
+      .then(function(r){ return r.json(); }).then(function(j){
+        var cu = j && j.current; c.busy = false; if (!cu) return;
+        c.at = Date.now(); c.t = cu.temperature_2m; c.feel = cu.apparent_temperature; c.code = cu.weather_code; c.day = !!cu.is_day; c.wind = cu.wind_speed_10m;
+        c.rise = ((j.daily || {}).sunrise || [])[0] || ""; c.set = ((j.daily || {}).sunset || [])[0] || "";
+        L("world", "weather at " + key + ": " + wxWords(c));
+      }).catch(function(){ c.busy = false; });
+  }
+  return c && c.at && Date.now() - c.at < 3 * 36e5 ? c : null;
+}
+function wxWords(c){
+  var f = Math.round(c.t * 9 / 5 + 32), us = /^en-US/i.test(navigator.language || "");
+  var temp = us ? f + "°F" : Math.round(c.t) + "°C";
+  var hm = function(iso){ var m = String(iso).match(/T(\d{2}):(\d{2})/); if (!m) return ""; var h = +m[1]; return us ? ((h % 12) || 12) + ":" + m[2] + (h < 12 ? " am" : " pm") : m[1] + ":" + m[2]; };
+  return (WX_WORD[c.code] || "unsettled") + ", " + temp + (Math.abs(c.feel - c.t) >= 4 ? " (feels " + (us ? Math.round(c.feel * 9 / 5 + 32) + "°F" : Math.round(c.feel) + "°C") + ")" : "") +
+    (c.wind >= 30 ? ", windy" : "") + (c.day ? ", daylight" + (hm(c.set) ? " until about " + hm(c.set) : "") : ", dark out" + (hm(c.rise) ? " (sunrise about " + hm(c.rise) + ")" : ""));
+}
+function wxLine(w, area){
+  var lat = (w && w.lat) || (area && area.lat), lon = (w && w.lon) || (area && area.lon), c = wxAt(lat, lon);
+  return c ? "The real weather where you are right now: " + wxWords(c) + ". It is simply the weather you are living in — it shows in what you wear, your mood and your plans, and you mention it only as anyone would. " : "";
+}
+function wxForPhoto(ch){
+  try { var w = whereAt(ch), a = areaOf(ch), c = wxAt((w && w.lat) || (a && a.lat), (w && w.lon) || (a && a.lon));
+    return c ? " Real conditions outside at this moment: " + (WX_WORD[c.code] || "unsettled") + ", " + (c.day ? "daytime" : "night, dark outside") + ". Anything outdoors or seen through a window matches that." : ""; }
+  catch (e) { return ""; }
+}
 function placeBlock(ch, t){
   var w = whereAt(ch, t); if (!w) return "";
   var area = areaOf(ch), p = "";
   if (area) p += "You live in " + area.name + ". ";
   if (w.kind === "place")
     p += "Right now you are at " + w.place.name + (w.place.addr ? " (" + w.place.addr + ")" : "") +
-      (w.place.what ? " — " + w.place.what : "") + ". ";
+      (w.place.what ? " — " + w.place.what : "") + ". " + placeKnow(w.place);
   else if (w.kind === "home") p += "Right now you are at home. ";
+  p += wxLine(w, area);
   if (ch.home.addr || ch.home.street)
     p += "Your home address is " + (ch.home.addr || "on " + ch.home.street) + (ch.home.hood ? ", " + ch.home.hood : "") +
       (ch.home.city ? ", " + ch.home.city : "") + (ch.home.zip ? " " + ch.home.zip : "") +
@@ -11636,6 +11818,8 @@ function callScreen(ch){
   setAvatar($("call-av"), ch);
   $("call-name").textContent = ch.name;
   $("call-time").textContent = "00:00"; $("call-cap").innerHTML = ""; $("call-lat").textContent = "";
+  $("v-call").classList.remove("haspl"); PLSHOW.key = ""; PLSHOW.busy = "";
+  setTimeout(function(){ try { placeShow(ch); } catch (e) {} }, 50);
   $("call-mute").classList.remove("on"); $("call-mute").querySelector(".msr").textContent = "mic";
   $("call-voice").textContent = "Voice: " + voiceLabel(ch);
 }
