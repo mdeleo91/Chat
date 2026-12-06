@@ -1,6 +1,6 @@
 {
-  "versionCode": 285,
-  "versionName": "0.99.70",
+  "versionCode": 286,
+  "versionName": "0.99.71",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Real places: characters know what the venue they are at is actually like, see the real weather there, and their photos pick the right real pictures of the place. The chat shows a card and header backdrop of where they are. Also fixes the chat header layout."
+  "notes": "Spending: a new table under Settings shows what each service has cost — Z.ai, Grok, ElevenLabs, Google Maps and Brave — this month or all time, with prices you can correct."
 }

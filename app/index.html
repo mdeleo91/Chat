@@ -508,6 +508,24 @@
   .infocard{margin:10px 16px;background:var(--card);border:1px solid var(--line);border-radius:14px;
     padding:14px;font-size:13.5px;line-height:1.55;display:none}
   .infocard.on{display:block}
+  .spseg{display:flex;gap:6px;margin:2px 0 10px}
+  .spseg button{flex:1;padding:8px 6px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--mist);font:inherit;font-size:13px;font-weight:700}
+  .spseg button.on{background:var(--acc-deep);border-color:var(--acc-deep);color:#fff}
+  .spg{display:flex;align-items:baseline;gap:8px;padding:12px 0 4px;border-top:1px solid var(--line);font-size:14px;font-weight:800}
+  .spg:first-of-type{border-top:none}
+  .spg .w{flex:1;min-width:0}
+  .spg .w small{font-weight:600;color:var(--mist);font-size:12px;margin-left:6px}
+  .spl{display:flex;align-items:baseline;gap:8px;padding:4px 0;font-size:13px}
+  .spl .w{flex:1;min-width:0}
+  .spl .w span{display:block;color:var(--mist);font-size:12px;margin-top:1px}
+  .spl .c,.spg .c,.sptot .c{flex-shrink:0;font-variant-numeric:tabular-nums}
+  .spl .c{color:var(--mist)}
+  .sptot{display:flex;gap:8px;padding:12px 0 6px;margin-top:8px;border-top:2px solid var(--line);font-size:16px;font-weight:800}
+  .sptot .w{flex:1}
+  .spnote{font-size:12px;color:var(--mist);line-height:1.45;padding:6px 0}
+  .sprate{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:12.5px}
+  .sprate label{flex:1;min-width:0}
+  .sprate input{width:84px;flex-shrink:0;padding:7px 8px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:13px;text-align:right}
   /* the engine settings were one unbroken wall of inputs; each block is now a
      row you open, so the screen shows what you have rather than everything */
   .accbtn{width:100%;display:flex;align-items:center;gap:12px;padding:12px 4px;
@@ -916,6 +934,9 @@ div.vpick{justify-content:center}
         <button class="srow" id="set-model"><span class="ic msr">package_2</span><span class="lbl">Engines &amp; keys</span>
           <span class="val" id="set-model-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="infocard" id="modelcard"></div>
+        <button class="srow" id="set-spend"><span class="ic msr">history_edu</span><span class="lbl">Spending</span>
+          <span class="val" id="set-spend-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <div class="infocard" id="spendcard"></div>
         <div class="sechead">CHARACTERS</div>
         <button class="srow" id="set-rel"><span class="ic msr">person</span><span class="lbl">Relationships</span>
           <span class="val" id="set-rel-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
@@ -1917,6 +1938,282 @@ var SEED_GROUP = {id:"g-fam", grp:true, name:"Family", ring:"#22C55E",
 function matureActive(){ return !!S.adult; }
 
 var REMOTE = {remote:true};
+/* ---- spending ----
+   Every paid service is counted at the one place all requests pass through, so
+   nothing the app sends goes unmetered. Counts are kept per calendar month,
+   because the free allowances (Google, Brave) are monthly. Prices are the
+   published list prices, editable, since plans and discounts differ. */
+var SPEND = null, SPEND_T = 0;
+var SPEND_RATES = [
+  ["zin", 1.40, "Z.ai input · $ per 1M tokens"],
+  ["zcache", 0.26, "Z.ai repeated (cached) input · $ per 1M tokens"],
+  ["zout", 4.40, "Z.ai output · $ per 1M tokens"],
+  ["zsearch", 0.01, "Z.ai web search · $ each"],
+  ["ximg", 0.04, "Grok picture · $ each"],
+  ["ximgin", 0.01, "Grok reference picture · $ each"],
+  ["xin", 1.25, "Grok photo reader input · $ per 1M tokens"],
+  ["xout", 2.50, "Grok photo reader output · $ per 1M tokens"],
+  ["ecred", 0.22, "ElevenLabs · $ per 1,000 credits on your plan"],
+  ["eag", 300, "ElevenLabs natural call · credits per minute"],
+  ["etts", 0.5, "ElevenLabs spoken character · credits each"],
+  ["estt", 30, "ElevenLabs classic-call listening · credits per minute"],
+  ["edes", 3, "ElevenLabs voice design · credits per sample character"],
+  ["gsearch", 40, "Google place lookup · $ per 1,000"],
+  ["gphoto", 7, "Google place photo · $ per 1,000"],
+  ["gstreet", 7, "Google Street View · $ per 1,000"],
+  ["brave", 5, "Brave picture search · $ per 1,000"]
+];
+var SPEND_FREE = {gsearch: 1000, gphoto: 1000, gstreet: 10000, brave$: 5};
+function spendLoad(){
+  if (SPEND) return SPEND;
+  try { SPEND = JSON.parse(localStorage.getItem("pocketai-spend") || "null"); } catch (e) {}
+  if (!SPEND || !SPEND.m) SPEND = {since: Date.now(), m: {}, rates: {}};
+  SPEND.rates = SPEND.rates || {};
+  return SPEND;
+}
+function spendSave(){ try { localStorage.setItem("pocketai-spend", JSON.stringify(spendLoad())); } catch (e) {} }
+function spendMonth(){ var d = new Date(); return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2); }
+function spendAdd(k, n){
+  n = +n; if (!(n > 0)) return;
+  var s = spendLoad(), mk = spendMonth(), b = s.m[mk] || (s.m[mk] = {});
+  b[k] = (b[k] || 0) + n;
+  clearTimeout(SPEND_T); SPEND_T = setTimeout(spendSave, 1200);
+}
+function spendRate(k){
+  var o = spendLoad().rates[k];
+  if (typeof o === "number" && o >= 0) return o;
+  for (var i = 0; i < SPEND_RATES.length; i++) if (SPEND_RATES[i][0] === k) return SPEND_RATES[i][1];
+  return 0;
+}
+/* the answer as it arrived, even when the app stopped listening half-way —
+   what was already sent is still billed */
+function spendRead(r, done){
+  var txt = "";
+  try {
+    if (!r || typeof r.clone !== "function" || !r.body) { done(txt); return; }
+    var rd = r.clone().body.getReader(), dec = new TextDecoder();
+    (function pump(){
+      rd.read().then(function(x){
+        if (x.done) { done(txt); return; }
+        txt += dec.decode(x.value, {stream: true});
+        pump();
+      }).catch(function(){ done(txt); });
+    })();
+  } catch (e) { done(txt); }
+}
+function spendUsage(txt){
+  var re = /"usage"\s*:\s*\{/g, m, at = -1;
+  while ((m = re.exec(txt))) at = m.index + m[0].length - 1;
+  if (at < 0) return null;
+  for (var d = 0, i = at; i < txt.length; i++) {
+    if (txt[i] === "{") d++;
+    else if (txt[i] === "}" && !--d) break;
+  }
+  try { return JSON.parse(txt.slice(at, i + 1)); } catch (e) { return null; }
+}
+/* tokens for one chat request: the service's own count when it sends one,
+   otherwise a count from the length of what went out and came back */
+function spendTokens(pre, body, txt){
+  var u = spendUsage(txt);
+  if (u && (u.prompt_tokens || u.completion_tokens)) {
+    var det = u.prompt_tokens_details || {}, cached = Math.min(+det.cached_tokens || 0, +u.prompt_tokens || 0);
+    spendAdd(pre + "in", (+u.prompt_tokens || 0) - cached);
+    if (pre === "z") spendAdd("zcache", cached); else spendAdd(pre + "in", cached);
+    spendAdd(pre + "out", +u.completion_tokens || 0);
+    return;
+  }
+  var pics = 0, plain = String(body || "").replace(/data:image\/[^"\\]+/g, function(){ pics++; return ""; });
+  var out = 0, re = /"(?:reasoning_)?content"\s*:\s*"((?:[^"\\]|\\.)*)"/g, m;
+  while ((m = re.exec(txt))) out += m[1].length;
+  spendAdd(pre + "in", Math.round(plain.length / 4) + pics * 800);
+  spendAdd(pre + "out", Math.round(out / 4));
+  spendAdd(pre + "est", 1);
+}
+function spendSee(url, o, p){
+  var body = o && typeof o.body === "string" ? o.body : "";
+  function jb(){ try { return JSON.parse(body) || {}; } catch (e) { return {}; } }
+  function ok(fn){ p.then(function(r){ if (r && r.ok) fn(r); }).catch(function(){}); }
+  if (url.indexOf("api.z.ai/") >= 0) {
+    if (/\/web_search/.test(url)) ok(function(){ spendAdd("zsearch", 1); });
+    else if (/chat\/completions/.test(url)) ok(function(r){
+      /* a search the model ran by itself rides along on the reply */
+      spendRead(r, function(txt){ spendTokens("z", body, txt); if (/"web_search"\s*:\s*\[\s*\{/.test(txt)) spendAdd("zsearch", 1); });
+    });
+  } else if (url.indexOf("api.x.ai/") >= 0) {
+    if (/\/images\//.test(url)) ok(function(){
+      var j = jb();
+      spendAdd("ximg", +j.n || 1);
+      if (/\/edits/.test(url)) spendAdd("ximgin", Array.isArray(j.images) ? j.images.length : 1);
+    });
+    else if (/chat\/completions/.test(url)) ok(function(r){ spendRead(r, function(txt){ spendTokens("x", body, txt); }); });
+  } else if (url.indexOf("places.googleapis.com/") >= 0) {
+    if (/places:searchText/.test(url)) ok(function(){ spendAdd("gsearch", 1); });
+    else if (/\/media\?/.test(url)) ok(function(){ spendAdd("gphoto", 1); });
+  } else if (url.indexOf("api.search.brave.com/") >= 0) {
+    ok(function(){ spendAdd("brave", 1); });
+  } else if (url.indexOf("api.elevenlabs.io/") >= 0) {
+    if (/\/v1\/text-to-speech\//.test(url)) ok(function(){ spendAdd("ettsc", String(jb().text || "").length); });
+    else if (/\/v1\/text-to-voice\/design/.test(url)) ok(function(){ spendAdd("edesc", String(jb().text || "").length); });
+  } else if (url.indexOf("api.open-meteo.com/") >= 0) {
+    ok(function(){ spendAdd("wx", 1); });
+  } else if (url.indexOf("photon.komoot.io/") >= 0) {
+    ok(function(){ spendAdd("geo", 1); });
+  }
+}
+(function(){
+  var F = window.fetch;
+  if (!F) return;
+  window.fetch = function(u, o){
+    var p = F.apply(this, arguments);
+    try { spendSee(typeof u === "string" ? u : String((u && u.url) || u || ""), o || {}, p); } catch (e) {}
+    return p;
+  };
+})();
+/* one month's counts -> what each line used and cost */
+function spendMonthCost(b){
+  function n(k){ return +b[k] || 0; }
+  var cr = spendRate("ecred") / 1000;
+  var ag = n("eags") / 60 * spendRate("eag"), tts = n("ettsc") * spendRate("etts"),
+      stt = n("estts") / 60 * spendRate("estt"), des = n("edesc") * spendRate("edes");
+  return {
+    ztext: (n("zin") * spendRate("zin") + n("zcache") * spendRate("zcache") + n("zout") * spendRate("zout")) / 1e6,
+    zsearch: n("zsearch") * spendRate("zsearch"),
+    ximg: n("ximg") * spendRate("ximg") + n("ximgin") * spendRate("ximgin"),
+    xread: (n("xin") * spendRate("xin") + n("xout") * spendRate("xout")) / 1e6,
+    eag: ag * cr, etts: tts * cr, estt: stt * cr, edes: des * cr,
+    ecredits: ag + tts + stt + des,
+    gsearch: Math.max(0, n("gsearch") - SPEND_FREE.gsearch) / 1000 * spendRate("gsearch"),
+    gphoto: Math.max(0, n("gphoto") - SPEND_FREE.gphoto) / 1000 * spendRate("gphoto"),
+    gstreet: Math.max(0, n("gstreet") - SPEND_FREE.gstreet) / 1000 * spendRate("gstreet"),
+    brave: Math.max(0, n("brave") / 1000 * spendRate("brave") - SPEND_FREE.brave$)
+  };
+}
+function spendCalc(all){
+  var s = spendLoad(), keys = all ? Object.keys(s.m) : [spendMonth()], n = {}, c = {};
+  keys.forEach(function(mk){
+    var b = s.m[mk] || {}, mc = spendMonthCost(b), k;
+    for (k in b) n[k] = (n[k] || 0) + (+b[k] || 0);
+    for (k in mc) c[k] = (c[k] || 0) + mc[k];
+  });
+  c.z = (c.ztext || 0) + (c.zsearch || 0);
+  c.x = (c.ximg || 0) + (c.xread || 0);
+  c.e = (c.eag || 0) + (c.etts || 0) + (c.estt || 0) + (c.edes || 0);
+  c.g = (c.gsearch || 0) + (c.gphoto || 0) + (c.gstreet || 0);
+  c.total = c.z + c.x + c.e + c.g + (c.brave || 0);
+  return {n: n, c: c};
+}
+function spendMoney(v){
+  v = +v || 0;
+  if (v <= 0) return "$0.00";
+  if (v < 0.01) return "under 1¢";
+  return "$" + v.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+function spendNum(v, exact){
+  v = Math.round(+v || 0);
+  if (exact) return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  if (v >= 1e6) return (v / 1e6).toFixed(v >= 1e7 ? 1 : 2) + "M";
+  if (v >= 1e4) return Math.round(v / 1000) + "K";
+  return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+function spendMins(secs){
+  secs = Math.round(+secs || 0);
+  if (!secs) return "0 min";
+  if (secs < 60) return secs + " s";
+  var m = Math.round(secs / 60);
+  return m >= 60 ? Math.floor(m / 60) + " h " + (m % 60) + " min" : m + " min";
+}
+var SPEND_UI = {all: false, edit: false, el: null, elAt: 0};
+function spendVal(){
+  var v = $("set-spend-val"); if (v) v.textContent = spendMoney(spendCalc(false).c.total) + " this month";
+}
+function spendRender(){
+  spendVal();
+  var card = $("spendcard");
+  if (!card || !card.classList.contains("on")) return;
+  var s = spendLoad(), r = spendCalc(SPEND_UI.all), n = r.n, c = r.c, h = "";
+  function N(k){ return +n[k] || 0; }
+  function grp(name, sub, cost){ return '<div class="spg"><div class="w">' + esc(name) + '<small>' + esc(sub) + '</small></div><div class="c">' + spendMoney(cost) + '</div></div>'; }
+  function line(label, used, cost, free){
+    return '<div class="spl"><div class="w">' + esc(label) + '<span>' + esc(used) + '</span></div><div class="c">' + (free ? "free" : spendMoney(cost)) + '</div></div>';
+  }
+  function times(k, one, many){ var v = N(k); return spendNum(v) + " " + (v === 1 ? one : many); }
+  h += '<div class="spseg"><button data-sp="month"' + (SPEND_UI.all ? "" : ' class="on"') + '>This month</button>' +
+       '<button data-sp="all"' + (SPEND_UI.all ? ' class="on"' : "") + '>All time</button></div>';
+
+  h += grp("Z.ai", "replies, memory, thinking", c.z);
+  h += line("Text model", spendNum(N("zin")) + " tokens in · " + spendNum(N("zcache")) + " repeated · " + spendNum(N("zout")) + " out" +
+            (N("zest") ? " · partly counted by length" : ""), c.ztext);
+  h += line("Web searches", times("zsearch", "search", "searches"), c.zsearch);
+
+  h += grp("xAI · Grok", "pictures", c.x);
+  h += line("Pictures painted", times("ximg", "picture", "pictures") + (N("ximgin") ? " · " + times("ximgin", "reference", "references") : ""), c.ximg);
+  h += line("Reading photos", spendNum(N("xin")) + " tokens in · " + spendNum(N("xout")) + " out", c.xread);
+
+  h += grp("ElevenLabs", "≈ " + spendNum(c.ecredits) + " credits", c.e);
+  h += line("Natural calls", spendMins(N("eags")), c.eag);
+  h += line("Classic calls · voice", spendNum(N("ettsc")) + " characters spoken (calls and voice samples)", c.etts);
+  h += line("Classic calls · listening", spendMins(N("estts")), c.estt);
+  h += line("Voice design", times("edesc", "sample character", "sample characters"), c.edes);
+  if (SPEND_UI.el)
+    h += '<div class="spnote">ElevenLabs’ own count: <b style="display:inline;color:var(--ink)">' + spendNum(SPEND_UI.el.used, 1) + ' of ' + spendNum(SPEND_UI.el.limit, 1) +
+         ' credits</b> used this billing period' + (SPEND_UI.el.reset ? ", resets " + new Date(SPEND_UI.el.reset * 1000).toLocaleDateString(undefined, {month: "short", day: "numeric"}) : "") +
+         (SPEND_UI.el.tier ? " · " + esc(SPEND_UI.el.tier) + " plan" : "") + '. That figure is exact and covers everything on the account, not only this app.</div>';
+
+  h += grp("Google Maps", "real places", c.g);
+  h += line("Place lookups", times("gsearch", "lookup", "lookups") + " · first 1,000 a month free", c.gsearch);
+  h += line("Place photos", times("gphoto", "photo", "photos") + " · first 1,000 a month free", c.gphoto);
+  h += line("Street View", times("gstreet", "view", "views") + " · first 10,000 a month free", c.gstreet);
+
+  h += grp("Brave Search", "pictures looked up", c.brave);
+  h += line("Picture searches", times("brave", "search", "searches") + " · first $5 a month free", c.brave);
+
+  h += grp("No charge", "", 0);
+  h += line("Weather · Open-Meteo", times("wx", "check", "checks"), 0, true);
+  h += line("Addresses and maps · Photon, OpenStreetMap", times("geo", "lookup", "lookups"), 0, true);
+
+  h += '<div class="sptot"><div class="w">Total' + (SPEND_UI.all ? "" : " this month") + '</div><div class="c">' + spendMoney(c.total) + '</div></div>';
+  h += '<div class="spnote">Counted on this device since ' + new Date(s.since).toLocaleDateString(undefined, {year: "numeric", month: "short", day: "numeric"}) +
+       '. These are estimates from list prices — your invoices are the real figure. ElevenLabs is billed in credits you have already paid for with your plan, so its dollars show what the credits used are worth. ' +
+       'On natural calls that think with your own text model, ElevenLabs talks to Z.ai directly, so those tokens are counted by length.</div>';
+  h += '<div class="srvbtns"><button class="use" data-sp="edit">' + (SPEND_UI.edit ? "Hide prices" : "Edit prices") + '</button>' +
+       '<button class="use" data-sp="reset">Start over</button></div>';
+  if (SPEND_UI.edit) {
+    h += '<div class="spnote">Set these to what your own plans charge.</div>';
+    SPEND_RATES.forEach(function(x){
+      h += '<div class="sprate"><label>' + esc(x[2]) + '</label><input inputmode="decimal" data-rate="' + x[0] + '" value="' + spendRate(x[0]) + '"></div>';
+    });
+    h += '<div class="srvbtns"><button class="use" data-sp="defaults">Back to list prices</button></div>';
+  }
+  card.innerHTML = h;
+  var bs = card.querySelectorAll("[data-sp]");
+  for (var i = 0; i < bs.length; i++) bs[i].onclick = function(){
+    var k = this.dataset.sp;
+    if (k === "month") SPEND_UI.all = false;
+    else if (k === "all") SPEND_UI.all = true;
+    else if (k === "edit") SPEND_UI.edit = !SPEND_UI.edit;
+    else if (k === "defaults") { s.rates = {}; spendSave(); }
+    else if (k === "reset") {
+      if (!confirm("Clear the spending count and start again from today? Your prices are kept.")) return;
+      s.m = {}; s.since = Date.now(); spendSave();
+    }
+    spendRender();
+  };
+  var ins = card.querySelectorAll("[data-rate]");
+  for (var j = 0; j < ins.length; j++) ins[j].onchange = function(){
+    var v = parseFloat(String(this.value).replace(",", "."));
+    if (isFinite(v) && v >= 0) s.rates[this.dataset.rate] = v; else delete s.rates[this.dataset.rate];
+    spendSave(); spendRender();
+  };
+  /* the one exact number available: what ElevenLabs itself has counted */
+  if (elevenKey() && Date.now() - SPEND_UI.elAt > 60000) {
+    SPEND_UI.elAt = Date.now();
+    elJSON("/v1/user/subscription", {headers: elHeaders()}).then(function(j){
+      if (!j || typeof j.character_count !== "number") return;
+      SPEND_UI.el = {used: j.character_count, limit: j.character_limit || 0, reset: j.next_character_count_reset_unix || 0, tier: j.tier || ""};
+      spendRender();
+    }).catch(function(){});
+  }
+}
 var GLM_URL = "https://api.z.ai/api/paas/v4/chat/completions";
 var GLM_DEFAULT_MODEL = "glm-5.2";
 function glm(){
@@ -2181,6 +2478,7 @@ async function streetViewPic(loc){
   var k = gmapsKey(), q = "location=" + encodeURIComponent(loc) + "&source=outdoor&key=" + encodeURIComponent(k);
   var m = await (await fetch("https://maps.googleapis.com/maps/api/streetview/metadata?" + q)).json();
   if (!m || m.status !== "OK") { if (m && m.status && m.status !== "ZERO_RESULTS") throw new Error("Street View: " + m.status + (m.error_message ? " — " + m.error_message : "")); return null; }
+  spendAdd("gstreet", 1);
   return picData("https://maps.googleapis.com/maps/api/streetview?size=640x640&fov=90&" + q);
 }
 /* real pictures of places are kept on the device in their own small store, so a
@@ -11859,6 +12157,14 @@ function endCall(keepOpen){
   callCleanup();
   if (keepOpen !== true) hide("v-call");
   if (!secsOn) return;
+  spendAdd(c.ag ? "eags" : "estts", secsOn);
+  if (c.ag && (c.agInfo || {}).brain === "own") {
+    /* ElevenLabs called the text model itself, out of the app's sight */
+    var spoke = said.reduce(function(a, l){ return a + (l.text || "").length; }, 0);
+    spendAdd("zin", Math.round((c.turns || 0) * ((c.promptLen || 0) + spoke / 2) / 4));
+    spendAdd("zout", Math.round(spoke / 8));
+    spendAdd("zest", 1);
+  }
   var lat = c.lat.slice().sort(function(a, b){ return a - b; }), med = lat.length ? lat[Math.floor(lat.length / 2)] : 0;
   L("call", "call with " + c.ch.name + ": " + Math.floor(secsOn / 60) + "m" + ("0" + secsOn % 60).slice(-2) + ", " + c.turns + " replies" +
     (lat.length ? ", replies started in " + (med / 1000).toFixed(1) + " s typically (slowest " + (lat[lat.length - 1] / 1000).toFixed(1) + " s)" : "") +
@@ -12564,6 +12870,7 @@ function openTimelineSheet(){
 }
 function initSettings(){
   paintLockVal();
+  spendVal();
   $("set-sub").textContent = "Version " + MY_VN + (IS_APK ? "" : " · web");
   var curWs = (S.workspaces || []).filter(function(x){ return x.id === S.activeWorkspace; })[0];
   $("set-profiles-val").textContent = (curWs ? curWs.name : "Profile 1") +
@@ -13391,6 +13698,8 @@ $("me-toggle").onclick = function(){
   me.on = !meOn(); save(); renderMeToggle();
 };
 $("set-model").onclick = function(){ $("modelcard").classList.toggle("on"); renderModelUI(); };
+$("set-spend").onclick = function(){ $("spendcard").classList.toggle("on"); spendRender(); };
+window.addEventListener("pagehide", spendSave);
 $("set-themes").onclick = function(){ renderThemes(); show("v-themes"); };
 $("th-back").onclick = function(){ hide("v-themes"); initSettings(); };
 var mcards = document.querySelectorAll(".modecard");
