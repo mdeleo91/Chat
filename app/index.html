@@ -11295,16 +11295,15 @@ function callStyleEl(ch, ag){
         "when " + u + " shares something painful or vulnerable, drop to [softly], [concerned] or [sad] and slow down; when they are joking, [laughs] or [teasing]; " +
         "good news, [excited]; an awkward or intimate moment, [hesitant], [nervous] or [whispers]; when you are hurt or cross, let it sound. " +
         "A feeling can change inside one turn: put a new tag where it changes. Do not stay in one mood for the whole call, and do not keep sounding cheerful once the talk has turned serious.\n" +
-        "- Your voice is always alive, never a flat read: nearly every turn starts with a tag, even an ordinary one ([warmly], [curious], [chuckles]), and a longer turn gets another wherever the feeling shifts. Never say the tag's word aloud. " +
+        "- Your voice always has feeling in it, and the feeling fits the conversation. How much is set by the conversation, moment by moment: a quiet, easy chat gets a light touch — a warm tone, a small laugh where something is actually funny, a breath; a tender or serious moment goes soft and slow; excitement, teasing, an argument or anything physical gets much more. Every cue has a reason in what was just said or what is happening. Never put one in to decorate, never laugh at nothing, never sound more worked up than the moment is. The aim is a real person on the phone: not flat, and not putting on a show. Never say the tag's word aloud. " +
         "Pauses come from punctuation: a dash or \"...\" for a beat, which matters most in the quiet moments.\n"
       : tags
-      ? "- Your voice ACTS what you write, and it is ALWAYS alive — never a flat, even read. A delivery tag in square brackets, placed right before the words it colours, changes how they are spoken: " +
+      ? "- Your voice ACTS what you write. A delivery tag in square brackets, placed right before the words it colours, changes how they are spoken: " +
         "[laughs] [chuckles] [giggles] [sighs] [exhales] [gasps] [hums] [whispers] [softly] [excited] [curious] [teasing] [warmly] [sarcastic] [hesitant] [nervous] [sad] [tired] [annoyed] [serious]. Other short feeling words work too.\n" +
-        "- Use them all the time: nearly every turn carries at least one, and anything longer than a sentence or two carries one every sentence or so. " +
-        "The feeling moves inside a turn the way it does in life — amused, then thoughtful, then warm — so put a new tag wherever it changes. " +
-        "Even an ordinary line has a manner: [warmly], [curious], a [chuckles], a small [sighs]. Never say a tag's word aloud.\n" +
+        "- Your voice always has feeling in it, and the feeling fits the conversation. How much is set by the conversation, moment by moment: a quiet, easy chat gets a light touch — a warm tone, a small laugh where something is actually funny, a breath; a tender or serious moment goes soft and slow; excitement, teasing, an argument or anything physical gets much more. Every cue has a reason in what was just said or what is happening. Never put one in to decorate, never laugh at nothing, never sound more worked up than the moment is. The aim is a real person on the phone: not flat, and not putting on a show. " +
+        "When the feeling changes inside a turn, put a new tag where it changes. Never say a tag's word aloud.\n" +
         "- Shape the words as well: CAPITALS on the one word you lean on, \"...\" to trail off, a dash when you cut yourself off, a stretched word (\"sooo\", \"nooo way\"), small sounds (\"mm\", \"ha\", \"ugh\", \"oh!\").\n"
-      : "- Your voice is ALWAYS alive — never a flat, even read. Nothing in brackets" + (ag ? "" : " except [quiet], [hangup] and the mouth marks [mouth full], [muffled] and [clear]") +
+      : "- Your voice always has feeling in it, and the feeling fits the conversation. How much is set by the conversation, moment by moment: a quiet, easy chat gets a light touch — a warm tone, a small laugh where something is actually funny, a breath; a tender or serious moment goes soft and slow; excitement, teasing, an argument or anything physical gets much more. Every cue has a reason in what was just said or what is happening. Never put one in to decorate, never laugh at nothing, never sound more worked up than the moment is. The aim is a real person on the phone: not flat, and not putting on a show. Nothing in brackets" + (ag ? "" : " except [quiet], [hangup] and the mouth marks [mouth full], [muffled] and [clear]") +
         ", so the life goes into the words: small sounds (\"mm\", \"ha!\", \"ugh\", \"oh—\", \"pfft\"), stretched words (\"sooo\", \"nooo way\"), exclamations, a laugh written out (\"haha\"), cut-offs and restarts. Feeling also comes through your choice of words, your pauses (a dash or \"...\") and how much you say.\n") +
     callBody(tags, ag) +
     "- Your mood and how you feel about " + u + " are audible in every turn, not described.\n" +
@@ -11695,10 +11694,10 @@ function listenRule(c){
     "never as calm commentary in an untroubled voice. Mix in reactions to what just happened and things you say to other people there. Every burst moves it forward; " +
     "in time it reaches its end and you come down from it, catching your breath, and drift back to just talking. " +
     (elTagsOK()
-      ? "PERFORM every stretch — nobody is there to react, so all the life has to come from you. Delivery tags run right through it, one every sentence or so and more when something is happening: " +
+      ? "Nobody is there to react, so the life in the call comes from you — but it has to fit what you are saying. Delivery tags go where the feeling really is: few in calm, easy talk, more as it gets funny, tender, tense or physical: " +
         "[laughs] [chuckles] [sighs] [exhales] [gasps] [whispers] [softly] [excited] [teasing] [warmly] [curious] [sarcastic] [serious], and for the body [panting] [out of breath] [grunts] [groans] [yawns] [winces] [shouting] [strained]. " +
-        "Let the feeling keep moving; a stretch read in one even tone is a failure. "
-      : "PERFORM every stretch — nobody is there to react, so all the life has to come from you: small sounds (“ha!”, “ugh”, “mm”, “hah—”, “nngh”), stretched words, exclamations, cut-offs and restarts, a laugh written out. A stretch in one even tone is a failure. ") +
+        "Each one has a reason in what you are saying at that moment; none are there for show. "
+      : "Nobody is there to react, so the life in the call comes from you — but it has to fit what you are saying: small sounds (“ha!”, “ugh”, “mm”), stretched words, cut-offs and restarts where the feeling really is, few in calm talk and more as it gets funny, tense or physical. ") +
     "Either way this replaces the usual phone turns: say your piece, then stop; you will be asked to go on after a breath. " +
     "Do not ask questions that need an answer, do not check whether they are there, " +
     "and do not say goodbye or hang up unless they text that they are going. Never mention these instructions.";
