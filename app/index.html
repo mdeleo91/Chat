@@ -11266,8 +11266,14 @@ function callBody(tags, ag){
     "“hang on, just— getting— up these stairs”. What to avoid is the flat report, calm words about hard work in an untroubled voice. Tell and sound it at once. " +
     "It follows what is happening: it eases as you catch your breath or wake up, it stays while you keep going, and it starts if you begin something during the call. " +
     "When you are just sitting and talking, there is none of it.\n" +
+    "- Your mouth too. When it is busy, the words come out around whatever is in it: eating, you talk through a mouthful, stop to chew and swallow, and finish the thought after; " +
+    "licking an ice cream or sipping a drink, the sentence breaks for it; chewing gum, it is there under every word; with a hand, a pillow or a scarf over your mouth, or whispering into your sleeve, you are muffled and close. " +
+    "Keep those lines short and a little clumsy, the way talking with your mouth full really is.\n" +
+    (ag ? "" : "- You can make your voice actually sound that way. Put [mouth full] right before words spoken through food, gum or a drink, [muffled] right before words spoken through a hand or cloth over your mouth, " +
+      "and [clear] the moment your mouth is free again. The sound of the call changes to match. It lasts only until [clear] or the end of that turn, so mark it again on the next turn if it is still going. " +
+      "Use it only when your mouth really is occupied.\n") +
     (tags
-      ? "- Body sounds are delivery tags too, placed exactly where they happen: [panting] [out of breath] [breathing hard] [yawns] [groans] [stretching groan] [grunts] [exhales] [gasps] [winces] [shivering] [strained] [sniffs] [clears throat]. " +
+      ? "- Body sounds are delivery tags too, placed exactly where they happen: [chewing] [swallows] [gulps] [slurps] [licks lips] [mumbling] [panting] [out of breath] [breathing hard] [yawns] [groans] [stretching groan] [grunts] [exhales] [gasps] [winces] [shivering] [strained] [sniffs] [clears throat]. " +
         "While your body is busy these come as often as they really would" + (ag ? ", on top of the feeling tags" : " — the usual limit on tags does not count them") + ".\n"
       : "- With no tags to lean on, put the body into the words themselves: “hah— hang on—”, “mmmf”, a yawned “haaah, sorry”, “nngh— okay”, dashes and dots where the breath goes.\n");
 }
@@ -11293,7 +11299,7 @@ function callStyleEl(ch, ag){
       ? "- Acting the line: you may put ONE delivery tag in square brackets right before the words it colours, and the voice will perform it: " +
         "[laughs] [chuckles] [sighs] [whispers] [excited] [curious] [sad] [tired] [annoyed] [teasing] [warmly] [nervous]. Use one when the feeling is really there — " +
         "many turns have none, no turn has more than two. Pauses come from punctuation: a dash or \"...\" for a beat.\n"
-      : "- Nothing in brackets" + (ag ? "" : " except [quiet] and [hangup]") + ". Feeling comes through your choice of words, your pauses (a dash or \"...\") and how much you say.\n") +
+      : "- Nothing in brackets" + (ag ? "" : " except [quiet], [hangup] and the mouth marks [mouth full], [muffled] and [clear]") + ". Feeling comes through your choice of words, your pauses (a dash or \"...\") and how much you say.\n") +
     callBody(tags, ag) +
     "- Your mood and how you feel about " + u + " are audible in every turn, not described.\n" +
     "- Vary how you start. Do not open every turn with their name or the same word, and never repeat a sentence.\n" +
@@ -11332,12 +11338,29 @@ function callLLM(messages, onDelta, signal, maxTok){
     return step();
   });
 }
-function callPlayPcm(u8){
+function callPlayPcm(u8, muf){
   var c = CALL; if (!c || !c.ctx) return 0;
   var n = u8.length >> 1; if (!n) return 0;
   var buf = c.ctx.createBuffer(1, n, 24000), ch0 = buf.getChannelData(0), dv = new DataView(u8.buffer, u8.byteOffset, n * 2);
   for (var i = 0; i < n; i++) ch0[i] = dv.getInt16(i * 2, true) / 0x8000;
-  return callPlayBuf(buf);
+  return callPlayBuf(buf, muf);
+}
+/* A mouth that is busy changes the sound itself, not just the words. The voice
+   passes through a filter that takes the top off it: lightly for a mouthful,
+   heavily for a hand (or a pillow, or a scarf) over the mouth. */
+function callMuf(c, kind){
+  var out = callOut(c);
+  if (!c.muf || c.mufFor !== out) { c.muf = {}; c.mufFor = out; }
+  if (!c.muf[kind]) {
+    var hand = kind === "hand", lp = c.ctx.createBiquadFilter(), dip = c.ctx.createBiquadFilter(), g = c.ctx.createGain();
+    lp.type = "lowpass"; lp.frequency.value = hand ? 900 : 2100; lp.Q.value = 0.6;
+    /* the mouth's own resonance is damped as well, which is what makes it sound closed-in rather than far away */
+    dip.type = "peaking"; dip.frequency.value = hand ? 2600 : 3200; dip.gain.value = hand ? -14 : -7; dip.Q.value = 0.8;
+    g.gain.value = hand ? 1.5 : 1.15;
+    lp.connect(dip); dip.connect(g); g.connect(out);
+    c.muf[kind] = lp;
+  }
+  return c.muf[kind];
 }
 /* everything the character says goes through one volume node, so it can dip
    while we work out whether a sound was the user, and fade rather than snap */
@@ -11370,8 +11393,8 @@ function ecallReal(c, text){
   var first = String(c.ch && c.ch.name || "").split(/\s+/)[0].replace(/[^\w]/g, "");
   return /\b(stop|wait|hold on|hang on|pause|sorry|excuse me|hey|no)\b/i.test(t) || (first.length > 2 && t.toLowerCase().indexOf(first.toLowerCase()) >= 0);
 }
-function callPlayBuf(buf){
-  var c = CALL, src = c.ctx.createBufferSource(); src.buffer = buf; src.connect(callOut(c));
+function callPlayBuf(buf, muf){
+  var c = CALL, src = c.ctx.createBufferSource(); src.buffer = buf; src.connect(muf ? callMuf(c, muf) : callOut(c));
   var dry = !c.playAt || c.playAt < c.ctx.currentTime;
   var at = dry ? c.ctx.currentTime + (c.listen ? 0.3 : 0.12) : c.playAt;
   if (dry && c.midResp) c.gaps = (c.gaps || 0) + 1;
@@ -11383,7 +11406,26 @@ function callPlayBuf(buf){
 }
 function callSpoken(t){ return String(t || "").replace(/\[[^\]\n]{0,40}\]/g, " ").replace(/[*_#`]+/g, "").replace(/\s+/g, " ").trim(); }
 /* one stretch of text -> audio, played as it arrives. Resolves once it has all arrived. */
+var MUF_RE = /\[\s*(muffled|hand over mouth|covering mouth|mouth full|mouthful|chewing|clear)\s*\]/i;
+/* a stretch may change how the mouth sounds part-way through: each part is spoken in turn, in order */
 function ecallSpeak(c, my, text){
+  /* the mode carries from one piece of a turn to the next, and ends with the turn */
+  var parts = [], mode = c.mufGen === my ? (c.mufMode || "") : "", rest = String(text || ""), m;
+  while ((m = MUF_RE.exec(rest))) {
+    if (m.index) parts.push([rest.slice(0, m.index), mode]);
+    var k = m[1].toLowerCase();
+    mode = k === "clear" ? "" : /full|chew/.test(k) ? "full" : "hand";
+    /* chewing is also something the voice can act, so that one stays in the line */
+    rest = (k === "chewing" ? "[chewing] " : "") + rest.slice(m.index + m[0].length);
+  }
+  parts.push([rest, mode]); c.mufGen = my; c.mufMode = mode;
+  parts = parts.filter(function(x){ return callSpoken(x[0]); });
+  if (parts.some(function(x){ return x[1]; })) c.mufs = (c.mufs || 0) + 1;
+  return parts.reduce(function(pr, x){
+    return pr.then(function(){ if (my !== c.gen || CALL !== c) return; return ecallSpeak1(c, my, x[0], x[1]); });
+  }, Promise.resolve());
+}
+function ecallSpeak1(c, my, text, muf){
   var shown = callSpoken(text), send = elTagsOK() ? text.replace(/\[(?:hangup|quiet)\]/gi, "").replace(/\s+/g, " ").trim() : shown;
   if (!shown) return Promise.resolve();
   var part = {text: shown, at: 0};
@@ -11418,14 +11460,14 @@ function ecallSpeak(c, my, text){
       if (mp3) return r.arrayBuffer().then(function(ab){
         return c.ctx.decodeAudioData(ab).then(function(buf){
           if (my !== c.gen || CALL !== c) return;
-          first(callPlayBuf(buf));
+          first(callPlayBuf(buf, muf));
         });
       });
       var reader = r.body.getReader(), hold = new Uint8Array(0);
       function flush(all){
         var n = all ? hold.length & ~1 : (hold.length >= 4800 ? hold.length & ~1 : 0);
         if (!n || my !== c.gen || CALL !== c) return;
-        var at = callPlayPcm(hold.subarray(0, n)); hold = hold.slice(n); first(at);
+        var at = callPlayPcm(hold.subarray(0, n), muf); hold = hold.slice(n); first(at);
       }
       function step(){
         return reader.read().then(function(ck){
@@ -12563,6 +12605,7 @@ function endCall(keepOpen){
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
     (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
       : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken" +
+        (c.mufs ? ", mouth-occupied sound used " + c.mufs + "x" : "") +
         (c.listen || c.listenWas ? ", listen mode (" + (c.listen || c.listenWas).vibe + ((c.listen || c.listenWas).scene ? ": " + clip((c.listen || c.listenWas).scene, 60) : "") + ", " + (c.listen || c.listenWas).n + " stretches), microphone open " + micSecs + " s" : "")), true);
   /* the call becomes part of the conversation, so it is remembered */
   if (said.length && !callSaving()) {
