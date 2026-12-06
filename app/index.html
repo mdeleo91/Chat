@@ -10117,7 +10117,7 @@ function callStatus(t, bad){ var el = $("call-status"); if (el) { el.textContent
    ignore it talks like someone reading a text aloud. This one is laid out
    the way the voice model's own guide asks: second person, fixed sections,
    and the manner of speaking last. What the character knows is the same. */
-function callPrompt(ch, convo, el){
+function callPrompt(ch, convo, el, hist){
   var u = userName(), me = S.profile || {}, p = "", k = "";
   p += "## Role & Persona\nYou are " + ch.name + ", " + (fill(ch.tag, ch) || "someone close to " + u) +
     ". You are a person in " + u + "'s life, on the phone with them — not an assistant.\n";
@@ -10153,22 +10153,48 @@ function callPrompt(ch, convo, el){
     "what you were in the middle of and how things stand between you. After that, follow the conversation: react to what " +
     "they actually said, tell them what is going on with you, ask things back. Do not wrap up, summarise or offer help " +
     "unless they are ending the call.\n";
-  function part(t){ if (t) k += t; }
+  /* kn: what stays the same from call to call (who they are to each other, what
+     is remembered); kv: what belongs to this moment. Natural calls put the
+     first before the conversation and the second after it, so everything up
+     to the newest messages is the same text every time and the text model's
+     context cache can reuse it. */
+  var kn = "", kv = "", vol = false;
+  function part(t){ if (t) { k += t; if (vol) kv += t; else kn += t; } }
+  function now(f){ vol = true; try { f(); } finally { vol = false; } }
   if (me.name) part("Their name is " + me.name + ".\n");
   if (me.desc && me.on !== false) part("About them: " + me.desc + "\n");
   try {
-    part(routineBlock(ch, convo)); part(placeBlock(ch)); part(lifeBlock(ch));
-    var scn = S.scenes[convo ? convo.id : ch.id];
-    if (scn) part("Current scene, set by " + u + ": " + fill(scn, ch) + "\nThe call happens inside this setting.\n");
+    now(function(){
+      part(routineBlock(ch, convo)); part(placeBlock(ch)); part(lifeBlock(ch));
+      var scn = S.scenes[convo ? convo.id : ch.id];
+      if (scn) part("Current scene, set by " + u + ": " + fill(scn, ch) + "\nThe call happens inside this setting.\n");
+    });
     var sm = S.sums[convo ? convo.id : ch.id];
     if (sm && sm.text) part("What has happened between you so far:\n" + sm.text + "\n");
     var mb = memoryBlocks(ch, convo);
     part(mb.mems); part(mb.self); part(mb.diary); part(mb.todo);
-    part(peopleBlock(ch, convo)); part(timelineBlock(ch, convo)); part(otherRooms(ch, convo));
+    part(peopleBlock(ch, convo));
+    now(function(){ part(timelineBlock(ch, convo)); part(otherRooms(ch, convo)); });
   } catch (e) { L("call", "call prompt context: " + (e && e.message || e)); }
-  k = k.replace(/ are texting\./g, " are on a voice call.");
-  if (el) k = k.replace(/text back the way someone does mid-activity: shorter/g, "talk the way someone does mid-activity: shorter")
-               .replace(/You were asleep and the phone woke you/g, "You were asleep and the call woke you");
+  function spoken(t){
+    return t.replace(/ are texting\./g, " are on a voice call.")
+      .replace(/text back the way someone does mid-activity: shorter/g, "talk the way someone does mid-activity: shorter")
+      .replace(/You were asleep and the phone woke you/g, "You were asleep and the call woke you");
+  }
+  if (el === "ag") {
+    return p + "\n## Guardrails & Escalation\nStay " + ch.name + " throughout. Speak only from what you know here and from this " +
+      "call; when you do not remember something, say so the way a person would instead of inventing it. If " + u +
+      " sounds like they are in real danger or a real emergency, drop everything else, take it seriously and urge them " +
+      "to contact emergency services or someone they trust.\n" +
+      callStyleEl(ch, true) +
+      (kn ? "\n\n## What You Know\n" + spoken(kn) : "") +
+      (hist ? "\n## Your Conversation So Far\nEverything you and " + u + " have said to each other recently, oldest first, up to the moment they called. " +
+        "This is your own memory of it: refer to it naturally, pick up threads from it, and never contradict it.\n" + hist + "\n" : "") +
+      "\n## Right Now\n" + spoken(kv) +
+      "\n## How You Sound Right Now\n" + callMoodNow(ch) + "Let this change as the call goes: if something they say lifts you, worries you or makes you laugh, your delivery follows.\n" +
+      "\nAs always on a call: spoken words only, uneven turns that open with a short first sentence, and your delivery following the moment.";
+  }
+  k = spoken(k);
   if (k) p += "\n## What You Know\n" + k;
   p += "\n## Guardrails & Escalation\nStay " + ch.name + " throughout. Speak only from what you know above and from this " +
     "call; when you do not remember something, say so the way a person would instead of inventing it. If " + u +
@@ -10428,7 +10454,7 @@ function callMoodNow(ch, convo){
 }
 function callStyleEl(ch, ag){
   var u = userName(), tags = ag ? agExpressive() : elTagsOK();
-  return "\n## How You Sound Right Now\n" + callMoodNow(ch) + "Let this change as the call goes: if something they say lifts you, worries you or makes you laugh, your delivery follows.\n" +
+  return (ag ? "" : "\n## How You Sound Right Now\n" + callMoodNow(ch) + "Let this change as the call goes: if something they say lifts you, worries you or makes you laugh, your delivery follows.\n") +
     "\n## Voice & Communication Style\n" +
     "- Everything you write is spoken aloud in your voice. Spoken words only: no markdown, lists, emojis, asterisks or stage directions.\n" +
     "- What " + u + " says reaches you through speech recognition, which mishears: wrong words that sound like the right ones, odd names, a stray word from the room. Work out what they most likely meant from the conversation and answer THAT, as if you had heard them properly. Never repeat, quote or remark on a word that makes no sense. If a line is unclear, go with the gist or the mood, or simply carry on with what you were saying. Do not say you didn't hear or didn't catch something, and do not ask them to repeat themselves.\n" +
@@ -10877,7 +10903,7 @@ function callGate(c, f){
    ("PocketAI calls") and gives it the character — prompt and voice — at the
    start of each call. If the account can't run agents, the call falls back
    to the classic listen / think / speak pipeline above. */
-var AG_VER = 3, AG_NAME = "PocketAI calls";
+var AG_VER = 4, AG_NAME = "PocketAI calls";
 /* who writes the character's words on a natural call: the app's own text
    model (the same one that texts, reached by ElevenLabs as a "custom LLM"), or
    a model ElevenLabs hosts. The own model needs its key stored as a secret in
@@ -10937,7 +10963,8 @@ function agConfig(level, llm, ttsModel, own){
   }
   /* levels, richest first; each step down drops the settings most likely to be
      refused while keeping the expressive voice for as long as possible:
-     4 everything · 3 no listening/turn/privacy extras · 2 only the voice model · 1 bare */
+     5 everything · 4 without starting to think early · 3 no listening/turn/privacy
+     extras · 2 only the voice model · 1 bare */
   var v3 = /v3/i.test(ttsModel);
   if (level >= 2) {
     cfg.conversation_config.tts = {model_id: ttsModel};
@@ -10959,6 +10986,14 @@ function agConfig(level, llm, ttsModel, own){
     cfg.conversation_config.conversation.max_duration_seconds = 7200;
     cfg.platform_settings.privacy = {record_voice: false};
   }
+  if (level >= 5) {
+    /* begin writing the answer during a likely end of turn instead of after it is certain */
+    cfg.conversation_config.turn.speculative_turn = true;
+  }
+  if (level >= 3) {
+    /* what the call log needs to say where a reply's wait went */
+    cfg.conversation_config.conversation.client_events.push("vad_score", "agent_chat_response_part");
+  }
   return cfg;
 }
 /* the account's agent, made once and remade when its settings change */
@@ -10967,13 +11002,13 @@ function agEnsure(ttsModel){
   var st = xai().elAgent, sig = [AG_VER, ttsModel, own ? "own:" + glm().model + ":" + agKeyTag() + ":" + agOwnUrl() : agLLM(), agEager(), callLang()].join("|");
   if (st && st.id && st.sig === sig) return Promise.resolve(st);
   var hosted = [[3, agLLM()], [2, agLLM()], [1, agLLM()], [1, "gemini-2.5-flash"]];
-  var tries = own ? [[4, "own"], [3, "own"], [2, "own"], [1, "own"]].concat(hosted) : [[4, agLLM()]].concat(hosted), firstErr = null, secret = null;
+  var tries = own ? [[5, "own"], [4, "own"], [3, "own"], [2, "own"], [1, "own"]].concat(hosted) : [[5, agLLM()], [4, agLLM()]].concat(hosted), firstErr = null, secret = null;
   function body(t){
     return agConfig(t[0], t[1], ttsModel, t[1] === "own" ? {url: agOwnUrl(), model: glm().model, secret: secret} : null);
   }
   if (own) return agSecret().then(function(id){ secret = id; return attempt(0); }, function(e){
     L("call", "couldn’t store the text-model key on ElevenLabs (" + (e && e.message || e) + ") — using ElevenLabs’ own model", true);
-    firstErr = e; tries = [[4, agLLM()]].concat(hosted); return attempt(0);
+    firstErr = e; tries = [[5, agLLM()], [4, agLLM()]].concat(hosted); return attempt(0);
   });
   function attempt(i){
     var t = tries[i];
@@ -10981,7 +11016,7 @@ function agEnsure(ttsModel){
     .then(function(j){
       if (!j.agent_id) throw new Error("no agent ID came back");
       if (st && st.id) fetch(EL_API + "/v1/convai/agents/" + encodeURIComponent(st.id), {method: "DELETE", headers: elHeaders()}).catch(function(){});
-      var now = xai().elAgent = {id: j.agent_id, sig: sig, level: t[0], llm: t[1] === "own" ? "your text model (" + glm().model + ")" : t[1], brain: t[1] === "own" ? "own" : "hosted", tts: t[0] >= 2 ? ttsModel : "", why: t[0] < 4 && firstErr ? clip(String(firstErr.message || ""), 160) : ""};
+      var now = xai().elAgent = {id: j.agent_id, sig: sig, level: t[0], llm: t[1] === "own" ? "your text model (" + glm().model + ")" : t[1], brain: t[1] === "own" ? "own" : "hosted", tts: t[0] >= 2 ? ttsModel : "", why: t[0] < 5 && firstErr ? clip(String(firstErr.message || ""), 160) : ""};
       save();
       /* what ElevenLabs actually stored can differ from what was asked for: read it back */
       return elJSON("/v1/convai/agents/" + encodeURIComponent(j.agent_id), {headers: elHeaders()}).then(function(g){
@@ -11028,6 +11063,16 @@ function callFade(c){
 function agEvent(c, ev){
   var t = ev.type;
   if (t === "ping") { var pe = ev.ping_event || {}; try { c.ws.send(JSON.stringify({type: "pong", event_id: pe.event_id})); } catch (e) {} return; }
+  if (t === "vad_score") {
+    /* the last moment the user was audibly speaking: the start of every wait */
+    if (((ev.vad_score_event || {}).vad_score || 0) > 0.5) c.spokeAt = Date.now();
+    return;
+  }
+  if (t === "agent_chat_response_part") {
+    var rp = ev.text_response_part || {};
+    if (c.waiting && !c.textAt && (rp.type === "start" || rp.text)) c.textAt = Date.now();
+    return;
+  }
   if (t === "conversation_initiation_metadata") {
     var md = ev.conversation_initiation_metadata_event || {};
     c.outRate = agRate(md.agent_output_audio_format, 16000); c.inRate = agRate(md.user_input_audio_format, 16000);
@@ -11041,7 +11086,15 @@ function agEvent(c, ev){
     var bin = atob(ae.audio_base_64), n = bin.length >> 1; if (!n) return;
     var buf = c.ctx.createBuffer(1, n, c.outRate), ch0 = buf.getChannelData(0);
     for (var i = 0; i < n; i++) { var v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8); ch0[i] = (v >= 0x8000 ? v - 0x10000 : v) / 0x8000; }
-    if (c.heard && c.askAt) { c.lat.push(Date.now() - c.askAt); $("call-lat").textContent = "reply started in " + ((Date.now() - c.askAt) / 1000).toFixed(1) + " s"; c.askAt = 0; }
+    if (c.heard && c.askAt) {
+      var nowT = Date.now(), from = c.stopAt && c.stopAt <= c.askAt && c.askAt - c.stopAt < 8000 ? c.stopAt : c.askAt;
+      c.lat.push(nowT - from); $("call-lat").textContent = "reply started in " + ((nowT - from) / 1000).toFixed(1) + " s";
+      /* where it went: deciding you had finished, writing the first words, voicing them */
+      var sg = c.stages = c.stages || {turn: [], think: [], voice: []};
+      if (from !== c.askAt) sg.turn.push(c.askAt - from);
+      if (c.textAt) { sg.think.push(c.textAt - c.askAt); sg.voice.push(nowT - c.textAt); }
+      c.askAt = 0; c.waiting = false;
+    }
     c.heard = false;
     callPlayBuf(buf); callPaintState();
   }
@@ -11054,6 +11107,7 @@ function agEvent(c, ev){
     var ut = String((ev.user_transcription_event || {}).user_transcript || "").trim(); if (!ut) return;
     if (!c.userLine) { c.userLine = {who: "me", id: "u" + Date.now(), text: ""}; c.lines.push(c.userLine); }
     c.userLine.text = ut; c.userLine = null; c.heard = true; c.askAt = Date.now();
+    c.stopAt = c.spokeAt || 0; c.textAt = 0; c.waiting = true;
     callCaption(); callPaintState();
   }
   else if (t === "agent_response") {
@@ -11084,6 +11138,12 @@ function agEvent(c, ev){
     c.lastErr = em; L("call", "ElevenLabs agent error: " + (ee.error_type || "") + " " + em, true);
     if (c.live) callStatus(em, true);
   }
+}
+function callStagesText(c){
+  var sg = c.stages; if (!sg) return "";
+  function med(a){ if (!a.length) return "?"; var b = a.slice().sort(function(x, y){ return x - y; }); return (b[Math.floor(b.length / 2)] / 1000).toFixed(1) + " s"; }
+  return "; of each wait, typically: noticing you had finished " + med(sg.turn) + ", text model starting to answer " + med(sg.think) + ", voice starting " + med(sg.voice) +
+    " (" + sg.think.length + " timed)" + ((c.agInfo || {}).level >= 5 ? ", early thinking on" : ", early thinking off");
 }
 function agLive(c){
   if (c.live) return;
@@ -11126,10 +11186,7 @@ function startCallAg(ch, convo){
     startCallEl(ch, convo);
   }
   var seed = ""; try { seed = callHistory(ch, convo); } catch (e) { L("call", "call history: " + (e && e.message || e)); }
-  function buildPrompt(){
-    return callPrompt(ch, convo, "ag") + (seed ? "\n\n## Your Conversation So Far\nEverything you and " + userName() + " have said to each other recently, oldest first, " +
-      "up to the moment they called. This is your own memory of it: refer to it naturally, pick up threads from it, and never contradict it.\n" + seed : "");
-  }
+  function buildPrompt(){ return callPrompt(ch, convo, "ag", seed); }
   navigator.mediaDevices.getUserMedia({audio: xai().callHQ
       ? {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}
       : {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
@@ -11270,7 +11327,7 @@ function endCall(keepOpen){
     ", interrupted " + c.cuts + " time" + (c.cuts === 1 ? "" : "s") + ", audio ran dry " + (c.gaps || 0) + "x" + (xai().callHQ ? ", headphones sound" : "") +
     (c.el ? " — talked through " + (c.passed || 0) + " stray sound(s), dipped " + (c.ducks || 0) + " time(s)" : "") +
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
-    (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters, timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
+    (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
       : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken"), true);
   /* the call becomes part of the conversation, so it is remembered */
   if (said.length && !callSaving()) {
