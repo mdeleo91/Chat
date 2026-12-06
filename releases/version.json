@@ -1,6 +1,6 @@
 {
-  "versionCode": 287,
-  "versionName": "0.99.72",
+  "versionCode": 288,
+  "versionName": "0.99.73",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Selfies and photos now hold the character's art style: it is read from the pictures in their photos section and enforced on every picture, including ones set in real places."
+  "notes": "Listen mode: a call where they do the talking. Hold the call button (or use the Listen button during a call), pick what you're in the mood for, and type to them whenever you like."
 }

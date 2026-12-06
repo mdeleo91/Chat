@@ -747,7 +747,32 @@ div.vpick{justify-content:center}
   .callcap .live::after{content:"…";opacity:.6}
   .calllat{font-size:11px;color:var(--mist);opacity:.6;margin-top:10px;min-height:14px}
   .calltime{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
-  .callbtns{display:flex;gap:30px;align-items:flex-start;justify-content:center;margin-top:14px;
+  /* listen mode: their words take the room, and a line to type in replaces the microphone */
+  .calllisten{display:none;width:100%;max-width:440px;box-sizing:border-box;padding:10px 16px 0}
+  #v-call.listen .calllisten{display:block}
+  .clchips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  .clchips button{padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13px;font-weight:650}
+  .clchips button:active{background:var(--acc-soft)}
+  .clbox{display:flex;gap:8px;margin-top:10px}
+  .clbox input{flex:1;min-width:0;padding:11px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:15px;outline:none}
+  .clbox input:focus{border-color:var(--acc)}
+  .clbox button{flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:none;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center}
+  .clbox button .msr{font-size:20px}
+  #v-call.listen .callstage{margin-top:clamp(8px,2.5vh,22px)}
+  #v-call.listen .callorb{width:104px;height:104px}
+  #v-call.listen .callav{width:92px;height:92px;font-size:32px}
+  #v-call.listen .callname{font-size:21px;margin-top:12px}
+  #v-call.listen .wave{height:30px;margin-top:10px}
+  #v-call.listen .callcap{max-height:38vh;font-size:16px;line-height:1.45}
+  #v-call.listen .calllat{display:none}
+  #v-call[data-state="paused"] .callav{filter:saturate(.5) brightness(.92)}
+  #v-call[data-state="paused"] .halo{opacity:0}
+  #v-call[data-state="paused"] .wave i{opacity:.3}
+  .cbtn .pz{display:none}
+  #v-call.listen:not(.paused) #call-mute .msr{display:none}
+  #v-call.listen:not(.paused) #call-mute .pz{display:block}
+  .cbtn.act{background:var(--acc);border-color:var(--acc);color:#fff}
+  .callbtns{display:flex;gap:16px;align-items:flex-start;justify-content:center;margin-top:14px;
     padding-bottom:calc(30px + env(safe-area-inset-bottom))}
   .cbwrap{display:flex;flex-direction:column;align-items:center;gap:6px;width:68px}
   .cbwrap small{font-size:11.5px;color:var(--mist)}
@@ -755,7 +780,7 @@ div.vpick{justify-content:center}
     color:var(--ink);font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s ease,transform .1s ease}
   .cbtn:active{transform:scale(.94)}
   .cbtn.on{background:var(--danger);border-color:var(--danger);color:#fff}
-  .cbtn.end{background:var(--danger);border-color:var(--danger);color:#fff;width:68px;height:68px;margin-top:-5px}
+  .cbtn.end{background:var(--danger);border-color:var(--danger);color:#fff}
   @media (prefers-reduced-motion:reduce){ .callorb .halo,.wave i{transition:none} #v-call[data-state="connecting"] .halo,#v-call[data-state="thinking"] .wave i{animation:none} }
 
   /* ------- model picker ------- */
@@ -1249,13 +1274,19 @@ div.vpick{justify-content:center}
     <div class="callcap" id="call-cap"></div>
     <div class="calllat" id="call-lat"></div>
     <button class="callvoice" id="call-voice" hidden></button>
+    <div class="calllisten" id="call-listen">
+      <div class="clchips"><button data-n="go">Go on</button><button data-n="more">Tell me more</button><button data-n="else">Something else</button></div>
+      <div class="clbox"><input id="call-type" placeholder="Type something to them…" autocomplete="off" enterkeyhint="send" maxlength="500">
+        <button id="call-send" title="Send"><span class="msr">send</span></button></div>
+    </div>
     <div class="callbtns">
       <div class="cbwrap"><button class="cbtn" id="call-mute" title="Mute">
-        <span class="msr">mic</span></button><small id="call-mute-tx">Mute</small></div>
-      <div class="cbwrap"><button class="cbtn end" id="call-end" title="End call">
-        <span class="msr" style="font-size:26px">call_end</span></button><small>End</small></div>
+        <span class="msr">mic</span><svg class="pz" viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button><small id="call-mute-tx">Mute</small></div>
+      <div class="cbwrap"><button class="cbtn" id="call-listen-btn" title="Listen mode"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4.6" height="7.5" rx="2.2" fill="currentColor" stroke="none"/><rect x="16.4" y="13" width="4.6" height="7.5" rx="2.2" fill="currentColor" stroke="none"/></svg></button><small id="call-listen-tx">Listen</small></div>
       <div class="cbwrap"><button class="cbtn" id="call-voice-btn" title="Voice">
         <span class="msr">settings</span></button><small>Voice</small></div>
+      <div class="cbwrap"><button class="cbtn end" id="call-end" title="End call">
+        <span class="msr" style="font-size:26px">call_end</span></button><small>End</small></div>
     </div>
   </div>
 
@@ -7228,6 +7259,8 @@ function openChatMenu(){
       ? '<button class="as-btn" data-act="show"><span class="msr">image</span>Show all images</button>'
       : '<button class="as-btn" data-act="hide"><span class="msr">lock</span>Hide all images' +
         '<span class="hint">tap any photo to reveal it again</span></button>') : '') +
+    (c.grp ? '' : '<button class="as-btn" data-act="listen"><span class="msr">volume_up</span>Listen mode' +
+      '<span class="hint">a call where they do the talking</span></button>') +
     '<button class="as-btn" data-act="clear"><span class="msr">delete_sweep</span>' +
       'Clear conversation<span class="hint">keeps the chat, removes every message</span></button>' +
     '<button class="as-btn danger" data-act="del"><span class="msr">delete</span>Delete conversation</button>';
@@ -7241,6 +7274,7 @@ function openChatMenu(){
       else if (a === "hide" || a === "show") { setImgHide(cur, a === "hide"); renderStream(); }
       else if (a === "clear") clearConvo(cur);
       else if (a === "del") deleteConvo(cur);
+      else if (a === "listen") { if (!CALL) setTimeout(function(){ openListenSheet(cur); }, 220); }
     };
   })(btns[i]);
   openSheet();
@@ -10777,13 +10811,14 @@ function callState(c){
   if (c.bad && !c.live) return "problem";
   if (!c.live) return "connecting";
   if (callSpeaking()) return "speaking";
+  if (c.listen) return c.listen.paused ? "paused" : "thinking";
   if (c.muted) return "muted";
   if (Date.now() - (c.talkAt || 0) < 450 || (c.userLine && c.userLine.text && Date.now() - (c.talkAt || 0) < 1500)) return "hearing";
   if (c.ag ? c.heard : (c.busy || c.heard)) return "thinking";
   return "listening";
 }
 var CALL_PILL = {connecting: ["call", "Connecting"], listening: ["mic", "Listening"], hearing: ["mic", "Hearing you"], thinking: ["more_horiz", "Thinking"],
-  speaking: ["volume_down", "Speaking"], muted: ["mic_off", "Muted — they can’t hear you"], problem: ["call_end", "Problem"]};
+  speaking: ["volume_down", "Speaking"], paused: ["more_horiz", "Paused"], muted: ["mic_off", "Muted — they can’t hear you"], problem: ["call_end", "Problem"]};
 /* runs while the call screen is up: names the state and moves the ring and bars with the real sound */
 var CALL_VIZ = false;
 function callVizStart(){ if (!CALL_VIZ) { CALL_VIZ = true; requestAnimationFrame(callViz); } }
@@ -10793,7 +10828,8 @@ function callViz(){
   if (v.dataset.state !== st) {
     v.dataset.state = st;
     $("call-pill-ic").textContent = CALL_PILL[st][0];
-    $("call-pill-tx").textContent = st === "speaking" ? c.ch.name.split(/\s+/)[0] + " is speaking" : CALL_PILL[st][1];
+    $("call-pill-tx").textContent = st === "speaking" ? c.ch.name.split(/\s+/)[0] + " is speaking"
+      : st === "thinking" && c.listen ? "Gathering a thought" : CALL_PILL[st][1];
   }
   var lvl = 0;
   if (st === "speaking" && c.an) {
@@ -11514,6 +11550,150 @@ function ecallEvent(ev){
     else callStatus(msg, true);
   }
 }
+function ecallMicClose(c){
+  if (c.micAt) { c.micMs = (c.micMs || 0) + (Date.now() - c.micAt); c.micAt = 0; }
+  var ws = c.ws; c.ws = null;
+  try { if (c.proc) c.proc.onaudioprocess = null; (c.nodes || []).forEach(function(n){ n.disconnect(); }); } catch (e) {}
+  try { if (c.stream) c.stream.getTracks().forEach(function(t){ t.stop(); }); } catch (e) {}
+  try { if (ws) ws.close(); } catch (e) {}
+  c.proc = null; c.nodes = []; c.stream = null; c.userLine = null; c.userHeld = ""; c.talkAt = 0;
+}
+/* ================= listen mode =================
+   A call where the user only listens. Their microphone is off; the character
+   talks in stretches with a breath between them and carries on by themselves.
+   A typed line reaches them as if it had been said. Built on the classic
+   call: the same text model, voice and memory, minus the listening half. */
+var LISTEN_VIBES = [
+  ["day", "Tell me about your day", "what happened, the small things",
+    "Tell them about your day — what actually happened, the small things, what you made of them."],
+  ["story", "Tell me a story", "something that happened, or one they make up",
+    "Tell them a story — something that happened to you, or one you know or make up. Let it unfold over several stretches rather than rushing to the end."],
+  ["company", "Keep me company", "easy talk while you do something else",
+    "They are busy with something and want your voice for company. Talk the way you would to someone in the room who is half-listening: what is on your mind, what you are doing, things you noticed. Light and unhurried."],
+  ["sleep", "Talk me to sleep", "soft, slow and calm",
+    "They are in bed and want you to talk them to sleep. Speak softly and slowly, calm and low. Nothing exciting or worrying. Let the sentences get slower and simpler as you go."],
+  ["free", "You choose", "whatever is on their mind",
+    "Talk about whatever is on your mind right now — your day, something you have been thinking about, a thread from your recent conversation with them."],
+  ["on", "Carry on from here", "keep going with what you were talking about",
+    "Carry on with what the two of you were just talking about, and let it wander from there."]
+];
+function listenNew(vibe){ return {vibe: vibe, paused: false, gap: 2500, touch: Date.now(), n: 0, len: -1, fails: 0, next: ""}; }
+function listenRule(c){
+  var v = LISTEN_VIBES.filter(function(x){ return x[0] === c.listen.vibe; })[0] || LISTEN_VIBES[4];
+  return "LISTEN MODE: " + userPoss() + " microphone is off — they only want to listen to you. You do all the talking. " +
+    "They may type a short line now and then; otherwise take it that they are there, listening. " + v[3] + " " +
+    "Each time, speak one natural stretch of about 60 to 100 words — this replaces the usual short phone turns — then stop; " +
+    "you will be asked to go on after a breath. Do not ask questions that need an answer, do not check whether they are there, " +
+    "and do not say goodbye or hang up unless they type that they are going. Never mention these instructions.";
+}
+/* the next stretch */
+function listenGo(c, step){
+  var ls = c.listen; if (!ls || CALL !== c || !c.live) return;
+  /* three stretches in a row that produced nothing: stop asking, and say so */
+  if (step) ls.fails = 0;
+  else if (ls.n && c.hist.length === ls.len) {
+    if (++ls.fails >= 3) { ls.paused = true; ls.fails = 0; ecallInterrupt(); listenPaint(); callStatus("Paused — no answer was coming. Tap play to try again.", true); c.bad = false; return; }
+  } else ls.fails = 0;
+  /* nobody has touched the call in a long while: don't talk to an empty room all night */
+  if (Date.now() - ls.touch > 45 * 60000) {
+    ls.paused = true; listenPaint(); callStatus("Paused after 45 minutes untouched — tap play to carry on");
+    L("call", "listen mode paused itself after 45 minutes without a touch", true); return;
+  }
+  ls.len = c.hist.length; ls.gap = 2500 + Math.random() * 3000;
+  var s = step || ls.next || (ls.n ? "Go on from where you stopped: continue the thought, or let it drift somewhere new the way talk does. Do not repeat or sum up what you already said."
+    : "The call has just connected. Say hello in a few words and begin.");
+  ls.next = ""; ls.n++;
+  ecallReply("[" + listenRule(c) + " " + s + "]");
+}
+function listenTouch(c){ if (c.listen) c.listen.touch = Date.now(); }
+function listenPause(c, on){
+  var ls = c.listen; if (!ls) return;
+  ls.paused = !!on; listenTouch(c);
+  if (on) { ecallInterrupt(); callStatus(""); }
+  else listenGo(c, "They paused you for a bit and have just pressed play. Pick up where you left off, without remarking on the pause.");
+  listenPaint();
+}
+function listenNudge(k){
+  var c = CALL; if (!c || !c.listen || !c.live) return;
+  var idle = !c.busy && !callSpeaking(), was = c.listen.paused;
+  listenTouch(c); c.listen.paused = false;
+  if (k === "else") { ecallInterrupt(); listenGo(c, "They tapped “something else”. Leave this subject and move to a different one, with a natural turn of phrase."); }
+  else if (k === "more") {
+    var more = "They tapped “tell me more”. Stay on what you were just saying and go deeper — the detail, how it felt, what happened next.";
+    if (idle || was) listenGo(c, more); else { c.listen.next = more; toast("They’ll go deeper after this thought"); }
+  }
+  else if (idle || was) listenGo(c);
+  listenPaint();
+}
+/* a typed line, heard as if it had been said */
+function listenType(){
+  var c = CALL, inp = $("call-type"); if (!c || !c.el || !c.live || !c.listen) return;
+  var text = String(inp.value || "").trim(); if (!text) return;
+  inp.value = "";
+  listenTouch(c); c.listen.paused = false;
+  ecallInterrupt();
+  c.hist.push({role: "user", content: text});
+  c.lines.push({who: "me", id: "u" + Date.now(), text: text}); c.userLine = null; callCaption();
+  listenGo(c, "They just typed that to you rather than saying it — they are still only listening. Answer it, then carry on talking.");
+  listenPaint();
+}
+/* into listen mode from a call that is already running */
+function listenOn(vibe){
+  var c = CALL; if (!c) return;
+  if (c.ag) {
+    /* a natural call is built around waiting for the user; listen mode carries on in classic */
+    var ch = c.ch, id = c.id;
+    endCall(true);
+    var cv = getConvo(id); if (cv && !CALL) startCallEl(ch, cv, true, vibe);
+    return;
+  }
+  if (!c.el || !c.live) return;
+  ecallInterrupt(); ecallMicClose(c);
+  c.listen = listenNew(vibe); c.muted = false; listenPaint();
+  L("call", "switched to listen mode (" + vibe + ")", true);
+  listenGo(c, "They have just switched the call to listen mode. Carry straight on, without remarking on the switch.");
+}
+/* back to an ordinary two-way call */
+function listenOff(){
+  var c = CALL; if (!c || !c.listen) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.WebSocket) { toast("This device can’t open the microphone here"); return; }
+  c.listenWas = c.listen; c.listen = null; c.nudged = false; c.quietAt = Date.now();
+  listenPaint(); callStatus("Opening the microphone…");
+  L("call", "switched from listen mode to talking", true);
+  ecallMicOpen(c);
+}
+function listenPaint(){
+  var c = CALL, v = $("v-call"), on = !!(c && c.listen), paused = on && c.listen.paused;
+  v.classList.toggle("listen", on); v.classList.toggle("paused", paused);
+  $("call-listen-btn").classList.toggle("act", on);
+  $("call-listen-tx").textContent = on ? "Listening" : "Listen";
+  var mb = $("call-mute"), hd = document.querySelector("#v-call .callhead");
+  if (on) {
+    mb.classList.remove("on"); mb.querySelector(".msr").textContent = "play_arrow";
+    $("call-mute-tx").textContent = paused ? "Resume" : "Pause";
+    if (hd) hd.textContent = "Listen mode";
+  } else {
+    var m = !!(c && c.muted);
+    mb.classList.toggle("on", m); mb.querySelector(".msr").textContent = m ? "mic_off" : "mic";
+    $("call-mute-tx").textContent = m ? "Muted" : "Mute";
+    if (hd && c) hd.textContent = c.ag ? "Natural call" : "Classic call";
+  }
+}
+function openListenSheet(id, midCall){
+  var ch = getChar(id); if (!ch) return;
+  var sh = $("asheet");
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">Listen mode · ' + esc(ch.name) +
+    '<div style="font-size:12.5px;font-weight:500;color:var(--mist);margin-top:4px">Your microphone stays off. They do the talking, and you can type to them.</div></div>' +
+    LISTEN_VIBES.filter(function(v){ return midCall ? true : v[0] !== "on"; })
+      .sort(function(a, b){ return (b[0] === "on") - (a[0] === "on"); })
+      .map(function(v){ return '<button class="as-btn" data-v="' + v[0] + '">' + esc(v[1]) + '<span class="hint">' + esc(v[2]) + '</span></button>'; }).join("");
+  var bs = sh.querySelectorAll(".as-btn");
+  for (var i = 0; i < bs.length; i++) bs[i].onclick = function(){
+    var v = this.dataset.v; closeSheet();
+    if (midCall) listenOn(v); else startCall(id, v);
+  };
+  openSheet();
+}
 function ecallLive(){
   var c = CALL; if (!c || c.live) return;
   c.live = true; c.t0 = Date.now();
@@ -11522,45 +11702,72 @@ function ecallLive(){
     var s = Math.floor((Date.now() - c.t0) / 1000);
     $("call-time").textContent = ("0" + Math.floor(s / 60)).slice(-2) + ":" + ("0" + (s % 60)).slice(-2);
     /* a long silence on the line: they may say something, or let it be */
-    if (!c.busy && !callSpeaking() && !c.nudged && c.quietAt && Date.now() - c.quietAt > 25000 && !c.muted) {
+    if (c.listen) {
+      if (!c.listen.paused && !c.busy && !callSpeaking() && c.quietAt && Date.now() - c.quietAt > c.listen.gap) listenGo(c);
+    } else if (!c.busy && !callSpeaking() && !c.nudged && c.quietAt && Date.now() - c.quietAt > 25000 && !c.muted && c.ws) {
       c.nudged = true;
       ecallReply("[Neither of you has said anything for about half a minute. If it is a comfortable silence, answer only [quiet]. Otherwise say something small, the way you would on the phone — check they are still there, or pick up a thread.]");
     }
   }, 500);
   callStatus("Ringing…");
+  if (c.listen) { listenGo(c, c.resume ? "They have just switched the call to listen mode. Carry straight on, without remarking on the switch." : ""); return; }
   ecallReply(c.resume
     ? "[The line cut out for a moment and is back. Carry on from where the two of you were, in a few words, as people do when a call reconnects.]"
     : "[The call has just connected: " + userName() + " is calling you. Pick up the way you would right now, given what you are in the middle of. A few words.]");
 }
-function startCallEl(ch, convo, resume){
+function startCallEl(ch, convo, resume, listen){
   var id = ch.id;
   if (!useLLM()) { toast("Calls need the text model — add its key under Settings › Engines & keys"); return; }
   if (!ch.evoice) { openVoiceSheet(ch); toast("Choose a voice for " + ch.name + " first"); return; }
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.WebSocket) { toast("This device can’t open the microphone here"); return; }
+  if (!listen && (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.WebSocket)) { toast("This device can’t open the microphone here"); return; }
   callScreen(ch);
-  var c = CALL = {el: true, ch: ch, id: id, voice: ch.evoice, t0: 0, lines: [], srcs: [], lat: [], turns: 0, cuts: 0, muted: false,
+  var c = CALL = {el: true, listen: listen ? listenNew(listen) : null, ch: ch, id: id, voice: ch.evoice, t0: 0, lines: [], srcs: [], lat: [], turns: 0, cuts: 0, muted: false,
     hist: [], said: [], aborts: [], gen: 0, chars: 0, busy: false, quietAt: 0, resume: !!resume,
     seed: histWindow(convo).filter(function(m){ return (m.who === "me" || (m.who === "them" && (!convo.grp || m.by === ch.id))) && (m.text || "").trim(); }).slice(-HIST_CAP)
       .map(function(m){ return {who: m.who, text: String(m.text).slice(0, 700)}; })};
   callVizStart();
-  show("v-call"); callStatus("Opening the microphone…");
+  show("v-call"); callStatus(listen ? "Connecting…" : "Opening the microphone…");
   setBusyShell(true);
-  var fail = c.failWith = function(why){
+  c.failWith = function(why){
     if (CALL !== c) return;
     L("call", "call with " + ch.name + " didn’t connect: " + why, true);
     callStatus(why, true); callCleanup();
   };
-  navigator.mediaDevices.getUserMedia({audio: callHQon()
+  listenPaint();
+  if (listen) {
+    /* nobody is going to speak: no microphone, no listening connection */
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      try { c.ctx = new AC({sampleRate: 24000}); } catch (e) { c.ctx = new AC(); }
+      if (c.ctx.state === "suspended") c.ctx.resume();
+    } catch (e2) { c.failWith("This device can’t play the call’s sound here."); return; }
+    elPickModel().then(function(){ if (CALL === c) ecallLive(); }).catch(function(e){ c.failWith(String(e && e.message || e)); });
+    return;
+  }
+  ecallMicOpen(c);
+}
+/* the user's side of a classic call: the microphone and the connection that hears it */
+function ecallMicOpen(c){
+  var fail = function(why){
+    if (CALL !== c) return;
+    if (!c.live) { c.failWith(why); return; }
+    /* already talking in listen mode and the microphone wouldn't open: stay there */
+    L("call", "couldn’t open the microphone mid-call: " + why, true);
+    ecallMicClose(c); c.listen = c.listenWas || listenNew("free"); listenPaint(); callStatus(why, true);
+  };
+  return navigator.mediaDevices.getUserMedia({audio: callHQon()
       ? {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}
       : {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
   .then(function(stream){
-    if (CALL !== c) { stream.getTracks().forEach(function(t){ t.stop(); }); return; }
+    if (CALL !== c || c.listen) { stream.getTracks().forEach(function(t){ t.stop(); }); return; }
     c.stream = stream;
-    var AC = window.AudioContext || window.webkitAudioContext;
-    try { c.ctx = new AC({sampleRate: 24000}); } catch (e) { c.ctx = new AC(); }
+    if (!c.ctx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      try { c.ctx = new AC({sampleRate: 24000}); } catch (e) { c.ctx = new AC(); }
+    }
     if (c.ctx.state === "suspended") c.ctx.resume();
     c.inRate = [8000, 16000, 22050, 24000, 44100, 48000].indexOf(c.ctx.sampleRate) >= 0 ? c.ctx.sampleRate : 16000;
-    callStatus("Connecting…");
+    if (!c.live) callStatus("Connecting…");
     return Promise.all([
       elJSON("/v1/single-use-token/realtime_scribe", {method: "POST", headers: elHeaders()}),
       elPickModel()
@@ -11571,11 +11778,13 @@ function startCallEl(ch, convo, resume){
       var ws = c.ws = new WebSocket(EL_WSS + "?model_id=" + EL_STT_MODEL + "&token=" + encodeURIComponent(token) +
         "&audio_format=pcm_" + c.inRate + callLangParam() + "&commit_strategy=vad&vad_silence_threshold_secs=0.7");
       ws.onopen = function(){
+        if (CALL !== c || c.ws !== ws) { try { ws.close(); } catch (e) {} return; }
+        c.micAt = Date.now(); if (c.live) callStatus("");
         var srcNode = c.ctx.createMediaStreamSource(stream);
         var proc = c.proc = c.ctx.createScriptProcessor(c.ctx.sampleRate >= 44100 ? 4096 : 2048, 1, 1);
         var hush = c.ctx.createGain(); hush.gain.value = 0;
         proc.onaudioprocess = function(e){
-          if (CALL !== c || ws.readyState !== 1) return;
+          if (CALL !== c || c.ws !== ws || ws.readyState !== 1) return;
           var f = e.inputBuffer.getChannelData(0); callMic(c, f);
           var fr = [new Float32Array(f.length)];                                     // silence keeps the line open
           if (!c.muted) { fr = []; callEcho(c, f).forEach(function(x){ fr = fr.concat(callGate(c, x)); }); }
@@ -11586,15 +11795,15 @@ function startCallEl(ch, convo, resume){
         srcNode.connect(proc); proc.connect(hush); hush.connect(c.ctx.destination);
         c.nodes = [srcNode, proc, hush];
         /* the service says when it is ready; if that message has another name, carry on anyway */
-        setTimeout(function(){ if (CALL === c && !c.live && ws.readyState === 1) ecallLive(); }, 1500);
+        setTimeout(function(){ if (CALL === c && c.ws === ws && !c.live && ws.readyState === 1) ecallLive(); }, 1500);
       };
       ws.onmessage = function(m){
-        if (typeof m.data !== "string") return;
+        if (typeof m.data !== "string" || c.ws !== ws) return;
         var ev = null; try { ev = JSON.parse(m.data); } catch (e) { return; }
         try { ecallEvent(ev); } catch (e) { L("call", "event " + (ev.message_type || "?") + " threw: " + e.message, true); }
       };
       ws.onclose = function(e){
-        if (CALL !== c || c.ending) return;
+        if (CALL !== c || c.ending || c.ws !== ws) return;
         if (!c.live) fail("ElevenLabs closed the listening connection" + (e && e.code ? " (" + e.code + (e.reason ? ": " + e.reason : "") + ")" : "") + ".");
         else { callStatus("The call dropped", true); endCall(true); }
       };
@@ -12161,11 +12370,13 @@ function callScreen(ch){
   $("v-call").classList.remove("haspl"); PLSHOW.key = ""; PLSHOW.busy = "";
   setTimeout(function(){ try { placeShow(ch); } catch (e) {} }, 50);
   $("call-mute").classList.remove("on"); $("call-mute").querySelector(".msr").textContent = "mic";
+  $("v-call").classList.remove("listen", "paused"); $("call-listen-btn").classList.remove("act"); $("call-listen-tx").textContent = "Listen"; $("call-type").value = "";
   $("call-voice").textContent = "Voice: " + voiceLabel(ch);
 }
-function startCall(id){
+function startCall(id, listen){
   var ch = getChar(id), convo = getConvo(id); if (!ch || !convo || CALL) return;
   if (!callEngine()) { openVoiceSheet(ch); toast("Calls use ElevenLabs — add your key here"); return; }
+  if (listen) { startCallEl(ch, convo, false, listen); return; }
   if (callNatural() && agOwn() && agOwnBlocked()) {
     /* ElevenLabs could not reach the text model twice running: classic mode uses that model directly, and natural is tried again later */
     L("call", "natural mode couldn’t reach your text model through ElevenLabs — classic mode for now, natural is tried again in a few minutes", true);
@@ -12195,11 +12406,12 @@ function endCall(keepOpen){
   var c = CALL;
   if (!c) { hide("v-call"); return; }
   var secsOn = c.t0 ? Math.round((Date.now() - c.t0) / 1000) : 0;
+  var micSecs = Math.round(((c.micMs || 0) + (c.micAt ? Date.now() - c.micAt : 0)) / 1000);
   var said = c.lines.filter(function(l){ return (l.text || "").trim(); });
   callCleanup();
   if (keepOpen !== true) hide("v-call");
   if (!secsOn) return;
-  spendAdd(c.ag ? "eags" : "estts", secsOn);
+  spendAdd(c.ag ? "eags" : "estts", c.ag ? secsOn : micSecs);
   if (c.ag && (c.agInfo || {}).brain === "own") {
     /* ElevenLabs called the text model itself, out of the app's sight */
     var spoke = said.reduce(function(a, l){ return a + (l.text || "").length; }, 0);
@@ -12214,7 +12426,8 @@ function endCall(keepOpen){
     (c.echoes ? ", ignored their own words coming back " + c.echoes + "x" : "") + (c.el ? " — talked through " + (c.passed || 0) + " stray sound(s), dipped " + (c.ducks || 0) + " time(s)" : "") +
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
     (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
-      : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken"), true);
+      : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken" +
+        (c.listen || c.listenWas ? ", listen mode (" + (c.listen || c.listenWas).vibe + ", " + (c.listen || c.listenWas).n + " stretches), microphone open " + micSecs + " s" : "")), true);
   /* the call becomes part of the conversation, so it is remembered */
   if (said.length && !callSaving()) {
     L("call", "call not saved: Save calls is off", true);
@@ -13223,7 +13436,15 @@ document.addEventListener("keydown", function(e){
   if ($("lbox").classList.contains("on")) closeViewer();
   else if ($("asheet").classList.contains("on")) closeSheet();
 });
-$("chat-call").onclick = function(){ if (cur) startCall(cur); };
+/* tap to call; hold to start a call you only listen to */
+(function(){
+  var b = $("chat-call"), t = 0, held = false;
+  function clear(){ clearTimeout(t); t = 0; }
+  b.addEventListener("pointerdown", function(){ held = false; clear(); t = setTimeout(function(){ held = true; if (cur && !CALL) openListenSheet(cur); }, 480); });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(function(e){ b.addEventListener(e, clear); });
+  b.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+  b.onclick = function(){ if (held) { held = false; return; } if (cur) startCall(cur); };
+})();
 $("mic").onclick = function(){ if (cur && !getConvo(cur).grp) startCall(cur); else toast("Voice calls are 1-on-1 for now"); };
 $("send").onclick = sendCurrent;
 $("attach").onclick = function(){
@@ -13340,7 +13561,20 @@ $("nc-create").onclick = saveChar;
 
 
 $("call-end").onclick = endCall;
+$("call-listen-btn").onclick = function(){
+  var c = CALL; if (!c) return;
+  if (c.listen) listenOff();
+  else if (!c.live) toast("One moment — the call is still connecting");
+  else openListenSheet(c.id, true);
+};
+$("call-send").onclick = listenType;
+$("call-type").onkeydown = function(e){ if (e.key === "Enter") { e.preventDefault(); listenType(); } };
+(function(){
+  var cs = document.querySelectorAll("#call-listen .clchips button");
+  for (var i = 0; i < cs.length; i++) cs[i].onclick = function(){ listenNudge(this.dataset.n); };
+})();
 $("call-mute").onclick = function(){
+  if (CALL && CALL.listen) { listenPause(CALL, !CALL.listen.paused); return; }
   this.classList.toggle("on");
   if (CALL) CALL.muted = this.classList.contains("on");
   this.querySelector(".msr").textContent = this.classList.contains("on") ? "mic_off" : "mic";
