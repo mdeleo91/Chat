@@ -10828,7 +10828,8 @@ function startCallEl(ch, convo){
         proc.onaudioprocess = function(e){
           if (CALL !== c || ws.readyState !== 1) return;
           var f = e.inputBuffer.getChannelData(0);
-          var fr = c.muted ? [new Float32Array(f.length)] : callGate(c, f);          // silence keeps the line open
+          var fr = [new Float32Array(f.length)];                                     // silence keeps the line open
+          if (!c.muted) { fr = []; callEcho(c, f).forEach(function(x){ fr = fr.concat(callGate(c, x)); }); }
           fr.forEach(function(x){
             ws.send(JSON.stringify({message_type: "input_audio_chunk", audio_base_64: b64OfPcm(x, c.ctx.sampleRate, c.inRate), commit: false, sample_rate: c.inRate}));
           });
@@ -10866,6 +10867,37 @@ function callLangParam(){ return "&language_code=" + callLang(); }
    they are much louder: the gate learns how loud they are and how loud the
    room is, and sends silence for anything well below their level. */
 function callFocus(){ var m = xai().callFocus; return m === "off" || m === "strong" ? m : "on"; }
+/* The character's own voice, coming back in through the microphone, must not
+   count as the user speaking. While they talk (and for a moment after, since
+   the sound leaves the phone later than it is scheduled) the microphone is
+   held shut unless something clearly louder than that leftover arrives and
+   keeps going: a real voice cutting in. The quarter second before it opens is
+   sent too, so the first word is not lost. */
+function callEcho(c, f){
+  var e = c.echo || (c.echo = {lvl: null, run: 0, open: false, hold: 0, prev: [], cut: 0, opened: 0});
+  var playing = callSpeaking() || c.srcs.length > 0 || (c.quietAt && Date.now() - c.quietAt < 450);
+  if (!playing) { e.open = false; e.run = 0; e.prev = []; return [f]; }
+  var sum = 0, i; for (i = 0; i < f.length; i++) sum += f[i] * f[i];
+  var db = 10 * Math.log10(sum / f.length + 1e-10), dt = f.length / c.ctx.sampleRate;
+  if (e.open) {
+    if (db > e.lvl + 3) e.hold = 0.8; else e.hold -= dt;
+    if (e.hold > 0) return [f];
+    e.open = false; e.run = 0;
+  }
+  if (e.lvl == null) e.lvl = db;
+  var loud = db > Math.max(e.lvl + 7, -48);
+  if (loud) e.run++;
+  else {
+    e.run = 0;
+    /* how loud their voice comes back: up quickly with its peaks, down slowly */
+    e.lvl += (db - e.lvl) * (db > e.lvl ? 0.35 : 0.03);
+  }
+  e.prev.push(new Float32Array(f)); if (e.prev.length > 6) e.prev.shift();
+  if (e.run >= 4) { e.open = true; e.hold = 0.8; e.opened++; return e.prev.splice(0); }
+  e.cut += dt;
+  return [new Float32Array(f.length)];
+}
+function callEchoText(c){ var e = c.echo; return e ? ", own-voice guard held the microphone for " + Math.round(e.cut) + " s and let you cut in " + e.opened + "x" : ""; }
 function callGate(c, f){
   var mode = callFocus();
   if (mode === "off") return [f];
@@ -11284,8 +11316,8 @@ function startCallAg(ch, convo){
       proc.onaudioprocess = function(e){
         if (CALL !== c || !c.live || ws.readyState !== 1) return;
         var f = e.inputBuffer.getChannelData(0);
-        if (c.muted) f = new Float32Array(f.length);          // silence keeps the line open
-        ws.send(JSON.stringify({user_audio_chunk: agPcm(f, c.ctx.sampleRate, c.inRate)}));
+        var fr = c.muted ? [new Float32Array(f.length)] : callEcho(c, f);          // silence keeps the line open
+        fr.forEach(function(x){ ws.send(JSON.stringify({user_audio_chunk: agPcm(x, c.ctx.sampleRate, c.inRate)})); });
       };
       srcNode.connect(proc); proc.connect(hush); hush.connect(c.ctx.destination);
       c.nodes = [srcNode, proc, hush];
@@ -11371,7 +11403,7 @@ function endCall(keepOpen){
   var lat = c.lat.slice().sort(function(a, b){ return a - b; }), med = lat.length ? lat[Math.floor(lat.length / 2)] : 0;
   L("call", "call with " + c.ch.name + ": " + Math.floor(secsOn / 60) + "m" + ("0" + secsOn % 60).slice(-2) + ", " + c.turns + " replies" +
     (lat.length ? ", replies started in " + (med / 1000).toFixed(1) + " s typically (slowest " + (lat[lat.length - 1] / 1000).toFixed(1) + " s)" : "") +
-    ", interrupted " + c.cuts + " time" + (c.cuts === 1 ? "" : "s") + ", audio ran dry " + (c.gaps || 0) + "x" + (xai().callHQ ? ", headphones sound" : "") +
+    ", interrupted " + c.cuts + " time" + (c.cuts === 1 ? "" : "s") + ", audio ran dry " + (c.gaps || 0) + "x" + (xai().callHQ ? ", headphones sound" : "") + callEchoText(c) +
     (c.el ? " — talked through " + (c.passed || 0) + " stray sound(s), dipped " + (c.ducks || 0) + " time(s)" : "") +
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
     (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
