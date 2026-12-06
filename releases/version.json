@@ -1,6 +1,6 @@
 {
-  "versionCode": 305,
-  "versionName": "0.99.90",
+  "versionCode": 306,
+  "versionName": "0.99.91",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "The length slider in listen mode is a real limit now: each stretch stops at the sentence nearest your setting. Switching back to talking brings back short, conversational turns."
+  "notes": "Calls carry on in the background: minimise the call (or swipe back) and keep texting anyone, with a bar at the top to return or hang up. Each call is now one card in the chat, and there is a call history on the Chats screen."
 }
