@@ -3683,6 +3683,14 @@ function memWords(t){
   });
   return out;
 }
+/* what is being said on a call in this conversation right now, newest last.
+   A call's lines only reach S.msgs when it ends, so without this every pick
+   made during a call goes by the texts from before it. */
+function callTalkFor(convo){
+  var c = CALL;
+  if (!c || !convo || c.id !== convo.id || !c.lines) return [];
+  return c.lines.filter(function(l){ return (l.text || "").trim(); }).slice(-6);
+}
 /* the split itself, for any list: pinned, then relevant-to-the-last-few-
    messages from the older ones, then the recent tail, then (room left) the
    rest newest-first */
@@ -3692,7 +3700,9 @@ function pickFrom(all, convo, recentN, relevantN, cap){
   var recent = rest.slice(-recentN);
   var older = rest.slice(0, Math.max(0, rest.length - recentN));
   if (older.length && convo) {
-    var msgs = (S.msgs[convo.id] || []).slice(-6);
+    /* on a call, what is being said now leads; the last texts still count a little */
+    var talk = callTalkFor(convo);
+    var msgs = (S.msgs[convo.id] || []).slice(talk.length ? -2 : -6).concat(talk);
     var ctx = {}, n = 0;
     msgs.forEach(function(m){
       memWords(m.text || "").forEach(function(w){ if (!ctx[w]) { ctx[w] = 1; n++; } });
@@ -12468,6 +12478,61 @@ function callFade(c){
   c.srcs.splice(0).forEach(function(s){ try { s.onended = null; s.stop(t0 + 0.15); } catch (e) {} });
   c.playAt = 0;
 }
+/* ---- memories that follow the call ----
+   A natural call's brief is sent once, at the start, so the memories in it
+   are the ones the texts before the call pointed to. As the call goes on,
+   whatever is said is matched against everything the character remembers,
+   and anything that bears on it and is not in their head yet is passed in
+   as background (a contextual update, which never interrupts), the way a
+   memory surfaces mid-conversation. Classic calls get the same thing from
+   pickFrom, since their prompt is rebuilt every turn. */
+var AG_MEM_GAP = 1500, AG_MEM_MAX = 40, AG_MEM_EACH = 3;
+function agMemSeed(c){
+  /* everything already in the brief counts as known */
+  c.memSent = {}; c.memFed = 0;
+  var brief = c.brief || "";
+  (S.mems[c.ch.id] || []).forEach(function(m){ if (m.text && brief.indexOf(m.text) >= 0) c.memSent[m.text] = 1; });
+}
+function agMemFollow(c, final){
+  if (!c || !c.ag || !c.ws || c.ws.readyState !== 1 || !c.memSent || c.memFed >= AG_MEM_MAX) return;
+  var now = Date.now();
+  if (!final && now - (c.memAt || 0) < AG_MEM_GAP) return;
+  c.memAt = now;
+  var convo = getConvo(c.id); if (!convo) return;
+  var ctx = {}, n = 0;
+  c.lines.filter(function(l){ return (l.text || "").trim(); }).slice(-4).forEach(function(l){
+    memWords(l.text).forEach(function(w){ if (!ctx[w]) { ctx[w] = 1; n++; } });
+  });
+  if (!n) return;
+  var pools = [["", memsOfKind(c.ch, "")], ["self", memsOfKind(c.ch, "self")],
+    ["day", memsOfKind(c.ch, "day").filter(function(m){ return memOkHere(m, convo); })]];
+  var hits = [];
+  pools.forEach(function(p){
+    p[1].forEach(function(m, i){
+      if (!m.text || c.memSent[m.text]) return;
+      var ws = memWords(m.text), hit = 0;
+      ws.forEach(function(w){ if (ctx[w]) hit++; });
+      /* one shared word in a long memory is chance, not a reminder */
+      var s = ws.length ? hit / Math.sqrt(ws.length) : 0;
+      if (hit && s >= 0.6) hits.push({m: m, k: p[0], s: s, i: i});
+    });
+  });
+  if (!hits.length) return;
+  hits.sort(function(a, b){ return b.s - a.s || b.i - a.i; });
+  hits = hits.slice(0, Math.min(AG_MEM_EACH, AG_MEM_MAX - c.memFed));
+  var u = userName(), lines = hits.map(function(h){
+    var m = h.m;
+    if (h.k === "self") return "- About your own life (already established, stay consistent): " + m.text;
+    if (h.k === "day") return "- From your diary, " + memDay(m.d) + ": " + m.text;
+    return "- About " + u + ": " + m.text + (m.st ? " (" + memDate(m.st) + ")" : "");
+  });
+  var text = "Background, not something " + u + " said: what you are talking about brings these back. " +
+    "Use one only if it fits the moment, the way a memory comes up in conversation; never list them or say that you just remembered.\n" + lines.join("\n");
+  try { c.ws.send(JSON.stringify({type: "contextual_update", text: text})); } catch (e) { return; }
+  hits.forEach(function(h){ c.memSent[h.m.text] = 1; });
+  c.memFed += hits.length;
+  L("call", "brought back " + hits.length + " memor" + (hits.length === 1 ? "y" : "ies") + " mid-call: " + hits.map(function(h){ return "“" + clip(h.m.text, 50) + "”"; }).join(", "));
+}
 function agEvent(c, ev){
   var t = ev.type;
   if (t === "ping") { var pe = ev.ping_event || {}; try { c.ws.send(JSON.stringify({type: "pong", event_id: pe.event_id})); } catch (e) {} return; }
@@ -12514,6 +12579,8 @@ function agEvent(c, ev){
     var tt = String((ev.tentative_user_transcription_event || {}).user_transcript || "").trim(); if (!tt) return;
     if (!c.userLine) { c.userLine = {who: "me", id: "u" + Date.now(), text: ""}; c.lines.push(c.userLine); }
     c.userLine.text = tt; callCaption();
+    /* while they are still talking, so the memory can be there for the answer */
+    agMemFollow(c, false);
   }
   else if (t === "user_transcript") {
     var ut = String((ev.user_transcription_event || {}).user_transcript || "").trim(); if (!ut) return;
@@ -12522,6 +12589,7 @@ function agEvent(c, ev){
     c.stopAt = c.spokeAt || 0; c.waiting = true; c.textDone = false;
     if (c.textAt && c.textAt < (c.stopAt || c.askAt) - 500) c.textAt = 0;
     callCaption(); callPaintState();
+    agMemFollow(c, true);
   }
   else if (t === "agent_response") {
     var arRaw = String((ev.agent_response_event || {}).agent_response || ""), sm = SFX_RE.exec(arRaw);
@@ -12659,6 +12727,7 @@ function startCallAg(ch, convo, resume){
       if (c.agInfo && c.agInfo.brain === "own") init.custom_llm_extra_body = {thinking: {type: "disabled"}};
       c.brief = init.conversation_config_override.agent.prompt.prompt; c.promptLen = c.brief.length;
       ws.send(JSON.stringify(init));
+      agMemSeed(c);
       var srcNode = c.ctx.createMediaStreamSource(c.stream);
       var proc = c.proc = c.ctx.createScriptProcessor(c.ctx.sampleRate >= 44100 ? 2048 : 1024, 1, 1);
       var hush = c.ctx.createGain(); hush.gain.value = 0;
@@ -12776,7 +12845,7 @@ function endCall(keepOpen){
     ", interrupted " + c.cuts + " time" + (c.cuts === 1 ? "" : "s") + ", audio ran dry " + (c.gaps || 0) + "x" + (xai().callHQ ? ", headphones sound" : "") + callEchoText(c) +
     (c.echoes ? ", ignored their own words coming back " + c.echoes + "x" : "") + (c.el ? " — talked through " + (c.passed || 0) + " stray sound(s), dipped " + (c.ducks || 0) + " time(s)" : "") +
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
-    (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
+    (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + (c.memFed ? ", brought back " + c.memFed + " memories as you talked" : "") + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
       : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken" +
         ", " + (c.cues || 0) + " delivery cues written" + (elTagsOK() ? "" : " — but this voice model can’t act them (only v3 models do), so they were dropped") +
         (c.mufs ? ", busy mouth noticed " + c.mufs + "x" : "") + (c.sfxN ? ", " + c.sfxN + " mouth sounds played" : "") +
