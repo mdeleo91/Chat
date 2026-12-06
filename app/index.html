@@ -10427,6 +10427,11 @@ function elCheckHTML(list){
 function elTagsOK(){ return /v3/i.test(EL_MODEL || xai().elModel || EL_V3); }
 /* which voice model speaks: the one typed in by hand, else the low-latency
    expressive one if the account has it, else the fast plain one */
+/* how closely speech should keep to the voice it was made from: ElevenLabs'
+   default lets the model drift from the reference, so calls ask for a closer match */
+var EL_NOVS = false;
+function elMatch(){ var v = +xai().elMatch; return v >= 0 && v <= 1 && xai().elMatch != null ? v : 0.9; }
+function elVoiceSet(body){ if (!EL_NOVS) body.voice_settings = {similarity_boost: elMatch()}; return body; }
 function elPickModel(){
   var forced = (xai().elModel || "").trim();
   if (forced) { EL_MODEL = forced; return Promise.resolve(forced); }
@@ -10552,7 +10557,7 @@ function elDropVoice(id){
 function elSay(vid, text){
   return elPickModel().then(function(model){
     return fetch(EL_API + "/v1/text-to-speech/" + encodeURIComponent(vid) + "?output_format=mp3_44100_128",
-      {method: "POST", headers: elHeaders(true), body: JSON.stringify({text: text, model_id: model})});
+      {method: "POST", headers: elHeaders(true), body: JSON.stringify(elVoiceSet({text: text, model_id: model}))});
   }).then(function(r){
     if (!r.ok) return r.text().then(function(t){ throw new Error(elWhy(r.status, t)); });
     return r.blob();
@@ -10695,13 +10700,14 @@ function ecallSpeak(c, my, text){
   }
   function go(retry){
     var mp3 = c.mp3, ctl = new AbortController(); c.aborts.push(ctl);
-    var body = {text: send, model_id: EL_MODEL};
+    var body = elVoiceSet({text: send, model_id: EL_MODEL});
     if (!elTagsOK() && c.prevSaid) body.previous_text = c.prevSaid.slice(-300);
     return fetch(EL_API + "/v1/text-to-speech/" + encodeURIComponent(c.voice) + "/stream?output_format=" + (mp3 ? "mp3_44100_128" : "pcm_24000"),
       {method: "POST", headers: elHeaders(true), body: JSON.stringify(body), signal: ctl.signal})
     .then(function(r){
       if (!r.ok) return r.text().then(function(tx){
         var e = new Error(elWhy(r.status, tx)); e.status = r.status;
+        if (!retry && !EL_NOVS && /voice_settings|similarity/i.test(tx)) { EL_NOVS = true; L("call", "the closer voice match was refused (" + clip(tx, 120) + ") — using ElevenLabs’ default", true); return go(true); }
         /* two things an account may not have: raw audio output, and the expressive model */
         if (!retry && !mp3 && /output_format|pcm|subscription|tier/i.test(tx)) { c.mp3 = true; L("call", "raw audio isn’t available on this plan — using MP3 (a little slower to start)", true); return go(true); }
         if (!retry && EL_MODEL !== EL_FAST && !(xai().elModel || "").trim() && /model/i.test(tx)) {
@@ -11079,7 +11085,7 @@ function callGate(c, f){
    ("PocketAI calls") and gives it the character — prompt and voice — at the
    start of each call. If the account can't run agents, the call falls back
    to the classic listen / think / speak pipeline above. */
-var AG_VER = 7, AG_NAME = "PocketAI calls";
+var AG_VER = 8, AG_NAME = "PocketAI calls";
 /* who writes the character's words on a natural call: the app's own text
    model (the same one that texts, reached by ElevenLabs as a "custom LLM"), or
    a model ElevenLabs hosts. The own model needs its key stored as a secret in
@@ -11219,6 +11225,7 @@ function agConfig(level, llm, ttsModel, own){
       skip_turn: {type: "system", name: "skip_turn", description: "Say nothing this turn: a comfortable silence, or the other person is thinking or has asked for a moment.", params: {system_tool_type: "skip_turn"}}
     };
     cfg.conversation_config.tts.agent_output_audio_format = "pcm_24000";
+    cfg.conversation_config.tts.similarity_boost = elMatch();
     if (v3) cfg.conversation_config.tts.suggested_audio_tags = AG_TAGS.map(function(t){ return {tag: t[0], description: t[1]}; });
   }
   if (level >= 4) {

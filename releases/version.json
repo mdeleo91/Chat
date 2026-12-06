@@ -1,6 +1,6 @@
 {
-  "versionCode": 282,
-  "versionName": "0.99.67",
+  "versionCode": 283,
+  "versionName": "0.99.68",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "New call screen: it always shows whose turn it is (listening, hearing you, thinking, speaking, muted), with a ring and bars that move with the real sound."
+  "notes": "Calls ask ElevenLabs to keep closer to the character's reference voice."
 }
