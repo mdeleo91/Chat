@@ -1313,7 +1313,7 @@ div.vpick{justify-content:center}
     <button class="callvoice" id="call-voice" hidden></button>
     <div class="calldock">
     <div class="calllisten" id="call-listen">
-      <div class="clchips"><button class="lenchip" id="call-len-chip"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg><span id="call-len-tx">80 words</span></button><button data-n="go">Go on</button><button data-n="more">Tell me more</button><button data-n="else">New topic</button></div>
+      <div class="clchips"><button class="lenchip" id="call-len-chip"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg><span id="call-len-tx">80 words</span></button><button data-n="go">Go on</button><button data-n="more">Tell me more</button><button data-n="else">Change it up</button></div>
       <div class="cllen"><span>Shorter</span><input type="range" id="call-len" min="20" max="250" step="10" value="80"><span>Longer</span><b id="call-len-tx2">80 words</b><button id="call-len-done">Done</button></div>
       <div class="clbox"><input id="call-type" placeholder="Text them something…" autocomplete="off" enterkeyhint="send" maxlength="500">
         <button id="call-send" title="Send"><span class="msr">send</span></button></div>
@@ -7314,7 +7314,7 @@ function openChatMenu(){
       else if (a === "hide" || a === "show") { setImgHide(cur, a === "hide"); renderStream(); }
       else if (a === "clear") clearConvo(cur);
       else if (a === "del") deleteConvo(cur);
-      else if (a === "listen") { if (!CALL) setTimeout(function(){ openListenSheet(cur); }, 220); }
+      else if (a === "listen") { if (!CALL) startCall(cur, true); }
     };
   })(btns[i]);
   openSheet();
@@ -11266,6 +11266,8 @@ function callBody(tags, ag){
     "“hang on, just— getting— up these stairs”. What to avoid is the flat report, calm words about hard work in an untroubled voice. Tell and sound it at once. " +
     "It follows what is happening: it eases as you catch your breath or wake up, it stays while you keep going, and it starts if you begin something during the call. " +
     "When you are just sitting and talking, there is none of it.\n" +
+    "- The same goes for anything that happens during the call, or a scene the two of you fall into — a fight, a chase, a climb, a dance: you are in it as you speak, " +
+    "telling it through the effort and reacting as it happens, in short broken turns, and you come down from it afterwards.\n" +
     "- Your mouth too. When it is busy, the words come out around whatever is in it: eating, you talk through a mouthful, stop to chew and swallow, and finish the thought after; " +
     "licking an ice cream or sipping a drink, the sentence breaks for it; chewing gum, it is there under every word; with a hand, a pillow or a scarf over your mouth, or whispering into your sleeve, you are muffled and close. " +
     "Keep those lines short and a little clumsy, the way talking with your mouth full really is.\n" +
@@ -11665,63 +11667,29 @@ function ecallMicClose(c){
    talks in stretches with a breath between them and carries on by themselves.
    A typed line reaches them as if it had been said. Built on the classic
    call: the same text model, voice and memory, minus the listening half. */
-var LISTEN_VIBES = [
-  ["day", "Tell me about your day", "what happened, the small things",
-    "Tell them about your day — what actually happened, the small things, what you made of them."],
-  ["story", "Tell me a story", "something that happened, or one they make up",
-    "Tell them a story — something that happened to you, or one you know or make up. Let it unfold over several stretches rather than rushing to the end."],
-  ["moment", "In the moment", "you set the scene — a fight, a run — and they live it out loud", ""],
-  ["company", "Keep me company", "easy talk while you do something else",
-    "They are busy with something and want your voice for company. Talk the way you would to someone in the room who is half-listening: what is on your mind, what you are doing, things you noticed. Light and unhurried."],
-  ["sleep", "Talk me to sleep", "soft, slow and calm",
-    "They are in bed and want you to talk them to sleep. Speak softly and slowly, calm and low. Nothing exciting or worrying. Let the sentences get slower and simpler as you go."],
-  ["free", "You choose", "whatever is on their mind",
-    "Talk about whatever is on your mind right now — your day, something you have been thinking about, a thread from your recent conversation with them."],
-  ["on", "Carry on from here", "keep going with what you were talking about",
-    "Carry on with what the two of you were just talking about, and let it wander from there."]
-];
+function listenLenPaint(){ var t = listenWords() + " words"; $("call-len-tx").textContent = t; $("call-len-tx2").textContent = t; }
+function listenNew(){ return {paused: false, gap: 2500, touch: Date.now(), n: 0, len: -1, fails: 0, next: "", lastWords: 0}; }
 /* how long each stretch runs, in words — set on the call screen, remembered */
 function listenWords(){ var w = Math.round(+xai().listenWords); return w >= 20 && w <= 250 ? w : 80; }
-function listenLenPaint(){ var t = listenWords() + " words"; $("call-len-tx").textContent = t; $("call-len-tx2").textContent = t; }
-function listenNew(v){
-  var vibe = typeof v === "string" ? v : (v && v.vibe) || "free", scene = typeof v === "string" ? "" : String((v && v.scene) || "").trim().slice(0, 300);
-  return {vibe: vibe, scene: scene, paused: false, gap: 2500, touch: Date.now(), n: 0, len: -1, fails: 0, next: ""};
-}
-function listenLive(c){ return !!(c && c.listen && c.listen.vibe === "moment"); }
-/* In the moment: not someone telling you about a boxing match — someone in the ring with the line open.
-   The whole difference is performance: what happens is heard in how they sound, never described. */
-function listenMomentRule(c){
-  var w = Math.max(15, Math.round(listenWords() / 2)), tags = elTagsOK();
-  return "LISTEN MODE, IN THE MOMENT: " + userPoss() + " microphone is off — they are only listening, live, to you. " +
-    "THE SCENE, happening to you right now: " + (c.listen.scene || "something physical and fast that fits your life") + ". " +
-    "You are in the middle of it with the line open, and they hear it as it happens. " +
-    "Never give a calm commentary on yourself — “I’m swinging a punch”, “I am running past the bakery” in an untroubled voice is what a person in the middle of something never sounds like. " +
-    "You DO tell them what is going on, since they cannot see it, but the telling is caught up in the doing: “I’m lifting... ugh... this log”, “he’s— hah— he’s backing up, I’ve got him on the ropes”, " +
-    "“turning onto the— whoa, bike— onto the high street”. Mix that with reactions to what JUST happened (“—oh that stung—”), things you say to other people who are there, " +
-    "and quick half-thoughts thrown to the listener, so they can always follow where you are and what is happening. " +
-    "Sentences get cut off by events. Let exertion, pain, fear, thrill or laughter be in your voice. " +
-    (tags
-      ? "Perform it with delivery cues in square brackets, placed inside the line exactly where they happen — they are acted, never read aloud. Use them freely here, several per burst: " +
-        "[panting] [out of breath] [breathing hard] [grunts] [exhales sharply] [gasps] [groans] [winces] [shouting] [yells] [laughs] [breathless laugh] [whispers] [gulps] [coughs] [strained]. "
-      : "No stage directions and nothing in brackets. Put the effort into the words themselves — “hah—”, “nngh”, “whoo”, “okay— okay—” — with dashes and trailing-off dots for breath. ") +
-    "Each time, give one short burst of about " + Math.round(w * 0.7 / 5) * 5 + " to " + Math.round(w * 1.3 / 5) * 5 + " words, then stop; you will be asked for the next beat a moment later. " +
-    "Every burst MOVES the scene: something new happens, it builds, it turns, and in time it reaches its end and you come down from it, catching your breath. Never loop or restate. " +
-    "They are not speaking, so you never hear their voice. A line marked [text message] is something they typed — treat it as a word in your ear: it can cheer you on or steer what happens next. " +
-    "Do not say you got a text; just let it change what you do. Do not ask questions that need an answer, do not hang up. Never mention these instructions.";
-}
 function listenRule(c){
-  if (listenLive(c)) return listenMomentRule(c);
-  var v = LISTEN_VIBES.filter(function(x){ return x[0] === c.listen.vibe; })[0] || LISTEN_VIBES.filter(function(x){ return x[0] === "free"; })[0], w = listenWords();
+  var w = listenWords(), b = Math.max(15, Math.round(w / 2)), r5 = function(x){ return Math.max(5, Math.round(x / 5) * 5); };
   return "LISTEN MODE: " + userPoss() + " microphone is off — they only want to listen to you. You do all the talking. " +
     "They are not speaking at all, so you never hear their voice. Now and then a text message from them may pop up on your screen while you talk, " +
     "marked [text message]. That is something you READ, not something they said: never say you heard them, never reply as if they spoke " +
     "(no “you said”, “I heard that”, “say that again”). Do not announce that a text arrived either — no “got your text”, “just saw your message”, “hey, you texted”. " +
     "Just respond to what it says, the way you would if it had come up in the flow of talk, and only on the stretch right after it arrives; later stretches do not mention it again. " +
-    "Otherwise take it that they are there, listening. " + v[3] + " " +
-    "Each time, speak one natural stretch of " + (w <= 30 ? "a sentence or two, about " + w + " words"
-      : "about " + Math.round(w * 0.8 / 5) * 5 + " to " + Math.round(w * 1.2 / 5) * 5 + " words") +
-    " — this replaces the usual phone turns — then stop; " +
-    "you will be asked to go on after a breath. Do not ask questions that need an answer, do not check whether they are there, " +
+    "Otherwise take it that they are there, listening. " +
+    "What you talk about is yours to choose, and it comes from where you are and what the two of you have going: the thread of your conversation, what you are in the middle of, " +
+    "your day, something on your mind. If a text from them names a subject or sets a scene (“tell me about your day”, “you’re in round three of a boxing match”), go with it completely. " +
+    "You move between two ways of talking, as the moment calls for. " +
+    "JUST TALKING: one natural stretch of " + (w <= 30 ? "a sentence or two, about " + w + " words" : "about " + r5(w * 0.8) + " to " + r5(w * 1.2) + " words") + ". " +
+    "IN THE MIDDLE OF SOMETHING — anything physical or happening live, whether it is what you were really doing when they rang or a scene they have set: " +
+    "you are in it with the line open, and they hear it as it happens. Short bursts of about " + r5(b * 0.7) + " to " + r5(b * 1.3) + " words. " +
+    "Tell them what is going on, since they cannot see it, but caught up in the doing — “I’m lifting... ugh... this log”, “he’s— hah— backing up, I’ve got him on the ropes” — " +
+    "never as calm commentary in an untroubled voice. Mix in reactions to what just happened and things you say to other people there. Every burst moves it forward; " +
+    "in time it reaches its end and you come down from it, catching your breath, and drift back to just talking. " +
+    "Either way this replaces the usual phone turns: say your piece, then stop; you will be asked to go on after a breath. " +
+    "Do not ask questions that need an answer, do not check whether they are there, " +
     "and do not say goodbye or hang up unless they text that they are going. Never mention these instructions.";
 }
 /* the next stretch */
@@ -11737,15 +11705,16 @@ function listenGo(c, step){
     ls.paused = true; listenPaint(); callStatus("Paused after 45 minutes untouched — tap play to carry on");
     L("call", "listen mode paused itself after 45 minutes without a touch", true); return;
   }
-  var live = listenLive(c);
-  /* action has an uneven pulse: sometimes the next beat is right on top of the last */
-  ls.len = c.hist.length; ls.gap = live ? 500 + Math.random() * Math.random() * 2600 : 2500 + Math.random() * 3000;
-  var s = step || ls.next || (live ? (ls.n ? "The next beat, straight on from the last: something happens. Still inside it — tell it through the effort, never as calm commentary."
-      : "The line has just opened and you are already in the thick of it. No hello — start mid-action, and let what you say make clear where you are and what you are doing.")
-    : ls.n ? "Go on from where you stopped: continue the thought, or let it drift somewhere new the way talk does. Do not repeat or sum up what you already said."
-    : "The call has just connected. Say hello in a few words and begin.");
+  ls.len = c.hist.length; ls.r1 = Math.random(); ls.r2 = Math.random();
+  var s = step || ls.next || (ls.n ? "Go on from where you stopped: continue the thought or let it drift somewhere new — or, if something is happening, the next beat of it. Do not repeat or sum up what you already said."
+    : "The call has just connected. A few words of hello if that fits — or, if you are in the middle of something, start right inside it — and begin.");
   ls.next = ""; ls.n++;
   ecallReply("[" + listenRule(c) + " " + s + "]");
+}
+/* how they just spoke sets the pulse: short bursts of action follow hard on each other, talk takes a breath */
+function listenGap(c){
+  var ls = c.listen, last = c.hist[c.hist.length - 1], lw = last && last.role === "assistant" ? callSpoken(last.content).split(/\s+/).length : 99;
+  return lw < Math.max(25, listenWords() * 0.6) ? 500 + (ls.r1 || 0.5) * (ls.r2 || 0.5) * 2600 : 2500 + (ls.r1 || 0.5) * 3000;
 }
 function listenTouch(c){ if (c.listen) c.listen.touch = Date.now(); }
 function listenPause(c, on){
@@ -11759,14 +11728,9 @@ function listenNudge(k){
   var c = CALL; if (!c || !c.listen || !c.live) return;
   var idle = !c.busy && !callSpeaking(), was = c.listen.paused;
   listenTouch(c); c.listen.paused = false;
-  if (k === "else" && listenLive(c)) { ecallInterrupt(); listenGo(c, "Something changes right now — a turn, a surprise, the upper hand shifting. React to it as it hits you."); }
-  else if (k === "more" && listenLive(c)) {
-    var up = "It gets more intense: faster, closer, harder. Stay inside it.";
-    if (idle || was) listenGo(c, up); else c.listen.next = up;
-  }
-  else if (k === "else") { ecallInterrupt(); listenGo(c, "They tapped “something else”. Leave this subject and move to a different one, with a natural turn of phrase."); }
+  if (k === "else") { ecallInterrupt(); listenGo(c, "They tapped for a change. If you were talking, leave this subject for a different one with a natural turn of phrase; if something is happening, it takes a turn — a surprise, a shift."); }
   else if (k === "more") {
-    var more = "They tapped “tell me more”. Stay on what you were just saying and go deeper — the detail, how it felt, what happened next.";
+    var more = "They tapped “tell me more”. Stay on this and go deeper — the detail, how it felt, what happened next; if something is happening, it builds.";
     if (idle || was) listenGo(c, more); else { c.listen.next = more; toast("They’ll go deeper after this thought"); }
   }
   else if (idle || was) listenGo(c);
@@ -11782,25 +11746,24 @@ function listenType(){
   /* marked in the call's own history, so it stays a text on every later turn too */
   c.hist.push({role: "user", content: "[text message from " + userName() + ", read on your screen — not spoken]: " + text});
   c.lines.push({who: "me", id: "u" + Date.now(), text: text, typed: 1}); c.userLine = null; callCaption();
-  if (listenLive(c)) listenGo(c, "That text message from them just reached you mid-action. Let it change what happens in this very beat, without saying that you got a message.");
-  else listenGo(c, "That text message from them just came up on your screen. They did not say it aloud — they are still silent, only listening. Go straight to responding to what it says, without saying that you got or saw a text, then carry on talking.");
+  listenGo(c, "That text message from them just came up on your screen. They did not say it aloud — they are still silent, only listening. Go straight to responding to what it says, without saying that you got or saw a text — if it sets a subject or a scene, you are in it from this stretch on — then carry on.");
   listenPaint();
 }
 /* into listen mode from a call that is already running */
-function listenOn(vibe){
+function listenOn(){
   var c = CALL; if (!c) return;
   if (c.ag) {
     /* a natural call is built around waiting for the user; listen mode carries on in classic */
     var ch = c.ch, id = c.id;
     endCall(true);
-    var cv = getConvo(id); if (cv && !CALL) startCallEl(ch, cv, true, vibe);
+    var cv = getConvo(id); if (cv && !CALL) startCallEl(ch, cv, true, true);
     return;
   }
   if (!c.el || !c.live) return;
   ecallInterrupt(); ecallMicClose(c);
-  c.listen = listenNew(vibe); c.muted = false; listenPaint();
-  L("call", "switched to listen mode (" + c.listen.vibe + (c.listen.scene ? ": " + c.listen.scene : "") + ")", true);
-  listenGo(c, listenLive(c) ? "" : "They have just switched the call to listen mode. Carry straight on, without remarking on the switch.");
+  c.listen = listenNew(); c.muted = false; listenPaint();
+  L("call", "switched to listen mode", true);
+  listenGo(c, "They have just switched the call to listen mode. Carry straight on from what the two of you were on, without remarking on the switch.");
 }
 /* back to an ordinary two-way call */
 function listenOff(){
@@ -11818,8 +11781,6 @@ function listenPaint(){
   if (!on) $("call-listen").classList.remove("tune");
   callCaption();
   $("call-listen-tx").textContent = on ? "Talk" : "Listen";
-  var live = on && listenLive(c), chip = function(k, t){ var b = document.querySelector('#call-listen .clchips [data-n="' + k + '"]'); if (b) b.textContent = t; };
-  chip("go", live ? "Next beat" : "Go on"); chip("more", live ? "Turn it up" : "Tell me more"); chip("else", live ? "Plot twist" : "New topic");
   var mb = $("call-mute"), hd = document.querySelector("#v-call .callhead");
   if (on) {
     mb.classList.remove("on"); mb.querySelector(".msr").textContent = "play_arrow";
@@ -11832,46 +11793,6 @@ function listenPaint(){
     if (hd && c) hd.textContent = c.ag ? "Natural call" : "Classic call";
   }
 }
-function openListenSheet(id, midCall){
-  var ch = getChar(id); if (!ch) return;
-  var sh = $("asheet");
-  sh.innerHTML = '<div class="grip"></div><div class="as-msg">Listen mode · ' + esc(ch.name) +
-    '<div style="font-size:12.5px;font-weight:500;color:var(--mist);margin-top:4px">Your microphone stays off. They do the talking, and you can type to them.</div></div>' +
-    LISTEN_VIBES.filter(function(v){ return midCall ? true : v[0] !== "on"; })
-      .sort(function(a, b){ return (b[0] === "on") - (a[0] === "on"); })
-      .map(function(v){ return '<button class="as-btn" data-v="' + v[0] + '">' + esc(v[1]) + '<span class="hint">' + esc(v[2]) + '</span></button>'; }).join("");
-  var bs = sh.querySelectorAll(".as-btn");
-  for (var i = 0; i < bs.length; i++) bs[i].onclick = function(){
-    var v = this.dataset.v;
-    if (v === "moment") { openSceneSheet(id, midCall); return; }
-    closeSheet();
-    if (midCall) listenOn(v); else startCall(id, v);
-  };
-  openSheet();
-}
-var SCENE_IDEAS = ["Round three of a boxing match", "A run through town", "Cooking dinner against the clock", "Caught in a downpour, walking home"];
-function openSceneSheet(id, midCall){
-  var ch = getChar(id); if (!ch) return;
-  var sh = $("asheet"), mine = (xai().listenScenes || []).slice(0, 3);
-  var ideas = mine.concat(SCENE_IDEAS.filter(function(x){ return mine.indexOf(x) < 0; })).slice(0, 5);
-  sh.innerHTML = '<div class="grip"></div><div class="as-msg">In the moment · ' + esc(ch.name) +
-    '<div style="font-size:12.5px;font-weight:500;color:var(--mist);margin-top:4px">Say what is happening. They live it out loud — breath, effort and all — and you listen in.</div></div>' +
-    '<textarea id="scene-in" class="srvinput vgdesc" rows="2" maxlength="300" placeholder="What’s happening? e.g. round three of a boxing match"></textarea>' +
-    '<div class="clchips" style="flex-wrap:wrap;overflow:visible;margin:10px 0 4px">' + ideas.map(function(x){ return '<button style="flex:0 0 auto" data-idea="' + esc(x) + '">' + esc(x) + '</button>'; }).join("") + '</div>' +
-    '<div class="srvbtns"><button class="use" id="scene-go">Start</button></div>';
-  var inp = sh.querySelector("#scene-in");
-  var is = sh.querySelectorAll("[data-idea]");
-  for (var i = 0; i < is.length; i++) is[i].onclick = function(){ inp.value = this.dataset.idea; };
-  sh.querySelector("#scene-go").onclick = function(){
-    var scene = String(inp.value || "").trim();
-    if (!scene) { toast("Say what’s happening first"); return; }
-    var x = xai(); x.listenScenes = [scene].concat((x.listenScenes || []).filter(function(y){ return y !== scene; })).slice(0, 6); save();
-    closeSheet();
-    var v = {vibe: "moment", scene: scene};
-    if (midCall) listenOn(v); else startCall(id, v);
-  };
-  openSheet();
-}
 function ecallLive(){
   var c = CALL; if (!c || c.live) return;
   c.live = true; c.t0 = Date.now();
@@ -11881,14 +11802,14 @@ function ecallLive(){
     $("call-time").textContent = ("0" + Math.floor(s / 60)).slice(-2) + ":" + ("0" + (s % 60)).slice(-2);
     /* a long silence on the line: they may say something, or let it be */
     if (c.listen) {
-      if (!c.listen.paused && !c.busy && !callSpeaking() && c.quietAt && Date.now() - c.quietAt > c.listen.gap) listenGo(c);
+      if (!c.listen.paused && !c.busy && !callSpeaking() && c.quietAt && Date.now() - c.quietAt > listenGap(c)) listenGo(c);
     } else if (!c.busy && !callSpeaking() && !c.nudged && c.quietAt && Date.now() - c.quietAt > 25000 && !c.muted && c.ws) {
       c.nudged = true;
       ecallReply("[Neither of you has said anything for about half a minute. If it is a comfortable silence, answer only [quiet]. Otherwise say something small, the way you would on the phone — check they are still there, or pick up a thread.]");
     }
   }, 500);
   callStatus("Ringing…");
-  if (c.listen) { listenGo(c, c.resume && !listenLive(c) ? "They have just switched the call to listen mode. Carry straight on, without remarking on the switch." : ""); return; }
+  if (c.listen) { listenGo(c, c.resume ? "They have just switched the call to listen mode. Carry straight on from what the two of you were on, without remarking on the switch." : ""); return; }
   ecallReply(c.resume
     ? "[The line cut out for a moment and is back. Carry on from where the two of you were, in a few words, as people do when a call reconnects.]"
     : "[The call has just connected: " + userName() + " is calling you. Pick up the way you would right now, given what you are in the middle of. A few words.]");
@@ -11899,7 +11820,7 @@ function startCallEl(ch, convo, resume, listen){
   if (!ch.evoice) { openVoiceSheet(ch); toast("Choose a voice for " + ch.name + " first"); return; }
   if (!listen && (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.WebSocket)) { toast("This device can’t open the microphone here"); return; }
   callScreen(ch);
-  var c = CALL = {el: true, listen: listen ? listenNew(listen) : null, ch: ch, id: id, voice: ch.evoice, t0: 0, lines: [], srcs: [], lat: [], turns: 0, cuts: 0, muted: false,
+  var c = CALL = {el: true, listen: listen ? listenNew() : null, ch: ch, id: id, voice: ch.evoice, t0: 0, lines: [], srcs: [], lat: [], turns: 0, cuts: 0, muted: false,
     hist: [], said: [], aborts: [], gen: 0, chars: 0, busy: false, quietAt: 0, resume: !!resume,
     seed: histWindow(convo).filter(function(m){ return (m.who === "me" || (m.who === "them" && (!convo.grp || m.by === ch.id))) && (m.text || "").trim(); }).slice(-HIST_CAP)
       .map(function(m){ return {who: m.who, text: String(m.text).slice(0, 700)}; })};
@@ -11931,7 +11852,7 @@ function ecallMicOpen(c){
     if (!c.live) { c.failWith(why); return; }
     /* already talking in listen mode and the microphone wouldn't open: stay there */
     L("call", "couldn’t open the microphone mid-call: " + why, true);
-    ecallMicClose(c); c.listen = c.listenWas || listenNew("free"); listenPaint(); callStatus(why, true);
+    ecallMicClose(c); c.listen = c.listenWas || listenNew(); listenPaint(); callStatus(why, true);
   };
   return navigator.mediaDevices.getUserMedia({audio: callHQon()
       ? {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}
@@ -12606,7 +12527,7 @@ function endCall(keepOpen){
     (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
       : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken" +
         (c.mufs ? ", mouth-occupied sound used " + c.mufs + "x" : "") +
-        (c.listen || c.listenWas ? ", listen mode (" + (c.listen || c.listenWas).vibe + ((c.listen || c.listenWas).scene ? ": " + clip((c.listen || c.listenWas).scene, 60) : "") + ", " + (c.listen || c.listenWas).n + " stretches), microphone open " + micSecs + " s" : "")), true);
+        (c.listen || c.listenWas ? ", listen mode (" + (c.listen || c.listenWas).n + " stretches), microphone open " + micSecs + " s" : "")), true);
   /* the call becomes part of the conversation, so it is remembered */
   if (said.length && !callSaving()) {
     L("call", "call not saved: Save calls is off", true);
@@ -13648,7 +13569,7 @@ document.addEventListener("keydown", function(e){ if (e.key === "Escape") pocket
 (function(){
   var b = $("chat-call"), t = 0, held = false;
   function clear(){ clearTimeout(t); t = 0; }
-  b.addEventListener("pointerdown", function(){ held = false; clear(); t = setTimeout(function(){ held = true; if (cur && !CALL) openListenSheet(cur); }, 480); });
+  b.addEventListener("pointerdown", function(){ held = false; clear(); t = setTimeout(function(){ held = true; if (cur && !CALL) { try { navigator.vibrate && navigator.vibrate(12); } catch (e) {} startCall(cur, true); } }, 480); });
   ["pointerup", "pointerleave", "pointercancel"].forEach(function(e){ b.addEventListener(e, clear); });
   b.addEventListener("contextmenu", function(e){ e.preventDefault(); });
   b.onclick = function(){ if (held) { held = false; return; } if (cur) startCall(cur); };
@@ -13773,7 +13694,7 @@ $("call-listen-btn").onclick = function(){
   var c = CALL; if (!c) return;
   if (c.listen) listenOff();
   else if (!c.live) toast("One moment — the call is still connecting");
-  else openListenSheet(c.id, true);
+  else listenOn();
 };
 $("call-len").oninput = function(){
   xai().listenWords = +this.value; listenLenPaint();
