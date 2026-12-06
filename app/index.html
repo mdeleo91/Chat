@@ -11613,6 +11613,7 @@ var LISTEN_VIBES = [
     "Tell them about your day — what actually happened, the small things, what you made of them."],
   ["story", "Tell me a story", "something that happened, or one they make up",
     "Tell them a story — something that happened to you, or one you know or make up. Let it unfold over several stretches rather than rushing to the end."],
+  ["moment", "In the moment", "you set the scene — a fight, a run — and they live it out loud", ""],
   ["company", "Keep me company", "easy talk while you do something else",
     "They are busy with something and want your voice for company. Talk the way you would to someone in the room who is half-listening: what is on your mind, what you are doing, things you noticed. Light and unhurried."],
   ["sleep", "Talk me to sleep", "soft, slow and calm",
@@ -11625,9 +11626,34 @@ var LISTEN_VIBES = [
 /* how long each stretch runs, in words — set on the call screen, remembered */
 function listenWords(){ var w = Math.round(+xai().listenWords); return w >= 20 && w <= 250 ? w : 80; }
 function listenLenPaint(){ var t = listenWords() + " words"; $("call-len-tx").textContent = t; $("call-len-tx2").textContent = t; }
-function listenNew(vibe){ return {vibe: vibe, paused: false, gap: 2500, touch: Date.now(), n: 0, len: -1, fails: 0, next: ""}; }
+function listenNew(v){
+  var vibe = typeof v === "string" ? v : (v && v.vibe) || "free", scene = typeof v === "string" ? "" : String((v && v.scene) || "").trim().slice(0, 300);
+  return {vibe: vibe, scene: scene, paused: false, gap: 2500, touch: Date.now(), n: 0, len: -1, fails: 0, next: ""};
+}
+function listenLive(c){ return !!(c && c.listen && c.listen.vibe === "moment"); }
+/* In the moment: not someone telling you about a boxing match — someone in the ring with the line open.
+   The whole difference is performance: what happens is heard in how they sound, never described. */
+function listenMomentRule(c){
+  var w = Math.max(15, Math.round(listenWords() / 2)), tags = elTagsOK();
+  return "LISTEN MODE, IN THE MOMENT: " + userPoss() + " microphone is off — they are only listening, live, to you. " +
+    "THE SCENE, happening to you right now: " + (c.listen.scene || "something physical and fast that fits your life") + ". " +
+    "You are in the middle of it with the line open, and they hear it as it happens. " +
+    "Do NOT narrate or describe yourself: never “I’m swinging a punch”, “I am running past the bakery”, “I dodge left”. Nobody in the middle of something talks like that. " +
+    "Instead sound like a person it is happening to: broken fragments, breath, effort, reactions to what JUST happened (“—oh that stung—”, “okay, okay, he’s tiring”), " +
+    "things you say to other people who are there, quick half-thoughts thrown to the listener. What happens is heard in how you sound and what you react to, not explained. " +
+    "Sentences get cut off by events. Let exertion, pain, fear, thrill or laughter be in your voice. " +
+    (tags
+      ? "Perform it with delivery cues in square brackets, placed inside the line exactly where they happen — they are acted, never read aloud. Use them freely here, several per burst: " +
+        "[panting] [out of breath] [breathing hard] [grunts] [exhales sharply] [gasps] [groans] [winces] [shouting] [yells] [laughs] [breathless laugh] [whispers] [gulps] [coughs] [strained]. "
+      : "No stage directions and nothing in brackets. Put the effort into the words themselves — “hah—”, “nngh”, “whoo”, “okay— okay—” — with dashes and trailing-off dots for breath. ") +
+    "Each time, give one short burst of about " + Math.round(w * 0.7 / 5) * 5 + " to " + Math.round(w * 1.3 / 5) * 5 + " words, then stop; you will be asked for the next beat a moment later. " +
+    "Every burst MOVES the scene: something new happens, it builds, it turns, and in time it reaches its end and you come down from it, catching your breath. Never loop or restate. " +
+    "They are not speaking, so you never hear their voice. A line marked [text message] is something they typed — treat it as a word in your ear: it can cheer you on or steer what happens next. " +
+    "Do not say you got a text; just let it change what you do. Do not ask questions that need an answer, do not hang up. Never mention these instructions.";
+}
 function listenRule(c){
-  var v = LISTEN_VIBES.filter(function(x){ return x[0] === c.listen.vibe; })[0] || LISTEN_VIBES[4], w = listenWords();
+  if (listenLive(c)) return listenMomentRule(c);
+  var v = LISTEN_VIBES.filter(function(x){ return x[0] === c.listen.vibe; })[0] || LISTEN_VIBES.filter(function(x){ return x[0] === "free"; })[0], w = listenWords();
   return "LISTEN MODE: " + userPoss() + " microphone is off — they only want to listen to you. You do all the talking. " +
     "They are not speaking at all, so you never hear their voice. Now and then a text message from them may pop up on your screen while you talk, " +
     "marked [text message]. That is something you READ, not something they said: never say you heard them, never reply as if they spoke " +
@@ -11653,8 +11679,12 @@ function listenGo(c, step){
     ls.paused = true; listenPaint(); callStatus("Paused after 45 minutes untouched — tap play to carry on");
     L("call", "listen mode paused itself after 45 minutes without a touch", true); return;
   }
-  ls.len = c.hist.length; ls.gap = 2500 + Math.random() * 3000;
-  var s = step || ls.next || (ls.n ? "Go on from where you stopped: continue the thought, or let it drift somewhere new the way talk does. Do not repeat or sum up what you already said."
+  var live = listenLive(c);
+  /* action has an uneven pulse: sometimes the next beat is right on top of the last */
+  ls.len = c.hist.length; ls.gap = live ? 500 + Math.random() * Math.random() * 2600 : 2500 + Math.random() * 3000;
+  var s = step || ls.next || (live ? (ls.n ? "The next beat, straight on from the last: something happens. Still inside it, still not describing yourself."
+      : "The line has just opened and you are already in the thick of it. No hello, no setting the scene — start mid-action.")
+    : ls.n ? "Go on from where you stopped: continue the thought, or let it drift somewhere new the way talk does. Do not repeat or sum up what you already said."
     : "The call has just connected. Say hello in a few words and begin.");
   ls.next = ""; ls.n++;
   ecallReply("[" + listenRule(c) + " " + s + "]");
@@ -11671,7 +11701,12 @@ function listenNudge(k){
   var c = CALL; if (!c || !c.listen || !c.live) return;
   var idle = !c.busy && !callSpeaking(), was = c.listen.paused;
   listenTouch(c); c.listen.paused = false;
-  if (k === "else") { ecallInterrupt(); listenGo(c, "They tapped “something else”. Leave this subject and move to a different one, with a natural turn of phrase."); }
+  if (k === "else" && listenLive(c)) { ecallInterrupt(); listenGo(c, "Something changes right now — a turn, a surprise, the upper hand shifting. React to it as it hits you."); }
+  else if (k === "more" && listenLive(c)) {
+    var up = "It gets more intense: faster, closer, harder. Stay inside it.";
+    if (idle || was) listenGo(c, up); else c.listen.next = up;
+  }
+  else if (k === "else") { ecallInterrupt(); listenGo(c, "They tapped “something else”. Leave this subject and move to a different one, with a natural turn of phrase."); }
   else if (k === "more") {
     var more = "They tapped “tell me more”. Stay on what you were just saying and go deeper — the detail, how it felt, what happened next.";
     if (idle || was) listenGo(c, more); else { c.listen.next = more; toast("They’ll go deeper after this thought"); }
@@ -11689,7 +11724,8 @@ function listenType(){
   /* marked in the call's own history, so it stays a text on every later turn too */
   c.hist.push({role: "user", content: "[text message from " + userName() + ", read on your screen — not spoken]: " + text});
   c.lines.push({who: "me", id: "u" + Date.now(), text: text, typed: 1}); c.userLine = null; callCaption();
-  listenGo(c, "That text message from them just came up on your screen. They did not say it aloud — they are still silent, only listening. Go straight to responding to what it says, without saying that you got or saw a text, then carry on talking.");
+  if (listenLive(c)) listenGo(c, "That text message from them just reached you mid-action. Let it change what happens in this very beat, without saying that you got a message.");
+  else listenGo(c, "That text message from them just came up on your screen. They did not say it aloud — they are still silent, only listening. Go straight to responding to what it says, without saying that you got or saw a text, then carry on talking.");
   listenPaint();
 }
 /* into listen mode from a call that is already running */
@@ -11705,8 +11741,8 @@ function listenOn(vibe){
   if (!c.el || !c.live) return;
   ecallInterrupt(); ecallMicClose(c);
   c.listen = listenNew(vibe); c.muted = false; listenPaint();
-  L("call", "switched to listen mode (" + vibe + ")", true);
-  listenGo(c, "They have just switched the call to listen mode. Carry straight on, without remarking on the switch.");
+  L("call", "switched to listen mode (" + c.listen.vibe + (c.listen.scene ? ": " + c.listen.scene : "") + ")", true);
+  listenGo(c, listenLive(c) ? "" : "They have just switched the call to listen mode. Carry straight on, without remarking on the switch.");
 }
 /* back to an ordinary two-way call */
 function listenOff(){
@@ -11724,6 +11760,8 @@ function listenPaint(){
   if (!on) $("call-listen").classList.remove("tune");
   callCaption();
   $("call-listen-tx").textContent = on ? "Talk" : "Listen";
+  var live = on && listenLive(c), chip = function(k, t){ var b = document.querySelector('#call-listen .clchips [data-n="' + k + '"]'); if (b) b.textContent = t; };
+  chip("go", live ? "Next beat" : "Go on"); chip("more", live ? "Turn it up" : "Tell me more"); chip("else", live ? "Plot twist" : "New topic");
   var mb = $("call-mute"), hd = document.querySelector("#v-call .callhead");
   if (on) {
     mb.classList.remove("on"); mb.querySelector(".msr").textContent = "play_arrow";
@@ -11746,7 +11784,32 @@ function openListenSheet(id, midCall){
       .map(function(v){ return '<button class="as-btn" data-v="' + v[0] + '">' + esc(v[1]) + '<span class="hint">' + esc(v[2]) + '</span></button>'; }).join("");
   var bs = sh.querySelectorAll(".as-btn");
   for (var i = 0; i < bs.length; i++) bs[i].onclick = function(){
-    var v = this.dataset.v; closeSheet();
+    var v = this.dataset.v;
+    if (v === "moment") { openSceneSheet(id, midCall); return; }
+    closeSheet();
+    if (midCall) listenOn(v); else startCall(id, v);
+  };
+  openSheet();
+}
+var SCENE_IDEAS = ["Round three of a boxing match", "A run through town", "Cooking dinner against the clock", "Caught in a downpour, walking home"];
+function openSceneSheet(id, midCall){
+  var ch = getChar(id); if (!ch) return;
+  var sh = $("asheet"), mine = (xai().listenScenes || []).slice(0, 3);
+  var ideas = mine.concat(SCENE_IDEAS.filter(function(x){ return mine.indexOf(x) < 0; })).slice(0, 5);
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">In the moment · ' + esc(ch.name) +
+    '<div style="font-size:12.5px;font-weight:500;color:var(--mist);margin-top:4px">Say what is happening. They live it out loud — breath, effort and all — and you listen in.</div></div>' +
+    '<textarea id="scene-in" class="srvinput vgdesc" rows="2" maxlength="300" placeholder="What’s happening? e.g. round three of a boxing match"></textarea>' +
+    '<div class="clchips" style="flex-wrap:wrap;overflow:visible;margin:10px 0 4px">' + ideas.map(function(x){ return '<button style="flex:0 0 auto" data-idea="' + esc(x) + '">' + esc(x) + '</button>'; }).join("") + '</div>' +
+    '<div class="srvbtns"><button class="use" id="scene-go">Start</button></div>';
+  var inp = sh.querySelector("#scene-in");
+  var is = sh.querySelectorAll("[data-idea]");
+  for (var i = 0; i < is.length; i++) is[i].onclick = function(){ inp.value = this.dataset.idea; };
+  sh.querySelector("#scene-go").onclick = function(){
+    var scene = String(inp.value || "").trim();
+    if (!scene) { toast("Say what’s happening first"); return; }
+    var x = xai(); x.listenScenes = [scene].concat((x.listenScenes || []).filter(function(y){ return y !== scene; })).slice(0, 6); save();
+    closeSheet();
+    var v = {vibe: "moment", scene: scene};
     if (midCall) listenOn(v); else startCall(id, v);
   };
   openSheet();
@@ -11767,7 +11830,7 @@ function ecallLive(){
     }
   }, 500);
   callStatus("Ringing…");
-  if (c.listen) { listenGo(c, c.resume ? "They have just switched the call to listen mode. Carry straight on, without remarking on the switch." : ""); return; }
+  if (c.listen) { listenGo(c, c.resume && !listenLive(c) ? "They have just switched the call to listen mode. Carry straight on, without remarking on the switch." : ""); return; }
   ecallReply(c.resume
     ? "[The line cut out for a moment and is back. Carry on from where the two of you were, in a few words, as people do when a call reconnects.]"
     : "[The call has just connected: " + userName() + " is calling you. Pick up the way you would right now, given what you are in the middle of. A few words.]");
@@ -12484,7 +12547,7 @@ function endCall(keepOpen){
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
     (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
       : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken" +
-        (c.listen || c.listenWas ? ", listen mode (" + (c.listen || c.listenWas).vibe + ", " + (c.listen || c.listenWas).n + " stretches), microphone open " + micSecs + " s" : "")), true);
+        (c.listen || c.listenWas ? ", listen mode (" + (c.listen || c.listenWas).vibe + ((c.listen || c.listenWas).scene ? ": " + clip((c.listen || c.listenWas).scene, 60) : "") + ", " + (c.listen || c.listenWas).n + " stretches), microphone open " + micSecs + " s" : "")), true);
   /* the call becomes part of the conversation, so it is remembered */
   if (said.length && !callSaving()) {
     L("call", "call not saved: Save calls is off", true);
