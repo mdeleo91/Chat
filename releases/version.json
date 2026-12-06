@@ -1,6 +1,6 @@
 {
-  "versionCode": 292,
-  "versionName": "0.99.77",
+  "versionCode": 293,
+  "versionName": "0.99.78",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Listen mode redesigned: a slim header, their words as the page, and one dock for the length, nudges, texting and controls."
+  "notes": "The phone's back gesture now goes back inside the app — closing the screen on top, one step at a time — and only leaves from the chat list. Plus the redesigned listen screen."
 }

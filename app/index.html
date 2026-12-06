@@ -13488,12 +13488,40 @@ $("lbox").onclick = function(e){ if (justSwiped()) return; if (e.target === this
 $("lb-prev").onclick = function(e){ e.stopPropagation(); viewerMove(-1); };
 $("lb-next").onclick = function(e){ e.stopPropagation(); viewerMove(1); };
 onSwipeX($("lbox"), viewerMove);
-/* back closes whatever is on top before it leaves the screen underneath */
-document.addEventListener("keydown", function(e){
-  if (e.key !== "Escape") return;
-  if ($("lbox").classList.contains("on")) closeViewer();
-  else if ($("asheet").classList.contains("on")) closeSheet();
-});
+/* Back — the phone's back gesture or button, or Escape — closes whatever is on
+   top, then steps back one screen at a time. Answers false only at the chat
+   list, where there is nothing left to go back to and the app may step aside. */
+function pocketBack(){
+  try {
+    if (document.documentElement.classList.contains("locked")) return false;   // nothing moves behind the lock
+    if ($("lbox").classList.contains("on")) { closeViewer(); return true; }
+    if ($("asheet").classList.contains("on")) { closeSheet(); return true; }
+    var top = null, topZ = -1, vs = document.querySelectorAll(".view");
+    for (var i = 0; i < vs.length; i++) {
+      var v = vs[i];
+      if (v.classList.contains("right") || getComputedStyle(v).display === "none") continue;
+      var z = parseInt(getComputedStyle(v).zIndex, 10) || 0;
+      if (z >= topZ) { top = v; topZ = z; }
+    }
+    if (top) {
+      if (top.id === "v-ob") return false;                      // first-run screens: nothing behind them
+      if (top.id === "v-call") {
+        /* a swipe must never hang up by accident */
+        if (CALL) { toast("Still on the call — tap End to hang up"); return true; }
+        hide("v-call"); return true;
+      }
+      var b = top.querySelector(".back");
+      if (b) b.click(); else hide(top.id);
+      return true;
+    }
+    var open = document.querySelector(".infocard.on");
+    if ($("p-set").classList.contains("on") && open) { open.classList.remove("on"); return true; }
+    if (!$("p-chats").classList.contains("on")) { tab("chats"); return true; }
+  } catch (e) {}
+  return false;
+}
+window.pocketBack = pocketBack;
+document.addEventListener("keydown", function(e){ if (e.key === "Escape") pocketBack(); });
 /* tap to call; hold to start a call you only listen to */
 (function(){
   var b = $("chat-call"), t = 0, held = false;

@@ -511,7 +511,17 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+        /* the app is one page, so "back" is the page's to answer: it closes the
+           screen on top and says whether it did. Only at the first screen does
+           the app step aside — and it steps aside, it does not shut down. */
+        if (web == null) { super.onBackPressed(); return; }
+        try {
+            web.evaluateJavascript("(function(){try{return !!(window.pocketBack&&window.pocketBack());}catch(e){return false;}})()",
+                new ValueCallback<String>() {
+                    @Override public void onReceiveValue(String v) {
+                        if (!"true".equals(v)) moveTaskToBack(true);
+                    }
+                });
+        } catch (Throwable e) { moveTaskToBack(true); }
     }
 }
