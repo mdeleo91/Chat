@@ -246,6 +246,12 @@
   .wdrow{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:1px solid var(--line);
     background:var(--surface);border-radius:12px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
   .wdrow .wdm{flex:1;min-width:0}
+  .wpbox{padding:0 18px 8px}
+  .wpsec{font-size:11.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--mist);margin:14px 0 6px}
+  .wpit{padding:9px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:6px;background:var(--card)}
+  .wpit b{display:block;font-size:14.5px}
+  .wpit span{display:block;font-size:12.5px;color:var(--mist);margin-top:2px}
+  .wpit i{display:block;font-size:12.5px;margin-top:4px;font-style:normal;color:var(--ink);opacity:.8}
   .wdrow .wdm b{display:block;font-size:14px}
   .wdrow .wdm span{display:block;font-size:12px;color:var(--mist);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .duofoot{display:flex;flex-direction:column;align-items:center;padding:14px 16px}
@@ -9369,12 +9375,13 @@ function openWorldSheet(){
       (w.lat && !useLLM() ? '<div class="phint" style="padding:6px 4px 0;color:var(--danger)">Add your Z.ai key in Settings so places can be worked out.</div>' : '') +
       (w.lat ? '<div class="wdlist">' + S.chars.map(function(c){
           var ks = Object.keys(c.places || {});
-          return '<div class="wdrow" style="cursor:default">' + avatarEl(c, "sm") +
+          return '<div class="wdrow" data-cid="' + esc(c.id) + '">' + avatarEl(c, "sm") +
             '<span class="wdm"><b>' + esc(c.name) + '</b><span>' + (c.home && !worldMissing(c).length
               ? (ks.length ? esc(ks.map(function(k){ return c.places[k].name; }).join(" · ")) : "at home all week")
-              : "working it out…") + '</span></span></div>';
+              : "working it out…") + '</span></span><span class="msr" style="color:var(--mist);font-size:20px">chevron_right</span></div>';
         }).join("") + '</div>' : '') +
       (status ? '<div class="phint" id="wd-status" style="padding:10px 4px 0;color:var(--acc-deep)">' + esc(status) + '</div>' : '');
+    sh.querySelectorAll(".wdrow[data-cid]").forEach(function(r){ r.onclick = function(){ var c = getChar(r.dataset.cid); if (c) { clearInterval(timer); openWorldPerson(c); } }; });
     $("wd-set").onclick = function(){
       var v = $("wd-area").value.trim(); if (!v) return;
       status = "Finding " + v + " on the map…"; paint();
@@ -9439,6 +9446,40 @@ function openMap(){
     setTimeout(function(){ MAP.invalidateSize(); renderMapPins(true); }, 60);
   });
 }
+function mapHomePoint(c){ return c && c.home && c.home.lat != null ? [c.home.lat + 0.0016, c.home.lon + 0.0016] : null; }
+/* everything the app knows about where one person lives and goes, in full */
+function worldPersonHTML(c){
+  var w = null; try { w = whereAt(c); } catch (e) {}
+  var h = c.home || {}, pls = c.places || {}, pf = c.placeFor || {}, by = {};
+  var acts = []; try { acts = worldActivities(c).list; } catch (e) {}
+  acts.forEach(function(a){ var r = pf[reachKey(a)]; if (r !== undefined) (by[r] = by[r] || []).push(a); });
+  function sec(t){ return '<div class="wpsec">' + t + '</div>'; }
+  function item(t, sub, more){ return '<div class="wpit"><b>' + esc(t) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + (more ? '<i>' + esc(more) + '</i>' : '') + '</div>'; }
+  var out = "";
+  if (w) out += sec("Right now") + item(w.kind === "place" ? w.label : w.kind === "home" ? "At home" : w.kind === "you" ? "With you" : "Out and about",
+    w.kind === "place" ? (w.place.addr || "") : w.kind === "home" ? (w.near || "") : w.kind === "out" ? "No set place for this — shown near home on the map" : "", w.doing || mapIdle(c));
+  out += sec("Home") + (c.home ? item(h.addr || h.street || h.hood || "Somewhere in " + (h.area || "the area"), [h.hood, h.area].filter(function(x){ return x && x !== (h.addr || h.street || h.hood); }).join(" · "),
+    (by.home || []).length ? "Here for: " + by.home.join("; ") : "") : item("Still being worked out", "", ""));
+  var ks = Object.keys(pls);
+  out += sec("Places") + (ks.length ? ks.map(function(k){ var p = pls[k]; return item(p.name, [p.what || p.kind, p.addr].filter(Boolean).join(" · "), (by[k] || []).length ? "Here for: " + by[k].join("; ") : ""); }).join("")
+    : item(c.home ? "None — at home all week" : "Still being worked out", "", ""));
+  if ((by.out || []).length) out += sec("No set place") + item("Out and about", "", by.out.join("; "));
+  var miss = []; try { miss = worldMissing(c); } catch (e) {}
+  if (miss.length) out += sec("Still working out") + item(miss.join("; "), "", "");
+  return out;
+}
+function openWorldPerson(c){
+  var sh = $("asheet");
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc(c.name) + '</div><div class="wpbox">' + worldPersonHTML(c) + '</div>' +
+    '<button class="as-btn" id="wp-redo"><span class="msr">refresh</span>Work out their places again<span class="hint">new home and places</span></button>';
+  sh.style.maxHeight = "86%"; sh.style.overflowY = "auto";
+  sh.querySelector("#wp-redo").onclick = function(){
+    if (!confirm("Work out " + c.name + "’s home and places again from scratch?")) return;
+    delete c.home; delete c.area; c.places = {}; c.placeFor = {}; save(); closeSheet(); toast("Working out where " + c.name + " is…"); worldTick();
+    try { renderMapList(); renderMapPins(false); } catch (e) {}
+  };
+  openSheet();
+}
 function mapPeople(){
   return S.chars.map(function(c){ return {c: c, w: whereAt(c)}; }).filter(function(x){ return x.w; });
 }
@@ -9447,7 +9488,14 @@ function renderMapPins(fit){
   MAPLAYER.clearLayers();
   var pts = [], stack = {};
   mapPeople().forEach(function(x){
-    if (x.w.lat == null) return;
+    if (x.w.lat == null) {
+      /* out with no set place: shown by their home, faded, so nobody is missing from the map */
+      var hp = mapHomePoint(x.c); if (!hp) return;
+      var ic2 = L_.divIcon({className: "mappin out", iconSize: [40, 40], iconAnchor: [20, 20], html: avatarEl(x.c, "sm")});
+      L_.marker(hp, {icon: ic2, opacity: 0.6}).addTo(MAPLAYER)
+        .bindPopup("<b>" + esc(x.c.name) + "</b><br>" + (x.w.kind === "you" ? "With you" : "Out and about — no set place, shown near home") + (x.w.doing ? "<br><i>" + esc(x.w.doing) + "</i>" : ""));
+      pts.push(hp); return;
+    }
     /* two people at the same place stand side by side, not on top of each other */
     var key = x.w.lat.toFixed(4) + "," + x.w.lon.toFixed(4), n = stack[key] = (stack[key] || 0) + 1;
     var lat = x.w.lat, lon = x.w.lon + (n - 1) * 0.0012;
@@ -9476,9 +9524,11 @@ function renderMapList(){
       : x.w.kind === "home" ? "At home" + (x.w.near ? " · " + x.w.near : "") : x.w.kind === "you" ? "With you" : "Out and about";
     row.innerHTML = avatarEl(x.c) + '<div class="meta"><div class="name"><span class="nm">' + esc(x.c.name) + '</span></div>' +
       '<div class="prev">' + esc(sub) + " — " + esc(x.w.doing || mapIdle(x.c)) + '</div></div>' +
-      (x.w.lat != null ? '<span class="msr" style="color:var(--mist);font-size:20px">chevron_right</span>' : "");
+      '<span class="msr" style="color:var(--mist);font-size:20px">chevron_right</span>';
     row.onclick = function(){
-      if (MAP && x.w.lat != null) { MAP.setView([x.w.lat, x.w.lon], 15); $("v-map").querySelector(".mapwrap").scrollTop = 0; }
+      var pt = x.w.lat != null ? [x.w.lat, x.w.lon] : mapHomePoint(x.c);
+      if (MAP && pt) { MAP.setView(pt, 15); $("v-map").querySelector(".mapwrap").scrollTop = 0; }
+      openWorldPerson(x.c);
     };
     list.appendChild(row);
   });

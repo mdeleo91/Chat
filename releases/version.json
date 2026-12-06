@@ -1,6 +1,6 @@
 {
-  "versionCode": 311,
-  "versionName": "0.99.96",
+  "versionCode": 312,
+  "versionName": "0.99.97",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "World is a tab in the bottom bar now, in place of Memories (which moved into Settings). The Chats screen has a clean header: theme lives under Settings, Themes."
+  "notes": "World: everyone is on the map now, including people who are out with no set place (shown faded near home). Tap anyone on the map list or in the world sheet to read their home and every place in full."
 }
