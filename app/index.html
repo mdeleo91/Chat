@@ -10903,7 +10903,7 @@ function callGate(c, f){
    ("PocketAI calls") and gives it the character — prompt and voice — at the
    start of each call. If the account can't run agents, the call falls back
    to the classic listen / think / speak pipeline above. */
-var AG_VER = 4, AG_NAME = "PocketAI calls";
+var AG_VER = 5, AG_NAME = "PocketAI calls";
 /* who writes the character's words on a natural call: the app's own text
    model (the same one that texts, reached by ElevenLabs as a "custom LLM"), or
    a model ElevenLabs hosts. The own model needs its key stored as a secret in
@@ -10941,6 +10941,38 @@ function agExpressive(){ var a = xai().elAgent; return !!(a && /v3/i.test(a.tts 
 function callNatural(){ return xai().callAgent !== false; }
 function agEager(){ var e = xai().agEager; return e === "patient" || e === "eager" ? e : "normal"; }
 function agLLM(){ return (xai().agLLM || "").trim() || "glm-52"; }
+/* starting the answer before the end of a turn is certain makes extra requests
+   to the model; off by default for the user's own model, whose account may not
+   allow several at once */
+function agSpec(){ var v = xai().agSpec; return v === true || (v === undefined && !agOwn()); }
+/* two failed pick-ups in a row send calls to classic mode, but only for a
+   while: a model that was briefly unreachable is tried again */
+function agOwnBlocked(){
+  var x = xai();
+  if (!x.agFix60) { x.agFix60 = 1; x.agOwnFail = 0; x.agUrlForm = 0; delete x.agOwnFailAt; save(); }
+  if ((x.agOwnFail || 0) < 2) return false;
+  if (Date.now() - (x.agOwnFailAt || 0) > 10 * 60000) { x.agOwnFail = 0; save(); return false; }
+  return true;
+}
+/* after a failure: ask ElevenLabs what it recorded, and ask the model directly
+   in the shape ElevenLabs uses, so the log says which side refused */
+function agWhy(c){
+  var id = c.convId;
+  if (id) setTimeout(function(){
+    elJSON("/v1/convai/conversations/" + encodeURIComponent(id), {headers: elHeaders()}).then(function(j){
+      var m = (j || {}).metadata || {};
+      L("call", "ElevenLabs’ record of the failed call " + id + ": status " + (j.status || "?") + ", ended because " + (m.termination_reason || "?") +
+        (m.error ? ", error " + clip(JSON.stringify(m.error), 400) : ""), true);
+    }).catch(function(e){ L("call", "couldn’t read ElevenLabs’ record of the failed call: " + (e && e.message || e)); });
+  }, 4000);
+  var t0 = Date.now();
+  fetch(GLM_URL, {method: "POST", headers: apiHeaders(), body: JSON.stringify({model: glm().model, stream: true, max_tokens: 20, temperature: 0.9,
+    thinking: {type: "disabled"}, messages: [{role: "system", content: "You are on a phone call."}, {role: "user", content: "Say hi."}],
+    tools: [{type: "function", function: {name: "end_call", description: "Hang up.", parameters: {type: "object", properties: {}}}}]})})
+  .then(function(r){ return r.text().then(function(b){
+    L("call", "direct check of the text model, asked the way ElevenLabs asks: HTTP " + r.status + " in " + ((Date.now() - t0) / 1000).toFixed(1) + " s" + (r.ok ? "" : " — " + clip(b, 300)), true);
+  }); }).catch(function(e){ L("call", "direct check of the text model failed: " + (e && e.message || e) + " (the provider is refusing or unreachable right now)", true); });
+}
 function agConfig(level, llm, ttsModel, own){
   var lang = callLang();
   var cfg = {
@@ -10999,16 +11031,17 @@ function agConfig(level, llm, ttsModel, own){
 /* the account's agent, made once and remade when its settings change */
 function agEnsure(ttsModel){
   var own = agOwn();
-  var st = xai().elAgent, sig = [AG_VER, ttsModel, own ? "own:" + glm().model + ":" + agKeyTag() + ":" + agOwnUrl() : agLLM(), agEager(), callLang()].join("|");
+  var st = xai().elAgent, sig = [AG_VER, ttsModel, own ? "own:" + glm().model + ":" + agKeyTag() + ":" + agOwnUrl() : agLLM(), agEager(), callLang(), agSpec() ? "spec" : ""].join("|");
   if (st && st.id && st.sig === sig) return Promise.resolve(st);
   var hosted = [[3, agLLM()], [2, agLLM()], [1, agLLM()], [1, "gemini-2.5-flash"]];
-  var tries = own ? [[5, "own"], [4, "own"], [3, "own"], [2, "own"], [1, "own"]].concat(hosted) : [[5, agLLM()], [4, agLLM()]].concat(hosted), firstErr = null, secret = null;
+  var top = agSpec() ? [5, 4] : [4];
+  var tries = own ? top.concat([3, 2, 1]).map(function(l){ return [l, "own"]; }).concat(hosted) : top.map(function(l){ return [l, agLLM()]; }).concat(hosted), firstErr = null, secret = null;
   function body(t){
     return agConfig(t[0], t[1], ttsModel, t[1] === "own" ? {url: agOwnUrl(), model: glm().model, secret: secret} : null);
   }
   if (own) return agSecret().then(function(id){ secret = id; return attempt(0); }, function(e){
     L("call", "couldn’t store the text-model key on ElevenLabs (" + (e && e.message || e) + ") — using ElevenLabs’ own model", true);
-    firstErr = e; tries = [[5, agLLM()], [4, agLLM()]].concat(hosted); return attempt(0);
+    firstErr = e; tries = top.map(function(l){ return [l, agLLM()]; }).concat(hosted); return attempt(0);
   });
   function attempt(i){
     var t = tries[i];
@@ -11016,7 +11049,7 @@ function agEnsure(ttsModel){
     .then(function(j){
       if (!j.agent_id) throw new Error("no agent ID came back");
       if (st && st.id) fetch(EL_API + "/v1/convai/agents/" + encodeURIComponent(st.id), {method: "DELETE", headers: elHeaders()}).catch(function(){});
-      var now = xai().elAgent = {id: j.agent_id, sig: sig, level: t[0], llm: t[1] === "own" ? "your text model (" + glm().model + ")" : t[1], brain: t[1] === "own" ? "own" : "hosted", tts: t[0] >= 2 ? ttsModel : "", why: t[0] < 5 && firstErr ? clip(String(firstErr.message || ""), 160) : ""};
+      var now = xai().elAgent = {id: j.agent_id, sig: sig, level: t[0], llm: t[1] === "own" ? "your text model (" + glm().model + ")" : t[1], brain: t[1] === "own" ? "own" : "hosted", tts: t[0] >= 2 ? ttsModel : "", why: firstErr ? clip(String(firstErr.message || ""), 160) : ""};
       save();
       /* what ElevenLabs actually stored can differ from what was asked for: read it back */
       return elJSON("/v1/convai/agents/" + encodeURIComponent(j.agent_id), {headers: elHeaders()}).then(function(g){
@@ -11070,7 +11103,8 @@ function agEvent(c, ev){
   }
   if (t === "agent_chat_response_part") {
     var rp = ev.text_response_part || {};
-    if (c.waiting && !c.textAt && (rp.type === "start" || rp.text)) c.textAt = Date.now();
+    /* the first words of an answer; with early thinking they can come before the final transcript */
+    if (!c.textAt && (rp.type === "start" || rp.text)) c.textAt = Date.now();
     return;
   }
   if (t === "conversation_initiation_metadata") {
@@ -11091,10 +11125,13 @@ function agEvent(c, ev){
       c.lat.push(nowT - from); $("call-lat").textContent = "reply started in " + ((nowT - from) / 1000).toFixed(1) + " s";
       /* where it went: deciding you had finished, writing the first words, voicing them */
       var sg = c.stages = c.stages || {turn: [], think: [], voice: []};
-      if (from !== c.askAt) sg.turn.push(c.askAt - from);
-      if (c.textAt) { sg.think.push(c.textAt - c.askAt); sg.voice.push(nowT - c.textAt); }
+      var tx = c.textAt && c.textAt >= from ? c.textAt : 0, heardAt = tx ? Math.min(c.askAt, tx) : c.askAt;
+      if (from !== c.askAt) sg.turn.push(heardAt - from);
+      if (tx) { sg.think.push(Math.max(0, tx - c.askAt)); sg.voice.push(nowT - tx); }
+      else (sg.both = sg.both || []).push(nowT - c.askAt);
       c.askAt = 0; c.waiting = false;
     }
+    if (!c.textDone) { c.textDone = true; c.textAt = 0; }
     c.heard = false;
     callPlayBuf(buf); callPaintState();
   }
@@ -11107,13 +11144,18 @@ function agEvent(c, ev){
     var ut = String((ev.user_transcription_event || {}).user_transcript || "").trim(); if (!ut) return;
     if (!c.userLine) { c.userLine = {who: "me", id: "u" + Date.now(), text: ""}; c.lines.push(c.userLine); }
     c.userLine.text = ut; c.userLine = null; c.heard = true; c.askAt = Date.now();
-    c.stopAt = c.spokeAt || 0; c.textAt = 0; c.waiting = true;
+    c.stopAt = c.spokeAt || 0; c.waiting = true; c.textDone = false;
+    if (c.textAt && c.textAt < (c.stopAt || c.askAt) - 500) c.textAt = 0;
     callCaption(); callPaintState();
   }
   else if (t === "agent_response") {
     var ar = callSpoken((ev.agent_response_event || {}).agent_response || ""); if (!ar) return;
     c.replyLine = {who: "them", id: "t" + Date.now(), text: ar}; c.lines.push(c.replyLine); c.turns++;
-    if (xai().agOwnFail) { xai().agOwnFail = 0; save(); }
+    if (c.agInfo && c.agInfo.brain === "own") {
+      /* this address reached the model: never swap it for the other form */
+      var uf = xai().agUrlForm ? 1 : 0;
+      if (xai().agOwnFail || xai().agUrlOK !== uf) { xai().agOwnFail = 0; xai().agUrlOK = uf; save(); }
+    }
     if (c.userLine && !c.userLine.text) c.userLine = null;
     callCaption();
   }
@@ -11142,8 +11184,9 @@ function agEvent(c, ev){
 function callStagesText(c){
   var sg = c.stages; if (!sg) return "";
   function med(a){ if (!a.length) return "?"; var b = a.slice().sort(function(x, y){ return x - y; }); return (b[Math.floor(b.length / 2)] / 1000).toFixed(1) + " s"; }
-  return "; of each wait, typically: noticing you had finished " + med(sg.turn) + ", text model starting to answer " + med(sg.think) + ", voice starting " + med(sg.voice) +
-    " (" + sg.think.length + " timed)" + ((c.agInfo || {}).level >= 5 ? ", early thinking on" : ", early thinking off");
+  var rest = sg.think.length ? ", text model starting to answer " + med(sg.think) + ", voice starting " + med(sg.voice) + " (" + sg.think.length + " timed)"
+    : ", text model and voice together " + med(sg.both || []) + " (" + (sg.both || []).length + " timed; ElevenLabs sent no text-start signal to split them)";
+  return "; of each wait, typically: noticing you had finished " + med(sg.turn) + rest + ((c.agInfo || {}).level >= 5 ? ", early thinking on" : ", early thinking off");
 }
 function agLive(c){
   if (c.live) return;
@@ -11156,7 +11199,7 @@ function agLive(c){
   callStatus("Ringing…");
   /* they pick up, the way the character would right now */
   try { c.ws.send(JSON.stringify({type: "user_message", text: "[The call has just connected: " + userName() + " is calling you. Pick up the way you would right now, given what you are in the middle of. A few words.]"})); } catch (e) {}
-  c.heard = true; c.askAt = Date.now();
+  c.heard = true; c.askAt = Date.now(); c.textAt = 0; c.textDone = false;
   /* the app's own model, reached through ElevenLabs, should have them picking up within seconds */
   if (c.agInfo && c.agInfo.brain === "own") setTimeout(function(){
     if (CALL === c && !c.turns && !c.ending) { c.lastErr = c.lastErr || "no answer from the text model after 15 seconds"; try { c.ws.close(); } catch (e) {} }
@@ -11262,10 +11305,14 @@ function startCallAg(ch, convo){
         classic("ElevenLabs closed the connection" + (why ? ": " + why : ""));
       } else if (!c.turns && c.agInfo && c.agInfo.brain === "own") {
         /* connected, but the character never got a word out: the text model could not be reached through ElevenLabs */
-        xai().agOwnFail = (xai().agOwnFail || 0) + 1; xai().agUrlForm = xai().agUrlForm ? 0 : 1; save();
+        var x = xai(), uf = x.agUrlForm ? 1 : 0;
+        x.agOwnFail = (x.agOwnFail || 0) + 1; x.agOwnFailAt = Date.now();
+        /* try the other address form only while this one has never worked */
+        if (x.agUrlOK !== uf) x.agUrlForm = uf ? 0 : 1;
+        save(); agWhy(c);
         classic("your text model didn’t answer through ElevenLabs" + (why ? ": " + why : ""));
       } else if (e && e.code === 1000) { callStatus("Call ended"); endCall(); }
-      else { L("call", "the call dropped: " + why, true); callStatus("The call dropped" + (c.lastErr ? ": " + c.lastErr : ""), true); endCall(true); }
+      else { L("call", "the call dropped: " + why, true); if (c.agInfo && c.agInfo.brain === "own" && /llm/i.test(why)) agWhy(c); callStatus("The call dropped" + (c.lastErr ? ": " + c.lastErr : ""), true); endCall(true); }
     };
   }
 }
@@ -11288,9 +11335,9 @@ function callScreen(ch){
 function startCall(id){
   var ch = getChar(id), convo = getConvo(id); if (!ch || !convo || CALL) return;
   if (!callEngine()) { openVoiceSheet(ch); toast("Calls use ElevenLabs — add your key here"); return; }
-  if (callNatural() && agOwn() && (xai().agOwnFail || 0) >= 2) {
-    /* ElevenLabs could not reach the text model either way round: classic mode uses that model directly */
-    L("call", "natural mode can’t reach your text model through ElevenLabs — classic mode, which uses it directly", true);
+  if (callNatural() && agOwn() && agOwnBlocked()) {
+    /* ElevenLabs could not reach the text model twice running: classic mode uses that model directly, and natural is tried again later */
+    L("call", "natural mode couldn’t reach your text model through ElevenLabs — classic mode for now, natural is tried again in a few minutes", true);
     startCallEl(ch, convo); return;
   }
   if (callNatural()) startCallAg(ch, convo); else startCallEl(ch, convo);
@@ -11656,8 +11703,9 @@ function openVoiceSheet(who){
     h += row("call-hq", "mic", "Headphones sound", xai().callHQ ? "on — full quality" : "off — speaker-safe");
     var agS = xai().elAgent;
     h += row("call-style", "forum", "Call style", !callNatural() ? "classic" : !agS || !agS.id ? "natural" : agExpressive() ? "natural · expressive voice" : "natural · plain voice");
-    if (callNatural()) h += row("call-brain", "psychology", "Call brain", (xai().agOwnFail || 0) >= 2 && agOwn() ? "your text model, via classic" : agOwn() ? "your text model" : "ElevenLabs’ model");
+    if (callNatural()) h += row("call-brain", "psychology", "Call brain", agOwn() && agOwnBlocked() ? "your text model, via classic for now" : agOwn() ? "your text model" : "ElevenLabs’ model");
     if (callNatural()) h += row("call-eager", "more_horiz", "Reply timing", {patient: "patient — waits longer", normal: "normal", eager: "eager — jumps in sooner"}[agEager()]);
+    if (callNatural()) h += row("call-spec", "call", "Early answers", agSpec() ? "on" : "off");
     if (!callNatural()) h += row("call-focus", "volume_down", "Background voices", {off: "let through", on: "filtered", strong: "filtered hard"}[callFocus()]);
     sh.innerHTML = h;
     wireRows();
@@ -11693,6 +11741,12 @@ function openVoiceSheet(who){
     if ($("call-eager")) $("call-eager").onclick = function(){
       xai().agEager = {patient: "normal", normal: "eager", eager: "patient"}[agEager()]; save();
       note = "Reply timing is how quickly they answer once you stop. Applies from the next call."; paint();
+    };
+    if ($("call-spec")) $("call-spec").onclick = function(){
+      xai().agSpec = !agSpec(); save();
+      note = agSpec() ? "Early answers on: they start working out a reply the moment you seem to have finished, so they answer sooner. It asks more of the text model; turn it off if calls start failing."
+                      : "Early answers off: they start working out a reply only once you have clearly finished.";
+      paint();
     };
     if ($("call-focus")) $("call-focus").onclick = function(){
       xai().callFocus = {on: "strong", strong: "off", off: "on"}[callFocus()]; save();
