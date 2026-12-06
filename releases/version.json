@@ -1,6 +1,6 @@
 {
-  "versionCode": 306,
-  "versionName": "0.99.91",
+  "versionCode": 309,
+  "versionName": "0.99.94",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Calls carry on in the background: minimise the call (or swipe back) and keep texting anyone, with a bar at the top to return or hang up. Each call is now one card in the chat, and there is a call history on the Chats screen."
+  "notes": "Text or send a photo to the person you are on the phone with and they react to it out loud on the call. Calls have their own tab now, like a phone. The plus button is gone from the bottom bar; add people from Contacts."
 }

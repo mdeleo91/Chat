@@ -686,6 +686,11 @@
   #callbar button{border:none;background:rgba(255,255,255,.2);color:#fff;border-radius:16px;height:28px;padding:0 12px;font:inherit;font-size:12.5px}
   #callbar button.end{background:#fff;color:#c62f2f}
   #call-min{border:none;background:none;color:inherit;padding:6px;margin:-6px -6px -6px 0;display:flex;cursor:pointer}
+  #call-list .row .when{font-size:12px;color:var(--mist);white-space:nowrap}
+  #call-list .row .icb{flex:none}
+  #call-list .live{background:var(--acc-soft)}
+  #call-list .sec{padding:14px 18px 4px;font-size:12px;font-weight:700;color:var(--mist);text-transform:uppercase;letter-spacing:.5px}
+  #call-list .none{padding:40px 30px;text-align:center;color:var(--mist);font-size:14px;line-height:1.5}
   .callcard{align-self:center;display:flex;align-items:center;gap:12px;width:min(86%,340px);box-sizing:border-box;padding:12px 14px;margin:6px 0;border-radius:18px;
     background:var(--card);border:1px solid var(--line);color:inherit;font:inherit;text-align:left;cursor:pointer}
   .callcard .msr{font-size:20px;color:var(--acc-deep);background:var(--acc-soft);border-radius:50%;width:38px;height:38px;display:flex;align-items:center;justify-content:center;flex:none}
@@ -949,8 +954,6 @@ div.vpick{justify-content:center}
     <div class="pane on" id="p-chats">
       <div class="apphead">
         <div class="title">Chat<b>.</b></div>
-        <button class="icb" id="b-calls" title="Call history">
-          <span class="msr" style="font-size:20px">call</span></button>
         <button class="icb" id="b-map" title="Where everyone is">
           <span class="msr" style="font-size:20px">public</span></button>
         <button class="icb" id="b-theme" title="Toggle theme">
@@ -975,6 +978,12 @@ div.vpick{justify-content:center}
         <span class="msr" style="font-size:18px;color:var(--acc-deep)">auto_awesome</span><span id="upbanner-txt"></span><a id="upbanner-a" href="#">Get it</a>
       </div>
       <div class="rows" id="convo-list"></div>
+    </div>
+
+    <!-- CALLS -->
+    <div class="pane" id="p-calls">
+      <div class="apphead"><div class="title">Calls</div></div>
+      <div class="rows" id="call-list"></div>
     </div>
 
     <!-- CONTACTS -->
@@ -1055,14 +1064,15 @@ div.vpick{justify-content:center}
 
     <!-- NAV -->
     <nav id="nav">
+      <button class="tabbtn" data-tab="calls">
+        <span class="msr" style="font-size:24px">call</span>
+        <span>Calls</span></button>
       <button class="tabbtn on" data-tab="chats">
         <span class="msr" style="font-size:24px">forum</span>
         <span>Chats</span></button>
       <button class="tabbtn" data-tab="contacts">
         <span class="msr" style="font-size:24px">group</span>
         <span>Contacts</span></button>
-      <div class="fabwrap"><button class="fab" id="fab" title="New character">
-        <span class="msr" style="font-size:26px">add</span></button></div>
       <button class="tabbtn" data-tab="mem">
         <span class="msr" style="font-size:24px">psychology</span>
         <span>Memories</span></button>
@@ -1107,7 +1117,7 @@ div.vpick{justify-content:center}
         <span class="msr" style="font-size:20px">edit</span></button>
       <textarea class="cfield" id="input" rows="1" placeholder="Message…"></textarea>
       <button class="rndbtn" id="mic" title="Voice call">
-        <span class="msr" style="font-size:20px">mic</span></button>
+        <span class="msr" style="font-size:20px">call</span></button>
       <button class="rndbtn" id="send" title="Send">
         <span class="msr" style="font-size:20px">send</span></button>
     </div>
@@ -6076,13 +6086,14 @@ function tab(name){
   /* switching tab means going back to the tab layer — a full-screen view
      left open would sit on top of whichever tab was just chosen */
   document.querySelectorAll(".view").forEach(function(v){ v.classList.add("right"); });
-  ["chats","contacts","mem","set"].forEach(function(t){
+  ["chats","calls","contacts","mem","set"].forEach(function(t){
     $("p-"+t).classList.toggle("on", t===name);
   });
   var btns = document.querySelectorAll(".tabbtn");
   for (var i=0;i<btns.length;i++) btns[i].classList.toggle("on", btns[i].dataset.tab===name);
   try { callBarPaint(); } catch (e) {}
   if (name==="chats") renderHome();
+  if (name==="calls") renderCalls();
   if (name==="contacts") renderContacts();
   if (name==="mem") renderMemHub();
   if (name==="set") initSettings();
@@ -6488,16 +6499,10 @@ function renderStream(){
     (glmReady() ? esc(glm().model) + " · Z.ai" : "no API key") + '</div>';
   var all = S.msgs[cur] || [], lastMe = -1;
   for (var li = all.length - 1; li >= 0; li--) if (all[li].who === "me") { lastMe = li; break; }
-  /* a call is one card here; what was said opens from it */
+  /* texts only here, like a phone: calls live under the Calls tab */
   var cstart = {}, cskip = {};
   callBlocks(cur).forEach(function(b){ cstart[b.a] = b; for (var i = b.a; i <= b.b; i++) cskip[i] = 1; });
   all.forEach(function(msg, idx){
-    if (cstart[idx]) {
-      var ci = callInfo(cur, cstart[idx]), cc = document.createElement("button"); cc.className = "callcard";
-      cc.innerHTML = '<span class="msr">call</span><div><b>Voice call' + (ci.dur ? ' · ' + esc(ci.dur) : '') + '</b><small>' + esc(callWhen(ci.ts) || "Tap to read what was said") + (ci.last ? ' — ' + esc(clip(ci.last, 50)) : '') + '</small></div>';
-      (function(a){ cc.onclick = function(){ openCallLog(cur, a); }; })(idx);
-      st.appendChild(cc);
-    }
     if (cskip[idx]) return;
     if (msg.who === "time" && msg.place) {
       var pc = document.createElement("div"); pc.className = "plcard";
@@ -7904,7 +7909,6 @@ function sendUserMessage(text, media){
   var c = getConvo(cur); if (!c) return;
   var isVideo = media && typeof media === "object";
   var m = pushMsg(cur, "me", text, null, isVideo ? media.thumb : media);
-  callGotText(cur, text);
   var re = REPLY;
   if (re) { m.re = {ts: re.ts, mine: re.mine, by: re.by, name: re.name, text: re.text}; setReply(null); save(); }
   if (S.social) S.social.plays = (S.social.plays || 0) + 1;
@@ -7932,6 +7936,9 @@ function sendUserMessage(text, media){
     (able.length ? able : resp).forEach(function(r){
       aiDeliver(c, r, routeText);
     });
+  } else if (callTextIn(c.id, m, text, media)) {
+    if (text) extractFacts(c, text);
+    toast(CALL.ch.name + " sees it on the call");
   } else {
     if (text) extractFacts(c, text);
     var aw = awayNow(c), lg = aw ? lingerCheck(c, aw) : null;
@@ -12860,13 +12867,14 @@ function endCall(keepOpen){
     (S.msgs[c.id] = S.msgs[c.id] || []).push({who: "time", text: "Voice call · " + (secsOn < 60 ? secsOn + " sec" : Math.round(secsOn / 60) + " min"),
       ts: Date.now(), st: storyNow(), conv: c.convId || undefined});
     said.forEach(function(l){
+      if (l.sent) return;
       pushMsg(c.id, l.who === "me" ? "me" : "them", l.text.trim(), l.who === "me" ? null : c.ch.id);
       /* a line typed in listen mode was a text, and is kept as one */
       var arr = S.msgs[c.id]; if (!l.typed) arr[arr.length - 1].call = 1; if (l.who === "me") arr[arr.length - 1].rd = 1;
     });
     save();
     if (cur === c.id) renderStream();
-    renderHome();
+    renderHome(); try { if ($("p-calls").classList.contains("on")) renderCalls(); } catch (e) {}
     try { var cv = getConvo(c.id); if (cv) scheduleMemory(cv, c.ch); } catch (e) {}
   }
 }
@@ -12908,7 +12916,7 @@ function callsRemove(cid, blocks){
   S.msgs[cid] = arr.filter(function(m, i){ return !idxs[i]; });
   /* a summary written after the call may have it in it: let it be rewritten */
   if (S.sums[cid] && S.sums[cid].ts >= from) delete S.sums[cid]; else trimSummary(cid);
-  save(); if (cur === cid) renderStream(); renderHome();
+  save(); if (cur === cid) renderStream(); renderHome(); try { renderCalls(); } catch (e) {}
   var n = blocks.length;
   L("call", "removed " + n + " voice call(s) from the chat with " + c.name, true);
   var undo = function(){
@@ -12939,14 +12947,42 @@ function callBarPaint(){
 }
 function callMin(){ if (!CALL) return; hide("v-call"); callBarPaint(); }
 function callMax(){ if (!CALL) return; closeSheet(); show("v-call"); callBarPaint(); }
-/* a text sent to the person you are on the phone with: they see it come up during the call */
-function callGotText(id, text){
-  var c = CALL; if (!c || c.id !== id || !c.live || !text) return;
-  var note = "[text message from " + userName() + ", read on your screen during this call — not spoken; they will get your written reply separately, so do not read it out]: " + text;
-  try {
-    if (c.ag) { if (c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify({type: "contextual_update", text: note})); }
-    else if (c.hist) (c.textNotes = c.textNotes || []).push({at: c.hist.length, note: note});
-  } catch (e) {}
+/* A text sent to the person you are on the phone with. It comes up on their
+   screen mid-call and they react to it out loud, as anyone would — a photo is
+   looked at first, so they can say what they think of it. No written reply. */
+function callTextIn(id, m, text, media){
+  var c = CALL; if (!c || c.id !== id || !c.live || c.ending) return false;
+  var u = userName(), isVideo = media && typeof media === "object", kind = isVideo ? "video" : "photo";
+  m.rd = storyNow(); m.oncall = 1;
+  c.lines.push({who: "me", id: "u" + Date.now(), text: (text || "") + (media ? (text ? " " : "") + "[" + kind + "]" : ""), typed: 1, sent: 1}); c.userLine = null; callCaption();
+  function go(seen){
+    if (CALL !== c || !c.live) return;
+    var what = media
+      ? "a " + kind + (seen ? ". You open it and look. It shows: " + seen : ", but it will not load on your screen, so you cannot see what it shows — say so and ask") + (text ? ". With it they wrote: “" + text + "”" : "")
+      : "“" + text + "”";
+    var note = "[A text from " + u + " has just come up on your screen while the two of you are on this call: " + what + ". They sent it, they did not say it. " +
+      "React to it out loud now, the way people do mid-call" + (media && seen ? " — what you actually think of what is in the " + kind : "") + ", in a line or two, then carry on with the call. Do not read it out and do not say you will text back.]";
+    L("call", "text sent during the call" + (media ? " (" + kind + (seen ? ", read" : ", could not be read") + ")" : "") + " — they react on the call", true);
+    if (c.ag) { try { if (c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify({type: "user_message", text: note})); } catch (e) {} return; }
+    var tries = 0;
+    (function wait(){
+      if (CALL !== c || !c.live) return;
+      /* let them finish the sentence they are on, and you yours */
+      if ((c.busy || callSpeaking() || c.userLine) && ++tries < 40) { setTimeout(wait, 300); return; }
+      if (c.listen) { listenTouch(c); c.listen.paused = false; listenPaint(); }
+      ecallReply(note + (c.listen ? " [" + listenRule(c) + "]" : ""));
+      (c.textNotes = c.textNotes || []).push({at: c.hist.length, note: note.replace(/ React to it out loud now[\s\S]*$/, "]")});
+    })();
+  }
+  if (media) {
+    if (m.seen) go(m.seen);
+    else describeMedia(isVideo ? media.frames : media, isVideo, function(t){
+      var d = String(t || "").replace(/\s+/g, " ").trim().slice(0, 700);
+      if (d) { m.seen = d; } delete m.frames; save(); go(d);
+    });
+  } else go("");
+  save();
+  return true;
 }
 function callNowNote(convo){
   var c = CALL; if (!c || !convo || c.id !== convo.id || !c.live) return "";
@@ -12983,26 +13019,41 @@ function openCallLog(cid, a){
   sh.querySelector("#cl-del").onclick = function(){ if (!confirm("Remove this call with " + cv.name + "?")) return; closeSheet(); callsRemove(cid, [b]); };
   openSheet();
 }
-function openCallHistory(){
+function renderCalls(){
+  var box = $("call-list"); if (!box) return;
   var all = [];
   Object.keys(S.msgs || {}).forEach(function(cid){
     var cv = getConvo(cid); if (!cv) return;
-    callBlocks(cid).forEach(function(b){ var i = callInfo(cid, b); if (i.lines.length) { i.name = cv.name; all.push(i); } });
+    callBlocks(cid).forEach(function(b){ var i = callInfo(cid, b); if (i.lines.length) { i.cv = cv; all.push(i); } });
   });
   all.sort(function(x, y){ return y.ts - x.ts; });
-  var sh = $("asheet");
-  sh.innerHTML = '<div class="grip"></div><div class="as-msg">Call history</div>' +
-    (CALL ? '<button class="as-btn" id="ch-live"><span class="msr">call</span>On a call with ' + esc(CALL.ch.name) + '<span class="hint">return</span></button>' : '') +
-    (all.length ? all.slice(0, 80).map(function(i, n){
-      return '<button class="as-btn" data-n="' + n + '"><span class="msr">call</span><span style="flex:1;min-width:0;text-align:left"><span style="display:block">' + esc(i.name) + '</span>' +
-        '<span style="display:block;font-size:12px;color:var(--mist);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(clip(i.last, 60)) + '</span></span>' +
-        '<span class="hint">' + esc([i.dur, callWhen(i.ts)].filter(Boolean).join(" · ")) + '</span></button>';
-    }).join("") : '<div class="as-msg" style="font-weight:400;color:var(--mist)">No calls yet. Open a chat and tap the phone.</div>');
-  sh.style.maxHeight = "86%"; sh.style.overflowY = "auto";
-  var lv = sh.querySelector("#ch-live"); if (lv) lv.onclick = callMax;
-  sh.querySelectorAll("[data-n]").forEach(function(bt){ bt.onclick = function(){ var i = all[+bt.dataset.n]; openCallLog(i.cid, i.b.a); }; });
-  openSheet();
+  box.innerHTML = "";
+  function row(cv, sub, when, cls){
+    var r = document.createElement("div"); r.className = "row" + (cls ? " " + cls : "");
+    r.innerHTML = avatarEl(cv) + '<div class="meta"><div class="name"><span class="nm">' + esc(cv.name) + '</span></div><div class="prev">' + sub + '</div></div>' +
+      '<span class="when">' + esc(when) + '</span><button class="icb" title="Call"><span class="msr" style="font-size:19px">call</span></button>';
+    r.querySelector(".icb").onclick = function(e){ e.stopPropagation(); startCall(cv.id); };
+    box.appendChild(r); return r;
+  }
+  if (CALL && !CALL.ending) row(CALL.ch, "On the call now — tap to return", $("call-time").textContent || "", "live").onclick = callMax;
+  if (all.length) {
+    var h = document.createElement("div"); h.className = "sec"; h.textContent = "Recent"; box.appendChild(h);
+    all.slice(0, 120).forEach(function(i){
+      row(i.cv, '<span class="msr" style="font-size:12px">call</span> ' + esc(i.dur || "Voice call") + (i.last ? " · " + esc(clip(i.last, 60)) : ""), callWhen(i.ts))
+        .onclick = function(){ openCallLog(i.cid, i.b.a); };
+    });
+  }
+  /* people you have not rung yet, so a call can start from here too */
+  var rung = {}; all.forEach(function(i){ rung[i.cid] = 1; });
+  var rest = (S.chars || []).filter(function(c){ return !rung[c.id] && !(CALL && CALL.id === c.id); });
+  if (rest.length) {
+    var h2 = document.createElement("div"); h2.className = "sec"; h2.textContent = all.length ? "Everyone else" : "Call someone"; box.appendChild(h2);
+    rest.forEach(function(c){ row(c, esc(presence(c).what || presence(c).word || ""), "").onclick = function(){ startCall(c.id); }; });
+  }
+  if (!all.length && !rest.length) { var n = document.createElement("div"); n.className = "none"; n.textContent = "No calls yet."; box.appendChild(n); }
 }
+function openCallHistory(){ tab("calls"); }
+
 /* ---- a character's voice ----
    Chosen in their profile, heard before any call: each voice can be played
    saying the character's own opening line. Voices cloned in the xAI console
@@ -13895,7 +13946,7 @@ function openNewSheet(){
   });
   openSheet();
 }
-$("fab").onclick = openNewSheet;
+
 $("b-new2").onclick = openNewSheet;
 $("grp-back").onclick = function(){ hide("v-grp"); };
 $("grp-save").onclick = saveGroup;
@@ -13973,7 +14024,7 @@ window.pocketBack = pocketBack;
 $("call-min").onclick = callMin;
 $("callbar").onclick = callMax;
 $("callbar-end").onclick = function(e){ e.stopPropagation(); endCall(); };
-$("b-calls").onclick = openCallHistory;
+
 document.addEventListener("keydown", function(e){ if (e.key === "Escape") pocketBack(); });
 /* tap to call; hold to start a call you only listen to */
 (function(){
