@@ -745,37 +745,70 @@ div.vpick{justify-content:center}
   .callcap .me{color:var(--mist);text-align:right;padding-left:36px}
   .callcap .them{color:var(--ink);padding-right:36px}
   .callcap .live::after{content:"…";opacity:.6}
-  .callcap .typed::before{content:"texted · ";font-size:12px;opacity:.7}
+  .callcap .me.typed{width:fit-content;max-width:82%;margin-left:auto;padding:8px 13px!important;border-radius:18px 18px 6px 18px;background:var(--acc-soft);color:var(--acc-deep);font-size:14.5px;line-height:1.35;text-align:left}
   .calllat{font-size:11px;color:var(--mist);opacity:.6;margin-top:10px;min-height:14px}
   .calltime{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
-  /* listen mode: their words take the room, and a line to type in replaces the microphone */
-  .calllisten{display:none;width:100%;max-width:440px;box-sizing:border-box;padding:10px 16px 0}
+  /* listen mode is laid out as a player: who is talking sits in a slim header, what they
+     are saying is the page, and everything you touch lives in one dock at the bottom */
+  .calldock{width:100%;display:flex;flex-direction:column;align-items:center}
+  .calllisten{display:none;width:100%;max-width:460px;box-sizing:border-box;padding:0 14px}
   #v-call.listen .calllisten{display:block}
-  .cllen{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mist);padding:0 4px 10px}
-  .cllen input{flex:1;min-width:0;accent-color:var(--acc)}
-  .cllen b{flex:0 0 auto;min-width:74px;text-align:right;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
-  .clchips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-  .clchips button{padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13px;font-weight:650}
+  #v-call.listen .calldock{background:var(--card);border-top:1px solid var(--line);border-radius:24px 24px 0 0;padding-top:12px;margin-top:10px}
+  .clchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:0 2px 2px;-webkit-overflow-scrolling:touch}
+  .clchips::-webkit-scrollbar{display:none}
+  .clchips button{flex:1 0 auto;height:36px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:12.5px;font-weight:650;white-space:nowrap}
   .clchips button:active{background:var(--acc-soft)}
-  .clbox{display:flex;gap:8px;margin-top:10px}
-  .clbox input{flex:1;min-width:0;padding:11px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:15px;outline:none}
-  .clbox input:focus{border-color:var(--acc)}
-  .clbox button{flex:0 0 auto;width:44px;height:44px;border-radius:50%;border:none;background:var(--acc);color:#fff;display:flex;align-items:center;justify-content:center}
-  .clbox button .msr{font-size:20px}
-  #v-call.listen .callstage{margin-top:clamp(8px,2.5vh,22px)}
-  #v-call.listen .callorb{width:104px;height:104px}
-  #v-call.listen .callav{width:92px;height:92px;font-size:32px}
-  #v-call.listen .callname{font-size:21px;margin-top:12px}
-  #v-call.listen .wave{height:30px;margin-top:10px}
-  #v-call.listen .callcap{max-height:38vh;font-size:16px;line-height:1.45}
+  .clchips .lenchip{display:inline-flex;align-items:center;justify-content:center;gap:5px;color:var(--mist)}
+  .cllen{display:none;align-items:center;gap:8px;height:38px;font-size:12px;color:var(--mist);padding:0 2px}
+  .cllen input{flex:1;min-width:0;accent-color:var(--acc)}
+  .cllen b{flex:0 0 auto;min-width:64px;text-align:right;font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
+  .cllen button{flex:0 0 auto;height:32px;padding:0 12px;border-radius:999px;border:none;background:var(--acc-soft);color:var(--acc-deep);font:inherit;font-size:12.5px;font-weight:700}
+  .calllisten.tune .clchips{display:none}
+  .calllisten.tune .cllen{display:flex}
+  .clbox{display:flex;align-items:center;gap:6px;margin-top:10px;padding:4px 4px 4px 16px;border-radius:999px;border:1px solid var(--line);background:var(--surface);transition:border-color .15s ease}
+  .clbox:focus-within{border-color:var(--acc)}
+  .clbox input{flex:1;min-width:0;height:38px;border:none;background:none;color:var(--ink);font:inherit;font-size:15px;outline:none;padding:0}
+  .clbox button{flex:0 0 auto;width:38px;height:38px;border-radius:50%;border:none;background:var(--card2);color:var(--mist);display:flex;align-items:center;justify-content:center;transition:background .15s ease,color .15s ease}
+  .clbox.has button{background:var(--acc);color:#fff}
+  .clbox button .msr{font-size:19px}
+  /* header: picture, name and state on one line */
+  #v-call.listen .callstage{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"orb name wave" "orb pill wave" "stat stat stat";
+    align-items:center;column-gap:14px;box-sizing:border-box;max-width:460px;padding:0 20px;margin-top:14px;text-align:left}
+  #v-call.listen .callorb{grid-area:orb;width:64px;height:64px}
+  #v-call.listen .callav{width:54px;height:54px;font-size:19px;letter-spacing:1px;box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--who)}
+  #v-call.listen .callorb .arc{inset:-2px;border-width:2px}
+  #v-call.listen .callorb .halo{transform:scale(calc(1 + var(--lvl) * .16))}
+  #v-call.listen .callname{grid-area:name;align-self:end;font-size:19px;margin:0;padding:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #v-call.listen .callpill{grid-area:pill;align-self:start;justify-self:start;margin:2px 0 0;padding:0;border:none;background:none!important;font-size:13px;font-weight:600;color:var(--mist)}
+  #v-call.listen[data-state="speaking"] .callpill{color:var(--acc-deep)}
+  #v-call.listen .callpill .msr{font-size:15px}
+  #v-call.listen .wave{grid-area:wave;height:30px;margin:0;gap:4px}
+  #v-call.listen .wave i{width:4px}
+  #v-call.listen .callstat{grid-area:stat;text-align:center;margin-top:6px;min-height:0;padding:0}
+  /* their words are the page */
+  #v-call.listen .callcap{display:block;flex:1 1 0;min-height:0;max-height:none;margin-top:14px;padding:26px 22px 8px;overflow-y:auto;scrollbar-width:none;
+    font-size:17px;line-height:1.5;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 34px);mask-image:linear-gradient(to bottom,transparent 0,#000 34px)}
+  #v-call.listen .callcap::-webkit-scrollbar{display:none}
+  #v-call.listen .callcap div{margin-bottom:14px;opacity:.42}
+  #v-call.listen .callcap div:last-child,#v-call.listen .callcap .typed{opacity:1}
+  #v-call.listen .callcap .them{padding-right:0}
   #v-call.listen .calllat{display:none}
   #v-call[data-state="paused"] .callav{filter:saturate(.5) brightness(.92)}
   #v-call[data-state="paused"] .halo{opacity:0}
   #v-call[data-state="paused"] .wave i{opacity:.3}
+  /* buttons: pause is the one that matters here */
   .cbtn .pz{display:none}
   #v-call.listen:not(.paused) #call-mute .msr{display:none}
   #v-call.listen:not(.paused) #call-mute .pz{display:block}
-  .cbtn.act{background:var(--acc);border-color:var(--acc);color:#fff}
+  #v-call.listen #call-mute{background:var(--acc);border-color:var(--acc);color:#fff}
+  #call-listen-btn .msr{display:none}
+  #v-call.listen #call-listen-btn svg{display:none}
+  #v-call.listen #call-listen-btn .msr{display:block}
+  #v-call.listen .callbtns{margin-top:12px;gap:14px;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+  #v-call.listen .cbtn{width:52px;height:52px;background:var(--surface)}
+  #v-call.listen .cbtn.end{background:var(--danger)}
+  #v-call.listen .cbwrap{gap:4px}
+  #v-call.listen .cbwrap small{font-size:11px}
   .callbtns{display:flex;gap:16px;align-items:flex-start;justify-content:center;margin-top:14px;
     padding-bottom:calc(30px + env(safe-area-inset-bottom))}
   .cbwrap{display:flex;flex-direction:column;align-items:center;gap:6px;width:68px}
@@ -1278,20 +1311,22 @@ div.vpick{justify-content:center}
     <div class="callcap" id="call-cap"></div>
     <div class="calllat" id="call-lat"></div>
     <button class="callvoice" id="call-voice" hidden></button>
+    <div class="calldock">
     <div class="calllisten" id="call-listen">
-      <div class="cllen"><span>Shorter</span><input type="range" id="call-len" min="20" max="250" step="10" value="80"><span>Longer</span><b id="call-len-tx">~80 words</b></div>
-      <div class="clchips"><button data-n="go">Go on</button><button data-n="more">Tell me more</button><button data-n="else">Something else</button></div>
-      <div class="clbox"><input id="call-type" placeholder="Type something to them…" autocomplete="off" enterkeyhint="send" maxlength="500">
+      <div class="clchips"><button class="lenchip" id="call-len-chip"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg><span id="call-len-tx">80 words</span></button><button data-n="go">Go on</button><button data-n="more">Tell me more</button><button data-n="else">New topic</button></div>
+      <div class="cllen"><span>Shorter</span><input type="range" id="call-len" min="20" max="250" step="10" value="80"><span>Longer</span><b id="call-len-tx2">80 words</b><button id="call-len-done">Done</button></div>
+      <div class="clbox"><input id="call-type" placeholder="Text them something…" autocomplete="off" enterkeyhint="send" maxlength="500">
         <button id="call-send" title="Send"><span class="msr">send</span></button></div>
     </div>
     <div class="callbtns">
       <div class="cbwrap"><button class="cbtn" id="call-mute" title="Mute">
         <span class="msr">mic</span><svg class="pz" viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button><small id="call-mute-tx">Mute</small></div>
-      <div class="cbwrap"><button class="cbtn" id="call-listen-btn" title="Listen mode"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4.6" height="7.5" rx="2.2" fill="currentColor" stroke="none"/><rect x="16.4" y="13" width="4.6" height="7.5" rx="2.2" fill="currentColor" stroke="none"/></svg></button><small id="call-listen-tx">Listen</small></div>
+      <div class="cbwrap"><button class="cbtn" id="call-listen-btn" title="Listen mode"><span class="msr">mic</span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4.6" height="7.5" rx="2.2" fill="currentColor" stroke="none"/><rect x="16.4" y="13" width="4.6" height="7.5" rx="2.2" fill="currentColor" stroke="none"/></svg></button><small id="call-listen-tx">Listen</small></div>
       <div class="cbwrap"><button class="cbtn" id="call-voice-btn" title="Voice">
         <span class="msr">settings</span></button><small>Voice</small></div>
       <div class="cbwrap"><button class="cbtn end" id="call-end" title="End call">
         <span class="msr" style="font-size:26px">call_end</span></button><small>End</small></div>
+    </div>
     </div>
   </div>
 
@@ -10962,9 +10997,10 @@ function callHistory(ch, convo, maxMsgs, maxChars){
 }
 function callCaption(){
   var el = $("call-cap"); if (!el || !CALL) return;
-  var ls = CALL.lines.filter(function(l){ return l.text; }).slice(-3);
+  var whole = !!CALL.listen, ls = CALL.lines.filter(function(l){ return l.text; }).slice(whole ? -40 : -3);
   el.innerHTML = ls.map(function(l){
     return '<div class="' + (l.who === "me" ? "me" : "them") + (l === CALL.userLine ? " live" : "") + (l.typed ? " typed" : "") + '">' + esc(l.text) + '</div>'; }).join("");
+  if (whole) el.scrollTop = el.scrollHeight;
 }
 function b64OfPcm(f32, inRate, outRate){
   /* float samples -> 16-bit little-endian, resampled by nearest neighbour only
@@ -11588,6 +11624,7 @@ var LISTEN_VIBES = [
 ];
 /* how long each stretch runs, in words — set on the call screen, remembered */
 function listenWords(){ var w = Math.round(+xai().listenWords); return w >= 20 && w <= 250 ? w : 80; }
+function listenLenPaint(){ var t = listenWords() + " words"; $("call-len-tx").textContent = t; $("call-len-tx2").textContent = t; }
 function listenNew(vibe){ return {vibe: vibe, paused: false, gap: 2500, touch: Date.now(), n: 0, len: -1, fails: 0, next: ""}; }
 function listenRule(c){
   var v = LISTEN_VIBES.filter(function(x){ return x[0] === c.listen.vibe; })[0] || LISTEN_VIBES[4], w = listenWords();
@@ -11646,7 +11683,7 @@ function listenNudge(k){
 function listenType(){
   var c = CALL, inp = $("call-type"); if (!c || !c.el || !c.live || !c.listen) return;
   var text = String(inp.value || "").trim(); if (!text) return;
-  inp.value = "";
+  inp.value = ""; inp.parentNode.classList.remove("has");
   listenTouch(c); c.listen.paused = false;
   ecallInterrupt();
   /* marked in the call's own history, so it stays a text on every later turn too */
@@ -11683,9 +11720,10 @@ function listenOff(){
 function listenPaint(){
   var c = CALL, v = $("v-call"), on = !!(c && c.listen), paused = on && c.listen.paused;
   v.classList.toggle("listen", on); v.classList.toggle("paused", paused);
-  $("call-len").value = listenWords(); $("call-len-tx").textContent = "~" + listenWords() + " words";
-  $("call-listen-btn").classList.toggle("act", on);
-  $("call-listen-tx").textContent = on ? "Listening" : "Listen";
+  $("call-len").value = listenWords(); listenLenPaint();
+  if (!on) $("call-listen").classList.remove("tune");
+  callCaption();
+  $("call-listen-tx").textContent = on ? "Talk" : "Listen";
   var mb = $("call-mute"), hd = document.querySelector("#v-call .callhead");
   if (on) {
     mb.classList.remove("on"); mb.querySelector(".msr").textContent = "play_arrow";
@@ -12389,7 +12427,7 @@ function callScreen(ch){
   $("v-call").classList.remove("haspl"); PLSHOW.key = ""; PLSHOW.busy = "";
   setTimeout(function(){ try { placeShow(ch); } catch (e) {} }, 50);
   $("call-mute").classList.remove("on"); $("call-mute").querySelector(".msr").textContent = "mic";
-  $("v-call").classList.remove("listen", "paused"); $("call-listen-btn").classList.remove("act"); $("call-listen-tx").textContent = "Listen"; $("call-type").value = "";
+  $("v-call").classList.remove("listen", "paused"); $("call-listen").classList.remove("tune"); $("call-listen-tx").textContent = "Listen"; $("call-type").value = ""; $("call-type").parentNode.classList.remove("has");
   $("call-voice").textContent = "Voice: " + voiceLabel(ch);
 }
 function startCall(id, listen){
@@ -13588,14 +13626,17 @@ $("call-listen-btn").onclick = function(){
   else openListenSheet(c.id, true);
 };
 $("call-len").oninput = function(){
-  xai().listenWords = +this.value; $("call-len-tx").textContent = "~" + listenWords() + " words";
+  xai().listenWords = +this.value; listenLenPaint();
   if (CALL) listenTouch(CALL);
 };
 $("call-len").onchange = function(){ save(); };
+$("call-len-chip").onclick = function(){ $("call-listen").classList.add("tune"); };
+$("call-len-done").onclick = function(){ $("call-listen").classList.remove("tune"); save(); };
+$("call-type").oninput = function(){ this.parentNode.classList.toggle("has", !!this.value.trim()); };
 $("call-send").onclick = listenType;
 $("call-type").onkeydown = function(e){ if (e.key === "Enter") { e.preventDefault(); listenType(); } };
 (function(){
-  var cs = document.querySelectorAll("#call-listen .clchips button");
+  var cs = document.querySelectorAll("#call-listen .clchips button[data-n]");
   for (var i = 0; i < cs.length; i++) cs[i].onclick = function(){ listenNudge(this.dataset.n); };
 })();
 $("call-mute").onclick = function(){

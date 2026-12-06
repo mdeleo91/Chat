@@ -1,6 +1,6 @@
 {
-  "versionCode": 291,
-  "versionName": "0.99.76",
+  "versionCode": 292,
+  "versionName": "0.99.77",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Listen mode: a length slider on the call screen sets how long each stretch runs, from a sentence or two up to about 250 words."
+  "notes": "Listen mode redesigned: a slim header, their words as the page, and one dock for the length, nudges, texting and controls."
 }
