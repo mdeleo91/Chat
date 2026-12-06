@@ -11279,7 +11279,8 @@ function callBody(tags, ag){
     "“[pop] Pretty great. Root beer flavour.” “[slurp] Really good.” Only when your mouth is actually doing that, one at a time, never as decoration; never write the sound out as a word.\n") +
     (ag ? "" : "- With a hand, a pillow or cloth over your mouth, put [muffled] right before the words and [clear] the moment it is gone: the call goes muffled to match, and stays so until you mark [clear].\n") +
     (tags
-      ? "- Body sounds are delivery tags too, placed exactly where they happen: [mumbling] [panting] [out of breath] [breathing hard] [yawns] [groans] [stretching groan] [grunts] [exhales] [gasps] [winces] [shivering] [strained] [sniffs] [clears throat]. " +
+      ? "- Talking with food still in your mouth is a delivery tag on the word or two it affects, then a swallow, then your clear voice: “[mouth full] Mhmm. [jaw tight] Really good. [gulp] Yeah, it's delicious.”\n" +
+        "- Body sounds are delivery tags too, placed exactly where they happen: [mumbling] [panting] [out of breath] [breathing hard] [yawns] [groans] [stretching groan] [grunts] [exhales] [gasps] [winces] [shivering] [strained] [sniffs] [clears throat]. " +
         "While your body is busy these come as often as they really would, on top of the feeling tags.\n"
       : "- With no tags to lean on, put the body into the words themselves: “hah— hang on—”, “mmmf”, a yawned “haaah, sorry”, “nngh— okay”, dashes and dots where the breath goes.\n");
 }
@@ -11456,7 +11457,10 @@ function mouthNote(c){
       "Mark the sound at the exact moment it happens with one of [pop] [slurp] [sip] [gulp] [lick] [crunch] [chew] [bite] [kiss] [smack] [fizz] — the call plays that real sound there — then say your line in your normal voice: " +
       "“[pop] Pretty great. Root beer flavour.” “[slurp] Really good.” “Mm— [crunch] —sorry, starving.” " +
       "One sound where the action actually happens, on most lines while this lasts, never two in a row and never as decoration. " +
-      "Only if you talk with it still in your mouth do a word or two come out soft (“mm-hm”, “yeth”). Do not describe the sound in words, and do not write it out (“slurp”) — the mark is the sound.";
+      ((c.ag ? agExpressive() : elTagsOK())
+        ? "When you answer with it still in your mouth, act that too, with a delivery tag on the words it affects — [mouth full] [jaw tight] — and then the swallow: “[mouth full] Mhmm. [jaw tight] Really good. [gulp] Yeah, it's delicious.” Those are short: a word or two each, then your clear voice once you have swallowed. "
+        : "When you answer with it still in your mouth, only a word or two come out, soft and short, before you swallow: “Mhmm. Really good. [gulp] Yeah, it's delicious.” ") +
+      "Do not describe the sound in words, and do not write it out (“slurp”) — the mark is the sound.";
 }
 function mouthWatch(c){
   if (!c || !c.live || !useLLM()) return;
@@ -11570,17 +11574,20 @@ function sfxWarm(c, what){
   else if (/eat|food|bite|bit|snack|munch|crunch|chip|apple|sandwich|pizza|nibbl/.test(w)) ks = ["crunch", "chew", "bite"];
   ks.forEach(function(k){ sfxBuf(c, k); });
 }
-var MUF_RE = /\[\s*(muffled|hand over mouth|covering mouth|mouth full|mouthful|chewing|clear)\s*\]/i;
+var MUF_RE = /\[\s*(muffled|hand over mouth|covering mouth|clear)\s*\]/i;
+/* acting marks for a full mouth: a voice model that acts tags performs them; any other gets the words alone */
+var FULL_RE = /\[\s*(?:talking with (?:a |her |his |their |your )?)?(?:mouth ?full|mouthful|jaw tight|through a mouthful|around (?:a |the )?(?:mouthful|bite|food|lollipop|straw|gum))\s*\]/ig;
 /* a stretch can hold sounds and changes of mouth part-way through: each piece is spoken or played in turn, in order */
 function ecallSpeak(c, my, text){
-  var parts = [], mode = c.mouth || "", rest = String(text || ""), m, any = new RegExp(MUF_RE.source + "|" + SFX_RE.source, "i");
+  var parts = [], mode = c.mouth || "", rest = String(text || ""), m, any;
+  if (!elTagsOK()) rest = rest.replace(FULL_RE, " ");
+  any = new RegExp(MUF_RE.source + "|" + SFX_RE.source, "i");
   while ((m = any.exec(rest))) {
     if (m.index) parts.push(["say", rest.slice(0, m.index), mode]);
     if (m[1]) {
       var k = m[1].toLowerCase();
       /* only a covered mouth changes the sound of the voice; food and drink are heard as sounds, not as a filter */
-      if (k === "chewing") parts.push(["sfx", "chew"]);
-      else if (!/full/.test(k)) mode = k === "clear" ? "" : "hand";
+      mode = k === "clear" ? "" : "hand";
     } else if (sfxKey(m[2])) parts.push(["sfx", sfxKey(m[2])]);
     rest = rest.slice(m.index + m[0].length);
   }

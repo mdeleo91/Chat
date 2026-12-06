@@ -1,6 +1,6 @@
 {
-  "versionCode": 303,
-  "versionName": "0.99.88",
+  "versionCode": 304,
+  "versionName": "0.99.89",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Busy mouths are acted with small real sounds now, not a muffled filter: a pop as the lollipop comes out, a slurp on the soda, a crunch, a gulp. Only a hand over the mouth is still muffled."
+  "notes": "Talking with a full mouth is acted now: a word or two through the mouthful, a swallow you can hear, then their clear voice. Busy mouths use small real sounds instead of a muffled filter."
 }
