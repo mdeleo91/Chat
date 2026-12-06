@@ -2029,6 +2029,7 @@ var SPEND_RATES = [
   ["etts", 0.5, "ElevenLabs spoken character · credits each"],
   ["estt", 30, "ElevenLabs classic-call listening · credits per minute"],
   ["edes", 3, "ElevenLabs voice design · credits per sample character"],
+  ["esfx", 40, "ElevenLabs sound effect · credits per second, made once and kept"],
   ["gsearch", 40, "Google place lookup · $ per 1,000"],
   ["gphoto", 7, "Google place photo · $ per 1,000"],
   ["gstreet", 7, "Google Street View · $ per 1,000"],
@@ -2125,6 +2126,7 @@ function spendSee(url, o, p){
   } else if (url.indexOf("api.elevenlabs.io/") >= 0) {
     if (/\/v1\/text-to-speech\//.test(url)) ok(function(){ spendAdd("ettsc", String(jb().text || "").length); });
     else if (/\/v1\/text-to-voice\/design/.test(url)) ok(function(){ spendAdd("edesc", String(jb().text || "").length); });
+    else if (/\/v1\/sound-generation/.test(url)) ok(function(){ spendAdd("esfxs", +jb().duration_seconds || 1); });
   } else if (url.indexOf("api.open-meteo.com/") >= 0) {
     ok(function(){ spendAdd("wx", 1); });
   } else if (url.indexOf("photon.komoot.io/") >= 0) {
@@ -2145,14 +2147,14 @@ function spendMonthCost(b){
   function n(k){ return +b[k] || 0; }
   var cr = spendRate("ecred") / 1000;
   var ag = n("eags") / 60 * spendRate("eag"), tts = n("ettsc") * spendRate("etts"),
-      stt = n("estts") / 60 * spendRate("estt"), des = n("edesc") * spendRate("edes");
+      stt = n("estts") / 60 * spendRate("estt"), des = n("edesc") * spendRate("edes"), sfx = n("esfxs") * spendRate("esfx");
   return {
     ztext: (n("zin") * spendRate("zin") + n("zcache") * spendRate("zcache") + n("zout") * spendRate("zout")) / 1e6,
     zsearch: n("zsearch") * spendRate("zsearch"),
     ximg: n("ximg") * spendRate("ximg") + n("ximgin") * spendRate("ximgin"),
     xread: (n("xin") * spendRate("xin") + n("xout") * spendRate("xout")) / 1e6,
-    eag: ag * cr, etts: tts * cr, estt: stt * cr, edes: des * cr,
-    ecredits: ag + tts + stt + des,
+    eag: ag * cr, etts: tts * cr, estt: stt * cr, edes: des * cr, esfx: sfx * cr,
+    ecredits: ag + tts + stt + des + sfx,
     gsearch: Math.max(0, n("gsearch") - SPEND_FREE.gsearch) / 1000 * spendRate("gsearch"),
     gphoto: Math.max(0, n("gphoto") - SPEND_FREE.gphoto) / 1000 * spendRate("gphoto"),
     gstreet: Math.max(0, n("gstreet") - SPEND_FREE.gstreet) / 1000 * spendRate("gstreet"),
@@ -2168,7 +2170,7 @@ function spendCalc(all){
   });
   c.z = (c.ztext || 0) + (c.zsearch || 0);
   c.x = (c.ximg || 0) + (c.xread || 0);
-  c.e = (c.eag || 0) + (c.etts || 0) + (c.estt || 0) + (c.edes || 0);
+  c.e = (c.eag || 0) + (c.etts || 0) + (c.estt || 0) + (c.edes || 0) + (c.esfx || 0);
   c.g = (c.gsearch || 0) + (c.gphoto || 0) + (c.gstreet || 0);
   c.total = c.z + c.x + c.e + c.g + (c.brave || 0);
   return {n: n, c: c};
@@ -2225,6 +2227,7 @@ function spendRender(){
   h += line("Classic calls · voice", spendNum(N("ettsc")) + " characters spoken (calls and voice samples)", c.etts);
   h += line("Classic calls · listening", spendMins(N("estts")), c.estt);
   h += line("Voice design", times("edesc", "sample character", "sample characters"), c.edes);
+  h += line("Sound effects", spendNum(N("esfxs")) + " s made (each sound is made once, then kept)", c.esfx);
   if (SPEND_UI.el)
     h += '<div class="spnote">ElevenLabs’ own count: <b style="display:inline;color:var(--ink)">' + spendNum(SPEND_UI.el.used, 1) + ' of ' + spendNum(SPEND_UI.el.limit, 1) +
          ' credits</b> used this billing period' + (SPEND_UI.el.reset ? ", resets " + new Date(SPEND_UI.el.reset * 1000).toLocaleDateString(undefined, {month: "short", day: "numeric"}) : "") +
@@ -11271,13 +11274,12 @@ function callBody(tags, ag){
     "telling it through the effort and reacting as it happens, in short broken turns, and you come down from it afterwards.\n" +
     "- Your mouth too. When it is busy, the words come out around whatever is in it: eating, you talk through a mouthful, stop to chew and swallow, and finish the thought after; " +
     "licking an ice cream or sipping a drink, the sentence breaks for it; chewing gum, it is there under every word; with a hand, a pillow or a scarf over your mouth, or whispering into your sleeve, you are muffled and close. " +
-    "Keep those lines short and a little clumsy, and WRITE the words the way they come out, because the voice says exactly what you write: around a lollipop or a mouthful a few words per line go soft and slurred " +
-    "(“yeth”, “thorry”, “jusht a shecond”), with small sounds for the sucking, chewing or swallowing in between (“mm”, “mmf”). Still easy to follow — a few words bent, not all of them.\n" +
-    (ag ? "" : "- You can make your voice actually sound that way. Put [mouth full] right before words spoken through food, gum or a drink, [muffled] right before words spoken through a hand or cloth over your mouth, " +
-      "and [clear] the moment your mouth is free again. The sound of the call changes to match and stays that way, turn after turn, until you mark [clear]. " +
-      "Use it only when your mouth really is occupied.\n") +
+    "People mostly take the thing out, or swallow, and then talk — so it is heard as a small sound and a beat before the line, with only the odd word soft when you talk around it.\n" +
+    (ag && !tags ? "" : "- Those small sounds are real on this call. Mark one at the exact moment it happens — [pop] [slurp] [sip] [gulp] [lick] [crunch] [chew] [bite] [kiss] [smack] [fizz] — and the call plays it there: " +
+    "“[pop] Pretty great. Root beer flavour.” “[slurp] Really good.” Only when your mouth is actually doing that, one at a time, never as decoration; never write the sound out as a word.\n") +
+    (ag ? "" : "- With a hand, a pillow or cloth over your mouth, put [muffled] right before the words and [clear] the moment it is gone: the call goes muffled to match, and stays so until you mark [clear].\n") +
     (tags
-      ? "- Body sounds are delivery tags too, placed exactly where they happen: [chewing] [swallows] [gulps] [slurps] [licks lips] [mumbling] [panting] [out of breath] [breathing hard] [yawns] [groans] [stretching groan] [grunts] [exhales] [gasps] [winces] [shivering] [strained] [sniffs] [clears throat]. " +
+      ? "- Body sounds are delivery tags too, placed exactly where they happen: [mumbling] [panting] [out of breath] [breathing hard] [yawns] [groans] [stretching groan] [grunts] [exhales] [gasps] [winces] [shivering] [strained] [sniffs] [clears throat]. " +
         "While your body is busy these come as often as they really would, on top of the feeling tags.\n"
       : "- With no tags to lean on, put the body into the words themselves: “hah— hang on—”, “mmmf”, a yawned “haaah, sorry”, “nngh— okay”, dashes and dots where the breath goes.\n");
 }
@@ -11305,7 +11307,7 @@ function callStyleEl(ch, ag){
         "- Your voice always has feeling in it, and the feeling fits the conversation. How much is set by the conversation, moment by moment: a quiet, easy chat gets a light touch — a warm tone, a small laugh where something is actually funny, a breath; a tender or serious moment goes soft and slow; excitement, teasing, an argument or anything physical gets much more. Every cue has a reason in what was just said or what is happening. Never put one in to decorate, never laugh at nothing, never sound more worked up than the moment is. The aim is a real person on the phone: not flat, and not putting on a show. " +
         "When the feeling changes inside a turn, put a new tag where it changes. Never say a tag's word aloud.\n" +
         "- Shape the words as well: CAPITALS on the one word you lean on, \"...\" to trail off, a dash when you cut yourself off, a stretched word (\"sooo\", \"nooo way\"), small sounds (\"mm\", \"ha\", \"ugh\", \"oh!\").\n"
-      : "- Your voice always has feeling in it, and the feeling fits the conversation. How much is set by the conversation, moment by moment: a quiet, easy chat gets a light touch — a warm tone, a small laugh where something is actually funny, a breath; a tender or serious moment goes soft and slow; excitement, teasing, an argument or anything physical gets much more. Every cue has a reason in what was just said or what is happening. Never put one in to decorate, never laugh at nothing, never sound more worked up than the moment is. The aim is a real person on the phone: not flat, and not putting on a show. Nothing in brackets" + (ag ? "" : " except [quiet], [hangup] and the mouth marks [mouth full], [muffled] and [clear]") +
+      : "- Your voice always has feeling in it, and the feeling fits the conversation. How much is set by the conversation, moment by moment: a quiet, easy chat gets a light touch — a warm tone, a small laugh where something is actually funny, a breath; a tender or serious moment goes soft and slow; excitement, teasing, an argument or anything physical gets much more. Every cue has a reason in what was just said or what is happening. Never put one in to decorate, never laugh at nothing, never sound more worked up than the moment is. The aim is a real person on the phone: not flat, and not putting on a show. Nothing in brackets" + (ag ? "" : " except [quiet], [hangup], [muffled], [clear] and the mouth-sound marks") +
         ", so the life goes into the words: small sounds (\"mm\", \"ha!\", \"ugh\", \"oh—\", \"pfft\"), stretched words (\"sooo\", \"nooo way\"), exclamations, a laugh written out (\"haha\"), cut-offs and restarts. Feeling also comes through your choice of words, your pauses (a dash or \"...\") and how much you say.\n") +
     callBody(tags, ag) +
     "- Your mood and how you feel about " + u + " are audible in every turn, not described.\n" +
@@ -11407,7 +11409,7 @@ function callPlayBuf(buf, muf){
   var c = CALL, src = c.ctx.createBufferSource(); src.buffer = buf;
   /* no mode given (a natural call's audio): whatever the mouth is doing right now */
   if (muf === undefined) muf = c.mouth || "";
-  src.connect(muf ? callMuf(c, muf) : callOut(c));
+  src.connect(muf === "hand" ? callMuf(c, "hand") : callOut(c));
   var dry = !c.playAt || c.playAt < c.ctx.currentTime;
   var at = dry ? c.ctx.currentTime + (c.listen ? 0.3 : 0.12) : c.playAt;
   if (dry && c.midResp) c.gaps = (c.gaps || 0) + 1;
@@ -11438,8 +11440,9 @@ function mouthSet(c, mode, what, how){
   var was = c.mouth || "";
   c.mouth = mode; c.mouthWhat = mode ? (what || c.mouthWhat || "") : "";
   if (mode && mode !== was) c.mufs = (c.mufs || 0) + 1;
-  L("call", mode ? "their mouth is occupied (" + (mode === "hand" ? "covered" : "something in it") + (c.mouthWhat ? ": " + c.mouthWhat : "") + ", " + how + ") — voice changed to match"
-                 : "their mouth is free again (" + how + ") — voice back to normal", true);
+  if (mode === "full") { try { sfxWarm(c, c.mouthWhat); } catch (e) {} }
+  L("call", mode ? "their mouth is occupied (" + (mode === "hand" ? "covered" : "busy") + (c.mouthWhat ? ": " + c.mouthWhat : "") + ", " + how + ")" + (mode === "hand" ? " — voice muffled to match" : " — they act it, with its sounds")
+                 : "their mouth is free again (" + how + ")", true);
   /* a natural call's character lives at ElevenLabs: tell them there */
   if (c.ag && c.ws && c.ws.readyState === 1) { try { c.ws.send(JSON.stringify({type: "contextual_update", text: mode ? mouthNote(c) : "Your mouth is free again. You speak normally."})); } catch (e) {} }
 }
@@ -11447,9 +11450,13 @@ function mouthNote(c){
   var w = c.mouthWhat || (c.mouth === "hand" ? "something over it" : "something in it");
   return c.mouth === "hand"
     ? "Right now your mouth is covered (" + w + "). Until that changes, everything you say comes out muffled and close: short lines, quieter, a word lost here and there — “mmf”, “hang on—”. The sound of the call is already muffled to match."
-    : "Right now your mouth is busy: " + w + ". Until that stops, every line comes out around it, and you WRITE the words the way they come out: " +
-      "soft, slurred consonants on a few words per line (“yeth”, “thorry”, “jusht a shecond”, “mm-hm”), little pauses to suck, chew or swallow (“mm”, “mmf”), " +
-      "shorter sentences broken off for the lick, sip, bite or kiss itself, a pop or a breath when your mouth is free for a second. Still easy to understand — a few words bent, not all of them. The sound of the call is already changed to match.";
+    : c.ag && !agExpressive()
+    ? "Right now your mouth is busy: " + w + ". Act it lightly: a beat while the thing comes out of your mouth or you swallow (“mm—”, “ahh.”), then your line in your normal voice. Nothing in brackets."
+    : "Right now your mouth is busy: " + w + ". ACT it, lightly, the way it really goes on the phone: the thing comes out of your mouth, or you swallow, and then you talk. " +
+      "Mark the sound at the exact moment it happens with one of [pop] [slurp] [sip] [gulp] [lick] [crunch] [chew] [bite] [kiss] [smack] [fizz] — the call plays that real sound there — then say your line in your normal voice: " +
+      "“[pop] Pretty great. Root beer flavour.” “[slurp] Really good.” “Mm— [crunch] —sorry, starving.” " +
+      "One sound where the action actually happens, on most lines while this lasts, never two in a row and never as decoration. " +
+      "Only if you talk with it still in your mouth do a word or two come out soft (“mm-hm”, “yeth”). Do not describe the sound in words, and do not write it out (“slurp”) — the mark is the sound.";
 }
 function mouthWatch(c){
   if (!c || !c.live || !useLLM()) return;
@@ -11488,24 +11495,103 @@ function mouthCheck(c){
     });
   });
 }
+/* ---- the small sounds of a busy mouth ----
+   A lollipop coming out, a pull on a straw, a bite: the character marks the
+   moment and the call plays a short real sound there, quietly, between their
+   words. Each sound is made once by ElevenLabs' sound generator and kept on the
+   device, so it costs nothing after the first time. */
+var SFX = {
+  pop:    [0.7, "a single small wet pop of a lollipop being pulled out of a mouth, very close microphone, isolated, no voice, no music"],
+  slurp:  [1.0, "one short slurp of a drink through a straw, very close microphone, isolated, no voice, no music"],
+  sip:    [0.8, "one small quiet sip of a drink from a cup, very close microphone, isolated, no voice, no music"],
+  gulp:   [0.7, "one single swallow gulp of a drink, very close microphone, isolated, no voice, no music"],
+  lick:   [0.7, "one soft wet lick of an ice cream, very close microphone, isolated, no voice, no music"],
+  crunch: [0.8, "one crisp crunchy bite of food, very close microphone, isolated, no voice, no music"],
+  chew:   [1.2, "soft chewing with the mouth closed, two or three chews, very close microphone, isolated, no voice, no music"],
+  bite:   [0.7, "one soft bite into food, very close microphone, isolated, no voice, no music"],
+  kiss:   [0.6, "one soft kiss, very close microphone, isolated, no voice, no music"],
+  smack:  [0.6, "lips smacking once after a tasty bite, very close microphone, isolated, no voice, no music"],
+  fizz:   [1.2, "a soda can cracking open with a short fizz, close microphone, isolated, no voice, no music"]
+};
+var SFX_RE = /\[\s*(?:sfx:?\s*)?(pop|slurp|sip|gulp|swallow|lick|crunch|munch|chew|bite|kiss|smack|fizz)[a-z]*(?:\s[^\]\n]{0,24})?\]/i;
+function sfxKey(w){ w = String(w || "").toLowerCase(); return w === "swallow" ? "gulp" : w === "munch" ? "crunch" : SFX[w] ? w : ""; }
+var SFX_RAW = {}, SFX_WAIT = {};
+/* the sound's bytes: from memory, else the device, else made now */
+function sfxRaw(key){
+  if (SFX_RAW[key]) return Promise.resolve(SFX_RAW[key]);
+  if (SFX_WAIT[key]) return SFX_WAIT[key];
+  var def = SFX[key]; if (!def || !elevenKey()) return Promise.resolve(null);
+  return SFX_WAIT[key] = pdbGet("sfx:" + key).then(function(rec){
+    if (rec && rec.buf) return rec.buf;
+    return fetch(EL_API + "/v1/sound-generation?output_format=mp3_44100_128", {method: "POST", headers: elHeaders(true),
+      body: JSON.stringify({text: def[1], duration_seconds: def[0], prompt_influence: 0.6})})
+    .then(function(r){
+      if (!r.ok) return r.text().then(function(tx){ throw new Error(elWhy(r.status, tx)); });
+      return r.arrayBuffer();
+    }).then(function(ab){
+      if (!ab || ab.byteLength < 400) throw new Error("no sound came back");
+      pdbPut("sfx:" + key, {buf: ab, at: Date.now()});
+      L("call", "made the “" + key + "” sound and kept it on this device", true);
+      return ab;
+    });
+  }).then(function(ab){ SFX_RAW[key] = ab; delete SFX_WAIT[key]; return ab; })
+    .catch(function(e){ delete SFX_WAIT[key]; L("call", "couldn’t make the “" + key + "” sound: " + (e && e.message || e), true); return null; });
+}
+function sfxBuf(c, key){
+  c.sfx = c.sfx || {};
+  if (c.sfx[key]) return Promise.resolve(c.sfx[key]);
+  return sfxRaw(key).then(function(ab){
+    if (!ab || CALL !== c) return null;
+    return c.ctx.decodeAudioData(ab.slice(0)).then(function(buf){ c.sfx[key] = buf; return buf; }, function(){ return null; });
+  });
+}
+/* play it in line with their words, a little under the voice. A sound that is not ready in time is skipped, never waited for. */
+function sfxPlay(c, key, wait){
+  var late = new Promise(function(res){ setTimeout(function(){ res(null); }, wait == null ? 2200 : wait); });
+  return Promise.race([sfxBuf(c, key), late]).then(function(buf){
+    if (!buf || CALL !== c) return;
+    var src = c.ctx.createBufferSource(), g = c.ctx.createGain(); src.buffer = buf; g.gain.value = 0.6;
+    src.connect(g); g.connect(callOut(c));
+    var dry = !c.playAt || c.playAt < c.ctx.currentTime, at = dry ? c.ctx.currentTime + 0.08 : c.playAt + 0.04;
+    src.start(at); c.playAt = at + buf.duration + 0.05; c.midResp = true;
+    c.srcs.push(src); c.sfxN = (c.sfxN || 0) + 1;
+    src.onended = function(){ var k = c.srcs.indexOf(src); if (k >= 0) c.srcs.splice(k, 1); c.quietAt = Date.now(); callPaintState(); };
+  });
+}
+/* the sounds they are likely to need, fetched ahead as soon as the app sees what their mouth is busy with */
+function sfxWarm(c, what){
+  var w = String(what || "").toLowerCase(), ks = [];
+  if (/lolli|sucker|candy|suck/.test(w)) ks = ["pop", "lick"];
+  else if (/lick|ice cream|popsicle/.test(w)) ks = ["lick", "smack"];
+  else if (/straw|soda|smoothie|slurp|milkshake|juice/.test(w)) ks = ["slurp", "gulp"];
+  else if (/drink|sip|coffee|tea|water|beer|wine/.test(w)) ks = ["sip", "gulp"];
+  else if (/gum|chew/.test(w)) ks = ["chew", "pop"];
+  else if (/kiss/.test(w)) ks = ["kiss"];
+  else if (/eat|food|bite|bit|snack|munch|crunch|chip|apple|sandwich|pizza|nibbl/.test(w)) ks = ["crunch", "chew", "bite"];
+  ks.forEach(function(k){ sfxBuf(c, k); });
+}
 var MUF_RE = /\[\s*(muffled|hand over mouth|covering mouth|mouth full|mouthful|chewing|clear)\s*\]/i;
-/* a stretch may change how the mouth sounds part-way through: each part is spoken in turn, in order */
+/* a stretch can hold sounds and changes of mouth part-way through: each piece is spoken or played in turn, in order */
 function ecallSpeak(c, my, text){
-  /* the mode belongs to the call: it holds until they mark their mouth clear, or the app sees it is free again */
-  var parts = [], mode = c.mouth || "", rest = String(text || ""), m;
-  while ((m = MUF_RE.exec(rest))) {
-    if (m.index) parts.push([rest.slice(0, m.index), mode]);
-    var k = m[1].toLowerCase();
-    mode = k === "clear" ? "" : /full|chew/.test(k) ? "full" : "hand";
-    /* chewing is also something the voice can act, so that one stays in the line */
-    rest = (k === "chewing" ? "[chewing] " : "") + rest.slice(m.index + m[0].length);
+  var parts = [], mode = c.mouth || "", rest = String(text || ""), m, any = new RegExp(MUF_RE.source + "|" + SFX_RE.source, "i");
+  while ((m = any.exec(rest))) {
+    if (m.index) parts.push(["say", rest.slice(0, m.index), mode]);
+    if (m[1]) {
+      var k = m[1].toLowerCase();
+      /* only a covered mouth changes the sound of the voice; food and drink are heard as sounds, not as a filter */
+      if (k === "chewing") parts.push(["sfx", "chew"]);
+      else if (!/full/.test(k)) mode = k === "clear" ? "" : "hand";
+    } else if (sfxKey(m[2])) parts.push(["sfx", sfxKey(m[2])]);
+    rest = rest.slice(m.index + m[0].length);
   }
-  parts.push([rest, mode]);
-  if (mode !== (c.mouth || "")) mouthSet(c, mode, "", "marked by them");
-  parts = parts.filter(function(x){ return callSpoken(x[0]); });
-  if (parts.some(function(x){ return x[1]; })) c.mufs = (c.mufs || 0) + 1;
+  parts.push(["say", rest, mode]);
+  if (mode !== (c.mouth === "hand" ? "hand" : "")) mouthSet(c, mode || (c.mouth === "full" ? "full" : ""), "", "marked by them");
+  parts = parts.filter(function(x){ return x[0] === "sfx" || callSpoken(x[1]); });
   return parts.reduce(function(pr, x){
-    return pr.then(function(){ if (my !== c.gen || CALL !== c) return; return ecallSpeak1(c, my, x[0], x[1]); });
+    return pr.then(function(){
+      if (my !== c.gen || CALL !== c) return;
+      return x[0] === "sfx" ? sfxPlay(c, x[1]) : ecallSpeak1(c, my, x[1], x[2]);
+    });
   }, Promise.resolve());
 }
 function ecallSpeak1(c, my, text, muf){
@@ -11603,7 +11689,7 @@ function ecallReply(note){
     if (my !== c.gen || CALL !== c || st.running) return;
     var text = st.ready; st.ready = "";
     if (st.done) { text += st.buf; st.buf = ""; }
-    if (!callSpoken(text)) { if (st.done) finish(); return; }
+    if (!callSpoken(text) && !SFX_RE.test(text)) { if (st.done) finish(); return; }
     st.running = true;
     ecallSpeak(c, my, text).catch(function(e){
       if (my !== c.gen || CALL !== c) return;
@@ -12367,7 +12453,9 @@ function agEvent(c, ev){
     callCaption(); callPaintState();
   }
   else if (t === "agent_response") {
-    var ar = callSpoken((ev.agent_response_event || {}).agent_response || ""); if (!ar) return;
+    var arRaw = String((ev.agent_response_event || {}).agent_response || ""), sm = SFX_RE.exec(arRaw);
+    if (sm && sfxKey(sm[1]) && c.ctx) { try { sfxPlay(c, sfxKey(sm[1]), 600); } catch (e) {} }
+    var ar = callSpoken(arRaw); if (!ar) return;
     c.replyLine = {who: "them", id: "t" + Date.now(), text: ar}; c.lines.push(c.replyLine); c.turns++;
     if (c.agInfo && c.agInfo.brain === "own") {
       /* this address reached the model: never swap it for the other form */
@@ -12616,7 +12704,7 @@ function endCall(keepOpen){
     (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
       : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken" +
         ", " + (c.cues || 0) + " delivery cues written" + (elTagsOK() ? "" : " — but this voice model can’t act them (only v3 models do), so they were dropped") +
-        (c.mufs ? ", mouth-occupied sound used " + c.mufs + "x" : "") +
+        (c.mufs ? ", busy mouth noticed " + c.mufs + "x" : "") + (c.sfxN ? ", " + c.sfxN + " mouth sounds played" : "") +
         (c.listen || c.listenWas ? ", listen mode (" + (c.listen || c.listenWas).n + " stretches), microphone open " + micSecs + " s" : "")), true);
   /* the call becomes part of the conversation, so it is remembered */
   if (said.length && !callSaving()) {
