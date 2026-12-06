@@ -1073,8 +1073,6 @@ div.vpick{justify-content:center}
       <button class="tabbtn" data-tab="contacts">
         <span class="msr" style="font-size:24px">group</span>
         <span>Contacts</span></button>
-      <div class="fabwrap"><button class="fab" id="fab" title="New character">
-        <span class="msr" style="font-size:26px">add</span></button></div>
       <button class="tabbtn" data-tab="mem">
         <span class="msr" style="font-size:24px">psychology</span>
         <span>Memories</span></button>
@@ -13879,7 +13877,7 @@ function openNewSheet(){
   });
   openSheet();
 }
-$("fab").onclick = openNewSheet;
+
 $("b-new2").onclick = openNewSheet;
 $("grp-back").onclick = function(){ hide("v-grp"); };
 $("grp-save").onclick = saveGroup;
