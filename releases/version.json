@@ -1,6 +1,6 @@
 {
-  "versionCode": 304,
-  "versionName": "0.99.89",
+  "versionCode": 305,
+  "versionName": "0.99.90",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Talking with a full mouth is acted now: a word or two through the mouthful, a swallow you can hear, then their clear voice. Busy mouths use small real sounds instead of a muffled filter."
+  "notes": "The length slider in listen mode is a real limit now: each stretch stops at the sentence nearest your setting. Switching back to talking brings back short, conversational turns."
 }

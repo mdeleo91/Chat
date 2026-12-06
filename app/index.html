@@ -11667,23 +11667,32 @@ function ecallReply(note){
   var my = ++c.gen, convo = getConvo(c.id);
   c.askAt = Date.now(); c.heard = true; c.replyLine = null; c.replyHist = null; c.said = []; c.midResp = false; c.prevSaid = "";
   callPaintState();
-  var msgs = [{role: "system", content: callPrompt(c.ch, convo, true) + (c.mouth ? "\n\n## Your Mouth Right Now\n" + mouthNote(c) : "")}];
+  var msgs = [{role: "system", content: callPrompt(c.ch, convo, true) + (c.mouth ? "\n\n## Your Mouth Right Now\n" + mouthNote(c) : "") +
+    (!c.listen && c.listenWas ? "\n\n## This Is A Conversation Again\n" + userName() + " was only listening for a while, and you talked in long stretches on your own. That is over: their microphone is open and this is an ordinary two-way call. " +
+      "Go back to real phone turns — mostly a few words or a sentence or two, answering what they just said, leaving them room, asking things back. No monologues, no narrating on your own; a longer turn only when they ask you to tell them something." : "")}];
   function add(role, text){
     var last = msgs[msgs.length - 1];
     if (last.role === role) last.content += "\n" + text; else msgs.push({role: role, content: text});
   }
   c.seed.forEach(function(m){ add(m.who === "me" ? "user" : "assistant", m.text); });
   if (c.seed.length) add("user", "[That was your recent text conversation. Now the phone call:]");
-  c.hist.forEach(function(m){ add(m.role, m.content); });
+  c.hist.forEach(function(m){
+    var t = m.content, w;
+    /* the long stretches of listen mode, seen whole, teach the model to keep monologuing */
+    if (m.ls && !c.listen && (w = t.split(/\s+/)).length > 30) t = w.slice(0, 30).join(" ") + " …";
+    add(m.role, t);
+  });
   if (note) add("user", note);
-  var st = {buf: "", ready: "", done: false, running: false, raw: "", failed: false};
+  var st = {buf: "", ready: "", done: false, running: false, raw: "", failed: false, cut: false};
+  /* the length slider is a limit, not a hint: past it, the stretch ends at the next full stop */
+  var capW = c.listen ? Math.round(listenWords() * 1.2) + 4 : c.listenWas ? 70 : 0;
   var ctl = new AbortController(); c.aborts.push(ctl);
   function finish(){
     if (my !== c.gen || CALL !== c) return;
     c.busy = false; c.turns++; c.userLine = null; c.userHeld = "";
     var raw = st.raw.replace(/\[quiet\]/gi, "").trim(), hang = /\[hang\s*up\]|\[hangup\]/i.test(raw);
     raw = raw.replace(/\[hang\s*up\]|\[hangup\]/gi, "").trim();
-    if (callSpoken(raw)) c.hist.push(c.replyHist = {role: "assistant", content: raw});
+    if (callSpoken(raw)) c.hist.push(c.replyHist = {role: "assistant", content: raw, ls: !!c.listen});
     else if (!st.failed) c.hist.push({role: "assistant", content: "[quiet]"});
     c.quietAt = Date.now();
     callPaintState();
@@ -11707,15 +11716,29 @@ function ecallReply(note){
   }
   c.busy = true;
   callLLM(msgs, function(d){
-    if (my !== c.gen) return;
+    if (my !== c.gen || st.cut) return;
     st.raw += d; st.buf += d;
+    if (capW) {
+      var ends = /[.!?…]["'”’)\]]*\s/g, e, keep = 0, minW = Math.max(6, Math.round(capW * 0.55));
+      while ((e = ends.exec(st.raw))) {
+        var nw = callSpoken(st.raw.slice(0, e.index + 1)).split(/\s+/).length;
+        if (nw >= minW) keep = e.index + e[0].length;
+        if (nw >= capW) break;
+      }
+      if (callSpoken(st.raw).split(/\s+/).length > capW && keep) {
+        var drop = st.raw.length - keep;
+        st.cut = true; st.raw = st.raw.slice(0, keep); st.buf = st.buf.slice(0, Math.max(0, st.buf.length - drop));
+        st.done = true; try { ctl.abort(); } catch (x) {}
+        pump(); return;
+      }
+    }
     /* everything up to the last sentence end is ready to be spoken */
     var m = st.buf.match(/^[\s\S]*[.!?…]["'”’)\]]*(?=\s)/);
     /* in listen mode nobody is waiting on the first word, and every seam between pieces of
        voice is a chance for a gap — so the voice is asked for in long pieces, not sentence by sentence */
     if (m && callSpoken(m[0]).length >= (c.listen ? 240 : 2)) { st.ready += m[0]; st.buf = st.buf.slice(m[0].length); pump(); }
-  }, ctl.signal, c.listen ? Math.max(320, Math.round(listenWords() * 2.4) + 120) : 0).then(function(){ st.done = true; pump(); }).catch(function(e){
-    if (my !== c.gen || CALL !== c) return;
+  }, ctl.signal, c.listen ? Math.round(listenWords() * 2.6) + 80 : 0).then(function(){ st.done = true; pump(); }).catch(function(e){
+    if (my !== c.gen || CALL !== c || st.cut) return;
     st.done = true; st.failed = true;
     L("call", "the text model failed mid-call: " + (e && e.message || e), true);
     if (!st.raw) callStatus("Couldn’t get an answer — say it again", true);
@@ -11890,7 +11913,9 @@ function listenGo(c, step){
   var s = step || ls.next || (ls.n ? "Go on from where you stopped: continue the thought or let it drift somewhere new — or, if something is happening, the next beat of it. Do not repeat or sum up what you already said."
     : "The call has just connected. A few words of hello if that fits — or, if you are in the middle of something, start right inside it — and begin.");
   ls.next = ""; ls.n++;
-  ecallReply("[" + listenRule(c) + " " + s + "]");
+  var w = listenWords();
+  ecallReply("[" + listenRule(c) + " " + s + " LENGTH, set by them just now: " + (w <= 30 ? "one or two short sentences, about " + w + " words" : "about " + w + " words") +
+    " at the very most for this stretch — bursts of action about half that. Count it. However long your earlier stretches ran, this one is this long: finish the sentence and stop.]");
 }
 /* how they just spoke sets the pulse: short bursts of action follow hard on each other, talk takes a breath */
 function listenGap(c){
