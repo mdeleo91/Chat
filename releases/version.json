@@ -1,6 +1,6 @@
 {
-  "versionCode": 308,
-  "versionName": "0.99.93",
+  "versionCode": 309,
+  "versionName": "0.99.94",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
   "notes": "Text or send a photo to the person you are on the phone with and they react to it out loud on the call. Calls have their own tab now, like a phone. The plus button is gone from the bottom bar; add people from Contacts."
 }
