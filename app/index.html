@@ -11424,10 +11424,14 @@ function callSpoken(t){ return String(t || "").replace(/\[[^\]\n]{0,40}\]/g, " "
    last few lines of the call whenever they mention anything a mouth could be busy
    with, and decides for itself. The state then holds for everything they say —
    the sound is filtered, and they are told to speak around it — until it is gone. */
-var MOUTH_WORDS = new RegExp("\\b(eat|eats|eating|ate|bite|bites|biting|chew|chews|chewing|gum|lollipop|lolly|lollies|sucker|candy|sweet|sweets|mint|ice cream|popsicle|" +
-  "lick|licks|licking|suck|sucks|sucking|mouth|mouthful|sip|sips|sipping|drink|drinks|drinking|straw|food|snack|snacking|munch|munching|crunch|crunching|swallow|swallows|" +
-  "toothbrush|brushing|teeth|toothpick|pen|pencil|thumb|pacifier|cigarette|cigar|vape|vaping|smoke|smoking|muffled|muffle|pillow|scarf|mask|gag|gagged|blanket|sleeve|" +
-  "breakfast|lunch|dinner|sandwich|pizza|apple|noodles|cereal|toast|cookie|chips|crisps|popcorn|chocolate|coffee|tea|smoothie)\\b|hand over|cover(?:s|ed|ing)? (?:my|her|his|your|their) mouth", "i");
+var MOUTH_WORDS = new RegExp(
+  /* things a mouth does — any form of the verb */
+  "\\b(?:eat|ate|bit|chew|lick|suck|sip|drink|drank|drunk|swallow|gulp|slurp|nibbl|munch|crunch|gnaw|gobbl|devour|tast|kiss|smooch|blow|gargl|swig|chug|swish|spit|" +
+  "smok|vap|puff|brush|floss|yawn|mumbl|muffl|gag|whistl|hum|pant|bite|biting)\\w*\\b|" +
+  /* things a mouth is busy with */
+  "\\b(?:gum|lollipop|lolly|lollies|sucker|candy|sweets?|mint|ice cream|popsicle|mouth|mouthful|straw|food|snack|toothbrush|teeth|toothpick|pen|pencil|thumb|pacifier|" +
+  "cigarette|cigar|pillow|scarf|mask|blanket|sleeve|breakfast|lunch|dinner|sandwich|pizza|apple|noodles|cereal|toast|cookie|chips|crisps|popcorn|chocolate|coffee|tea|smoothie|water|beer|wine)\\b|" +
+  "hand over|cover(?:s|ed|ing)? (?:my|her|his|your|their) mouth", "i");
 function mouthSet(c, mode, what, how){
   mode = mode || ""; what = String(what || "").trim().slice(0, 60);
   if ((c.mouth || "") === mode && (!what || what === c.mouthWhat)) return;
@@ -11440,12 +11444,12 @@ function mouthSet(c, mode, what, how){
   if (c.ag && c.ws && c.ws.readyState === 1) { try { c.ws.send(JSON.stringify({type: "contextual_update", text: mode ? mouthNote(c) : "Your mouth is free again. You speak normally."})); } catch (e) {} }
 }
 function mouthNote(c){
-  var w = c.mouthWhat || (c.mouth === "hand" ? "something" : "something");
+  var w = c.mouthWhat || (c.mouth === "hand" ? "something over it" : "something in it");
   return c.mouth === "hand"
     ? "Right now your mouth is covered (" + w + "). Until that changes, everything you say comes out muffled and close: short lines, quieter, a word lost here and there — “mmf”, “hang on—”. The sound of the call is already muffled to match."
-    : "Right now you have " + w + " in your mouth. Until it is gone, every line comes out around it, and you WRITE the words the way they come out: " +
+    : "Right now your mouth is busy: " + w + ". Until that stops, every line comes out around it, and you WRITE the words the way they come out: " +
       "soft, slurred consonants on a few words per line (“yeth”, “thorry”, “jusht a shecond”, “mm-hm”), little pauses to suck, chew or swallow (“mm”, “mmf”), " +
-      "shorter sentences, a pop or a breath when it leaves your mouth for a second. Still easy to understand — a few words bent, not all of them. The sound of the call is already changed to match.";
+      "shorter sentences broken off for the lick, sip, bite or kiss itself, a pop or a breath when your mouth is free for a second. Still easy to understand — a few words bent, not all of them. The sound of the call is already changed to match.";
 }
 function mouthWatch(c){
   if (!c || !c.live || !useLLM()) return;
@@ -11465,10 +11469,12 @@ function mouthCheck(c){
   ensureEngine(function(err, engine){
     if (err || CALL !== c) { c.mouthBusy = false; return; }
     completeOnce(engine, [
-      {role: "system", content: "You read the last lines of a phone call and decide one thing about " + who + ": at the very end of these lines, is " + who + "’s own mouth occupied or covered while they talk? " +
+      {role: "system", content: "You read the last lines of a phone call and decide one thing about " + who + ": at the very end of these lines, is " + who + "’s own mouth busy or covered while they talk? " +
+        "Go by what they are DOING as much as by what they are holding — an action counts even when no object is named. " +
         "Answer with exactly one line, nothing else:\n" +
-        "none — their mouth is free (also if they only mention food, or finished it, or it is the other person’s mouth)\n" +
-        "object: <what> — something is in their mouth as they speak: a lollipop, gum, a mouthful of food, a drink or straw, a toothbrush, a pen, a thumb, a cigarette\n" +
+        "none — their mouth is free (also if they only talk about it, plan to, have finished, or it is the other person’s mouth)\n" +
+        "object: <what they are doing, in a few words> — their mouth is busy as they speak: eating, chewing, drinking, sipping, licking, sucking on something, biting, kissing, " +
+        "brushing their teeth, smoking, or simply holding something in it (a lollipop, gum, a pen, a thumb). Write it as the action, e.g. “licking an ice cream”, “drinking water”, “chewing gum”\n" +
         "covered: <what> — something is over their mouth: a hand, a pillow, a scarf, a mask, a sleeve, a gag\n" +
         (c.mouth ? "It was " + (c.mouth === "hand" ? "covered" : "occupied") + (c.mouthWhat ? " (" + c.mouthWhat + ")" : "") + " a moment ago; say none only if these lines show it has ended (finished, swallowed, taken out, moved away)." : "")},
       {role: "user", content: script}

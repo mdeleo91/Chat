@@ -1,6 +1,6 @@
 {
-  "versionCode": 301,
-  "versionName": "0.99.86",
+  "versionCode": 302,
+  "versionName": "0.99.87",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Calls: a busy mouth now really changes the voice. The app notices when they have a lollipop, gum, food or a hand over their mouth, muffles the sound for as long as it lasts — on every kind of call — and they slur their words around it."
+  "notes": "Calls: a busy mouth really changes the voice. The app notices what they're doing — eating, drinking, licking, sucking, chewing, a hand over their mouth — muffles the sound while it lasts, and they slur their words around it."
 }
