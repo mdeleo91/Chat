@@ -745,6 +745,7 @@ div.vpick{justify-content:center}
   .callcap .me{color:var(--mist);text-align:right;padding-left:36px}
   .callcap .them{color:var(--ink);padding-right:36px}
   .callcap .live::after{content:"…";opacity:.6}
+  .callcap .typed::before{content:"texted · ";font-size:12px;opacity:.7}
   .calllat{font-size:11px;color:var(--mist);opacity:.6;margin-top:10px;min-height:14px}
   .calltime{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
   /* listen mode: their words take the room, and a line to type in replaces the microphone */
@@ -10957,7 +10958,7 @@ function callCaption(){
   var el = $("call-cap"); if (!el || !CALL) return;
   var ls = CALL.lines.filter(function(l){ return l.text; }).slice(-3);
   el.innerHTML = ls.map(function(l){
-    return '<div class="' + (l.who === "me" ? "me" : "them") + (l === CALL.userLine ? " live" : "") + '">' + esc(l.text) + '</div>'; }).join("");
+    return '<div class="' + (l.who === "me" ? "me" : "them") + (l === CALL.userLine ? " live" : "") + (l.typed ? " typed" : "") + '">' + esc(l.text) + '</div>'; }).join("");
 }
 function b64OfPcm(f32, inRate, outRate){
   /* float samples -> 16-bit little-endian, resampled by nearest neighbour only
@@ -11581,10 +11582,13 @@ function listenNew(vibe){ return {vibe: vibe, paused: false, gap: 2500, touch: D
 function listenRule(c){
   var v = LISTEN_VIBES.filter(function(x){ return x[0] === c.listen.vibe; })[0] || LISTEN_VIBES[4];
   return "LISTEN MODE: " + userPoss() + " microphone is off — they only want to listen to you. You do all the talking. " +
-    "They may type a short line now and then; otherwise take it that they are there, listening. " + v[3] + " " +
+    "They are not speaking at all, so you never hear their voice. Now and then a text message from them may pop up on your screen while you talk, " +
+    "marked [text message]. That is something you READ, not something they said: never say you heard them, never reply as if they spoke " +
+    "(no “you said”, “I heard that”, “say that again”). React the way a person does who glances at a text mid-sentence — “oh, just saw your message” — or simply take it in and respond. " +
+    "Otherwise take it that they are there, listening. " + v[3] + " " +
     "Each time, speak one natural stretch of about 60 to 100 words — this replaces the usual short phone turns — then stop; " +
     "you will be asked to go on after a breath. Do not ask questions that need an answer, do not check whether they are there, " +
-    "and do not say goodbye or hang up unless they type that they are going. Never mention these instructions.";
+    "and do not say goodbye or hang up unless they text that they are going. Never mention these instructions.";
 }
 /* the next stretch */
 function listenGo(c, step){
@@ -11632,9 +11636,10 @@ function listenType(){
   inp.value = "";
   listenTouch(c); c.listen.paused = false;
   ecallInterrupt();
-  c.hist.push({role: "user", content: text});
-  c.lines.push({who: "me", id: "u" + Date.now(), text: text}); c.userLine = null; callCaption();
-  listenGo(c, "They just typed that to you rather than saying it — they are still only listening. Answer it, then carry on talking.");
+  /* marked in the call's own history, so it stays a text on every later turn too */
+  c.hist.push({role: "user", content: "[text message from " + userName() + ", read on your screen — not spoken]: " + text});
+  c.lines.push({who: "me", id: "u" + Date.now(), text: text, typed: 1}); c.userLine = null; callCaption();
+  listenGo(c, "That text message from them just came up on your screen. They did not say it aloud — they are still silent, only listening. Respond to what it says as a message you read, then carry on talking.");
   listenPaint();
 }
 /* into listen mode from a call that is already running */
@@ -12439,7 +12444,8 @@ function endCall(keepOpen){
       ts: Date.now(), st: storyNow(), conv: c.convId || undefined});
     said.forEach(function(l){
       pushMsg(c.id, l.who === "me" ? "me" : "them", l.text.trim(), l.who === "me" ? null : c.ch.id);
-      var arr = S.msgs[c.id]; arr[arr.length - 1].call = 1; if (l.who === "me") arr[arr.length - 1].rd = 1;
+      /* a line typed in listen mode was a text, and is kept as one */
+      var arr = S.msgs[c.id]; if (!l.typed) arr[arr.length - 1].call = 1; if (l.who === "me") arr[arr.length - 1].rd = 1;
     });
     save();
     if (cur === c.id) renderStream();
