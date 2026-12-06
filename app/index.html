@@ -10487,8 +10487,12 @@ function callStyleEl(ch, ag){
     (ag
       ? "- A line from them in square brackets is a note about the call (it has just connected, for instance), not something they said: act on it, never read it out or mention it.\n" +
         "- If they start talking while you are speaking, let them: pick up from what they said, and come back to your thought later only if it still matters.\n" +
-        "- Silence is allowed. If they are thinking, or there is nothing to add, use the skip_turn tool and say nothing.\n" +
-        "- You can end the call yourself, as people do: say your goodbye, then use the end_call tool."
+        (agOwn()
+          /* the app's own model gets no tools on a call: a tool request is what broke calls through ElevenLabs */
+          ? "- If they are thinking, or there is nothing to add, a small sound is enough: \"mm\", \"yeah\", \"take your time\".\n" +
+            "- You can wind the call down yourself, as people do: say your goodbye and let them hang up. You have no tools: always answer in spoken words."
+          : "- Silence is allowed. If they are thinking, or there is nothing to add, use the skip_turn tool and say nothing.\n" +
+            "- You can end the call yourself, as people do: say your goodbye, then use the end_call tool.")
       : "- Silence is allowed. If they are thinking, or there is nothing to add, you may answer with only [quiet] and say nothing.\n" +
         "- You can end the call yourself, as people do: say your goodbye and put [hangup] at the very end.");
 }
@@ -10960,7 +10964,7 @@ function callGate(c, f){
    ("PocketAI calls") and gives it the character — prompt and voice — at the
    start of each call. If the account can't run agents, the call falls back
    to the classic listen / think / speak pipeline above. */
-var AG_VER = 5, AG_NAME = "PocketAI calls";
+var AG_VER = 6, AG_NAME = "PocketAI calls";
 /* who writes the character's words on a natural call: the app's own text
    model (the same one that texts, reached by ElevenLabs as a "custom LLM"), or
    a model ElevenLabs hosts. The own model needs its key stored as a secret in
@@ -11018,8 +11022,12 @@ function agWhy(c){
   if (id) setTimeout(function(){
     elJSON("/v1/convai/conversations/" + encodeURIComponent(id), {headers: elHeaders()}).then(function(j){
       var m = (j || {}).metadata || {};
+      var tail = ((j || {}).transcript || []).slice(-3).map(function(t){
+        var tc = (t.tool_calls || []).map(function(x){ return x.tool_name || x.name || "tool"; }).join(",");
+        return (t.role || "?") + ": " + clip(String(t.message || t.original_message || "(no words)"), 70) + (tc ? " [tool: " + tc + "]" : "") + (t.interrupted ? " [interrupted]" : "");
+      }).join(" | ");
       L("call", "ElevenLabs’ record of the failed call " + id + ": status " + (j.status || "?") + ", ended because " + (m.termination_reason || "?") +
-        (m.error ? ", error " + clip(JSON.stringify(m.error), 400) : ""), true);
+        (m.error ? ", error " + clip(JSON.stringify(m.error), 400) : "") + (tail ? "; last turns: " + tail : ""), true);
     }).catch(function(e){ L("call", "couldn’t read ElevenLabs’ record of the failed call: " + (e && e.message || e)); });
   }, 4000);
   var t0 = Date.now();
@@ -11062,7 +11070,7 @@ function agConfig(level, llm, ttsModel, own){
   if (level >= 3) {
     var pr = cfg.conversation_config.agent.prompt;
     pr.temperature = 0.9; pr.ignore_default_personality = true; pr.max_tokens = 400;
-    pr.built_in_tools = {
+    if (!own) pr.built_in_tools = {
       end_call: {type: "system", name: "end_call", description: "Hang up. Use only after you have said goodbye, when the call is really over.", params: {system_tool_type: "end_call"}},
       skip_turn: {type: "system", name: "skip_turn", description: "Say nothing this turn: a comfortable silence, or the other person is thinking or has asked for a moment.", params: {system_tool_type: "skip_turn"}}
     };
@@ -11255,14 +11263,17 @@ function agLive(c){
   }, 500);
   callStatus("Ringing…");
   /* they pick up, the way the character would right now */
-  try { c.ws.send(JSON.stringify({type: "user_message", text: "[The call has just connected: " + userName() + " is calling you. Pick up the way you would right now, given what you are in the middle of. A few words.]"})); } catch (e) {}
+  try { c.ws.send(JSON.stringify({type: "user_message", text: c.resume
+    ? "[The line cut out for a moment and is back. Nothing was missed on purpose. Carry on from where the two of you were, in a few words, as people do when a call reconnects.]"
+    : "[The call has just connected: " + userName() + " is calling you. Pick up the way you would right now, given what you are in the middle of. A few words.]"})); } catch (e) {}
   c.heard = true; c.askAt = Date.now(); c.textAt = 0; c.textDone = false;
   /* the app's own model, reached through ElevenLabs, should have them picking up within seconds */
   if (c.agInfo && c.agInfo.brain === "own") setTimeout(function(){
     if (CALL === c && !c.turns && !c.ending) { c.lastErr = c.lastErr || "no answer from the text model after 15 seconds"; try { c.ws.close(); } catch (e) {} }
   }, 15000);
 }
-function startCallAg(ch, convo){
+var AG_RESUMES = [];
+function startCallAg(ch, convo, resume){
   var id = ch.id;
   if (!ch.evoice) { openVoiceSheet(ch); toast("Choose a voice for " + ch.name + " first"); return; }
   /* asked once: the character can only think with the app's own text model on
@@ -11274,8 +11285,8 @@ function startCallAg(ch, convo){
   }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.WebSocket) { toast("This device can’t open the microphone here"); return; }
   callScreen(ch);
-  var c = CALL = {ag: true, ch: ch, id: id, voice: ch.evoice, t0: 0, lines: [], srcs: [], lat: [], turns: 0, cuts: 0, muted: false, aborts: [], inRate: 16000, outRate: 16000};
-  show("v-call"); callStatus("Opening the microphone…");
+  var c = CALL = {ag: true, ch: ch, id: id, voice: ch.evoice, t0: 0, lines: [], srcs: [], lat: [], turns: 0, cuts: 0, muted: false, aborts: [], inRate: 16000, outRate: 16000, resume: !!resume};
+  show("v-call"); callStatus(resume ? "Reconnecting…" : "Opening the microphone…");
   setBusyShell(true);
   /* anything that stops the natural mode before the call is live drops to the classic one */
   function classic(why){
@@ -11369,6 +11380,13 @@ function startCallAg(ch, convo){
         save(); agWhy(c);
         classic("your text model didn’t answer through ElevenLabs" + (why ? ": " + why : ""));
       } else if (e && e.code === 1000) { callStatus("Call ended"); endCall(); }
+      else if (c.agInfo && c.agInfo.brain === "own" && /llm/i.test(why) && (AG_RESUMES = AG_RESUMES.filter(function(t){ return Date.now() - t < 5 * 60000; })).length < 2) {
+        /* the text model missed one answer: the call picks itself back up rather than ending */
+        AG_RESUMES.push(Date.now());
+        L("call", "the text model missed an answer (" + why + ") — reconnecting the call", true); agWhy(c);
+        endCall(true);
+        var cv = getConvo(id); if (cv && !CALL) startCallAg(ch, cv, true);
+      }
       else { L("call", "the call dropped: " + why, true); if (c.agInfo && c.agInfo.brain === "own" && /llm/i.test(why)) agWhy(c); callStatus("The call dropped" + (c.lastErr ? ": " + c.lastErr : ""), true); endCall(true); }
     };
   }
