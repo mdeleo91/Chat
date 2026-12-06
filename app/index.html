@@ -751,6 +751,9 @@ div.vpick{justify-content:center}
   /* listen mode: their words take the room, and a line to type in replaces the microphone */
   .calllisten{display:none;width:100%;max-width:440px;box-sizing:border-box;padding:10px 16px 0}
   #v-call.listen .calllisten{display:block}
+  .cllen{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mist);padding:0 4px 10px}
+  .cllen input{flex:1;min-width:0;accent-color:var(--acc)}
+  .cllen b{flex:0 0 auto;min-width:74px;text-align:right;font-weight:650;color:var(--ink);font-variant-numeric:tabular-nums}
   .clchips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
   .clchips button{padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13px;font-weight:650}
   .clchips button:active{background:var(--acc-soft)}
@@ -1276,6 +1279,7 @@ div.vpick{justify-content:center}
     <div class="calllat" id="call-lat"></div>
     <button class="callvoice" id="call-voice" hidden></button>
     <div class="calllisten" id="call-listen">
+      <div class="cllen"><span>Shorter</span><input type="range" id="call-len" min="20" max="250" step="10" value="80"><span>Longer</span><b id="call-len-tx">~80 words</b></div>
       <div class="clchips"><button data-n="go">Go on</button><button data-n="more">Tell me more</button><button data-n="else">Something else</button></div>
       <div class="clbox"><input id="call-type" placeholder="Type something to them…" autocomplete="off" enterkeyhint="send" maxlength="500">
         <button id="call-send" title="Send"><span class="msr">send</span></button></div>
@@ -11255,9 +11259,9 @@ function callStyleEl(ch, ag){
         "- You can end the call yourself, as people do: say your goodbye and put [hangup] at the very end.");
 }
 /* the text model, streamed; resolves when it has finished */
-function callLLM(messages, onDelta, signal){
+function callLLM(messages, onDelta, signal, maxTok){
   var body = JSON.stringify({model: glm().model, messages: messages, stream: true, temperature: 0.9, top_p: 0.95,
-    max_tokens: 320, presence_penalty: 0.3, frequency_penalty: 0.3, thinking: {type: "disabled"}});
+    max_tokens: maxTok || 320, presence_penalty: 0.3, frequency_penalty: 0.3, thinking: {type: "disabled"}});
   return fetch(GLM_URL, {method: "POST", headers: apiHeaders(), body: body, signal: signal}).then(function(r){
     if (!r.ok) return r.text().then(function(t){ throw new Error("the text model answered HTTP " + r.status + (t ? " — " + t.slice(0, 160) : "")); });
     var reader = r.body.getReader(), dec = new TextDecoder(), buf = "";
@@ -11439,7 +11443,7 @@ function ecallReply(note){
     /* in listen mode nobody is waiting on the first word, and every seam between pieces of
        voice is a chance for a gap — so the voice is asked for in long pieces, not sentence by sentence */
     if (m && callSpoken(m[0]).length >= (c.listen ? 240 : 2)) { st.ready += m[0]; st.buf = st.buf.slice(m[0].length); pump(); }
-  }, ctl.signal).then(function(){ st.done = true; pump(); }).catch(function(e){
+  }, ctl.signal, c.listen ? Math.max(320, Math.round(listenWords() * 2.4) + 120) : 0).then(function(){ st.done = true; pump(); }).catch(function(e){
     if (my !== c.gen || CALL !== c) return;
     st.done = true; st.failed = true;
     L("call", "the text model failed mid-call: " + (e && e.message || e), true);
@@ -11582,16 +11586,20 @@ var LISTEN_VIBES = [
   ["on", "Carry on from here", "keep going with what you were talking about",
     "Carry on with what the two of you were just talking about, and let it wander from there."]
 ];
+/* how long each stretch runs, in words — set on the call screen, remembered */
+function listenWords(){ var w = Math.round(+xai().listenWords); return w >= 20 && w <= 250 ? w : 80; }
 function listenNew(vibe){ return {vibe: vibe, paused: false, gap: 2500, touch: Date.now(), n: 0, len: -1, fails: 0, next: ""}; }
 function listenRule(c){
-  var v = LISTEN_VIBES.filter(function(x){ return x[0] === c.listen.vibe; })[0] || LISTEN_VIBES[4];
+  var v = LISTEN_VIBES.filter(function(x){ return x[0] === c.listen.vibe; })[0] || LISTEN_VIBES[4], w = listenWords();
   return "LISTEN MODE: " + userPoss() + " microphone is off — they only want to listen to you. You do all the talking. " +
     "They are not speaking at all, so you never hear their voice. Now and then a text message from them may pop up on your screen while you talk, " +
     "marked [text message]. That is something you READ, not something they said: never say you heard them, never reply as if they spoke " +
     "(no “you said”, “I heard that”, “say that again”). Do not announce that a text arrived either — no “got your text”, “just saw your message”, “hey, you texted”. " +
     "Just respond to what it says, the way you would if it had come up in the flow of talk, and only on the stretch right after it arrives; later stretches do not mention it again. " +
     "Otherwise take it that they are there, listening. " + v[3] + " " +
-    "Each time, speak one natural stretch of about 60 to 100 words — this replaces the usual short phone turns — then stop; " +
+    "Each time, speak one natural stretch of " + (w <= 30 ? "a sentence or two, about " + w + " words"
+      : "about " + Math.round(w * 0.8 / 5) * 5 + " to " + Math.round(w * 1.2 / 5) * 5 + " words") +
+    " — this replaces the usual phone turns — then stop; " +
     "you will be asked to go on after a breath. Do not ask questions that need an answer, do not check whether they are there, " +
     "and do not say goodbye or hang up unless they text that they are going. Never mention these instructions.";
 }
@@ -11675,6 +11683,7 @@ function listenOff(){
 function listenPaint(){
   var c = CALL, v = $("v-call"), on = !!(c && c.listen), paused = on && c.listen.paused;
   v.classList.toggle("listen", on); v.classList.toggle("paused", paused);
+  $("call-len").value = listenWords(); $("call-len-tx").textContent = "~" + listenWords() + " words";
   $("call-listen-btn").classList.toggle("act", on);
   $("call-listen-tx").textContent = on ? "Listening" : "Listen";
   var mb = $("call-mute"), hd = document.querySelector("#v-call .callhead");
@@ -13578,6 +13587,11 @@ $("call-listen-btn").onclick = function(){
   else if (!c.live) toast("One moment — the call is still connecting");
   else openListenSheet(c.id, true);
 };
+$("call-len").oninput = function(){
+  xai().listenWords = +this.value; $("call-len-tx").textContent = "~" + listenWords() + " words";
+  if (CALL) listenTouch(CALL);
+};
+$("call-len").onchange = function(){ save(); };
 $("call-send").onclick = listenType;
 $("call-type").onkeydown = function(e){ if (e.key === "Enter") { e.preventDefault(); listenType(); } };
 (function(){
