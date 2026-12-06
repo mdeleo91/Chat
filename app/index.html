@@ -13722,6 +13722,7 @@ function doUpdateFlow(){
         card.innerHTML = "<b>Update available — " + esc(man.versionName||"?") + " (build " + man.versionCode + ")</b>" +
           esc(man.notes||"") +
           "<br><a class='btn' href='" + apk + "'><span class='msr' style='font-size:16px'>download</span> Download update</a>" +
+          (apk !== FALLBACK_APK ? "<div class='note' style='padding:10px 0 0'>Nothing downloads? <a href='" + FALLBACK_APK + "' style='color:var(--acc-deep);font-weight:600'>Try the other link</a> — the same file, straight from GitHub.</div>" : "") +
           "<div class='note' style='padding:10px 0 0'>Opens in your browser. Install over the current app — your chats and memories stay put.</div>";
         $("upbadge").classList.add("on");
       } else {
