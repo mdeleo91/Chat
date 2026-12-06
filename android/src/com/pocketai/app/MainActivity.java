@@ -86,6 +86,14 @@ public class MainActivity extends Activity {
          * and sound alive while the user is in another app or the screen is
          * off. Must be started while the app is in front.
          */
+        /** Back had nothing left to close: put the app in the background, still running. */
+        @JavascriptInterface
+        public void leave() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { try { moveTaskToBack(true); } catch (Exception e) {} }
+            });
+        }
+
         /** Is the sound going to a headset (wired or Bluetooth) rather than the phone's own speaker? */
         @JavascriptInterface
         public boolean headset() {
@@ -516,12 +524,8 @@ public class MainActivity extends Activity {
            the app step aside — and it steps aside, it does not shut down. */
         if (web == null) { super.onBackPressed(); return; }
         try {
-            web.evaluateJavascript("(function(){try{return !!(window.pocketBack&&window.pocketBack());}catch(e){return false;}})()",
-                new ValueCallback<String>() {
-                    @Override public void onReceiveValue(String v) {
-                        if (!"true".equals(v)) moveTaskToBack(true);
-                    }
-                });
+            web.loadUrl("javascript:void((function(){var h=false;try{h=!!(window.pocketBack&&window.pocketBack());}catch(e){}" +
+                "if(!h&&window.PocketShell&&PocketShell.leave)PocketShell.leave();})())");
         } catch (Throwable e) { moveTaskToBack(true); }
     }
 }
