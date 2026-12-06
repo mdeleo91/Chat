@@ -86,6 +86,15 @@ public class MainActivity extends Activity {
          * and sound alive while the user is in another app or the screen is
          * off. Must be started while the app is in front.
          */
+        /** Is the sound going to a headset (wired or Bluetooth) rather than the phone's own speaker? */
+        @JavascriptInterface
+        public boolean headset() {
+            try {
+                android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+                return am.isWiredHeadsetOn() || am.isBluetoothA2dpOn() || am.isBluetoothScoOn();
+            } catch (Exception e) { return true; }
+        }
+
         @JavascriptInterface
         public void calling(final boolean on, final String who) {
             runOnUiThread(new Runnable() {

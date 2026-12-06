@@ -166,6 +166,7 @@ def build_manifest(package, version_code, version_name):
           # voice calls: the microphone, and the audio mode WebView needs to use it
           Elem("uses-permission", [A("name", "android.permission.RECORD_AUDIO")]),
           Elem("uses-permission", [A("name", "android.permission.MODIFY_AUDIO_SETTINGS")]),
+          Elem("uses-permission", [A("name", "android.permission.BLUETOOTH")]),
           # "Save to phone" on Android 9 and older (newer ones add to the
           # gallery through MediaStore without it); asked for only on use
           Elem("uses-permission", [A("name", "android.permission.WRITE_EXTERNAL_STORAGE")]),

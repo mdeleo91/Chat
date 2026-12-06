@@ -10237,6 +10237,13 @@ function b64OfPcm(f32, inRate, outRate){
   for (var j = 0; j < u8.length; j += 0x2000) bin += String.fromCharCode.apply(null, u8.subarray(j, j + 0x2000));
   return btoa(bin);
 }
+/* "Headphones sound" turns the phone's echo cancelling off, which is only safe
+   when the sound really is going to a headset */
+function callHQon(){
+  if (!xai().callHQ) return false;
+  try { if (window.PocketShell && PocketShell.headset && !PocketShell.headset()) { L("call", "headphones sound is on but no headset is connected — keeping echo cancelling on for this call", true); return false; } } catch (e) {}
+  return true;
+}
 function callSpeaking(){ return !!(CALL && CALL.ctx && CALL.playAt && CALL.playAt > CALL.ctx.currentTime + 0.02); }
 function callPaintState(){
   if (!CALL || !CALL.live) return;
@@ -10801,7 +10808,7 @@ function startCallEl(ch, convo){
     L("call", "call with " + ch.name + " didn’t connect: " + why, true);
     callStatus(why, true); callCleanup();
   };
-  navigator.mediaDevices.getUserMedia({audio: xai().callHQ
+  navigator.mediaDevices.getUserMedia({audio: callHQon()
       ? {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}
       : {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
   .then(function(stream){
@@ -11262,7 +11269,7 @@ function startCallAg(ch, convo){
   }
   var seed = ""; try { seed = callHistory(ch, convo); } catch (e) { L("call", "call history: " + (e && e.message || e)); }
   function buildPrompt(){ return callPrompt(ch, convo, "ag", seed); }
-  navigator.mediaDevices.getUserMedia({audio: xai().callHQ
+  navigator.mediaDevices.getUserMedia({audio: callHQon()
       ? {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}
       : {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
   .then(function(stream){
@@ -11500,13 +11507,10 @@ function voiceLine(ch){
    is a voice on their ElevenLabs account, which is what the character speaks
    with on calls. */
 var ELEVEN_DESIGN_URL = "https://api.elevenlabs.io/v1/text-to-voice/design";
-var VOICE_SAMPLE_TEXT = "Hey, it's me. I was just thinking about you, actually. So, okay, you will not believe the day I've had. " +
-  "I woke up late, which never happens, and then the coffee machine decided today was the day to give up. Honestly? I laughed. " +
-  "What else can you do. Anyway, I walked down to that little place on the corner instead, and it was so quiet and so nice that " +
-  "I stayed for almost an hour, just watching people go by. There was this old man with a tiny dog, and the dog was clearly the " +
-  "one in charge. I wish you'd seen it. Hmm. What about you, though? How are you really doing? Not the polite answer, the real " +
-  "one. You sounded a bit tired last time, and I've been wondering about it ever since. Take your time. I'm not going anywhere. " +
-  "And if you'd rather not talk about it, that's fine too. We can just sit here for a minute.";
+/* ElevenLabs makes several previews per request and appears to bill each by
+   the length of this text, so it is kept to what is needed to judge a voice */
+var VOICE_SAMPLE_TEXT = "Hey, it's me. I was just thinking about you, actually. You will not believe the day I've had. Honestly? I laughed. " +
+  "What else can you do. Hmm. What about you, though? How are you really doing? Not the polite answer, the real one. Take your time.";
 function elevenKey(){ return (xai().eleven || "").trim(); }
 function b64Blob(b64, type){
   var bin = atob(b64 || ""), u = new Uint8Array(bin.length);
@@ -11575,6 +11579,9 @@ function openVoiceSheet(who){
   var sh = $("asheet"), note = "", view = "main", busy = "";
   var gen = {desc: ch.voiceDesc || "", list: [], sel: -1, fix: "", drafts: []};
   /* drafts saved only so they could be adjusted are removed again, except the one in use */
+  /* one voice at a time: ElevenLabs makes a few per request, so the rest wait
+     unheard and cost nothing more to bring out */
+  function one(list){ gen.more = list.slice(1); return list.slice(0, 1); }
   function tidy(keep){
     gen.drafts.splice(0).forEach(function(id){ if (id !== keep && id !== ch.evoice) elDropVoice(id); });
   }
@@ -11591,17 +11598,17 @@ function openVoiceSheet(who){
       if ((gen.desc || ch.voiceDesc || "").trim().length < 20) { busy = ""; note = why; paint(); return; }
       voiceDesign(d, function(err, list){
         busy = "";
-        if (err) note = why; else { gen.list = list; gen.sel = -1; gen.round = (gen.round || 0) + 1; note = "Couldn’t adjust that voice directly, so these are new voices from your description plus the changes."; }
+        if (err) note = why; else { gen.list = one(list); gen.sel = -1; gen.round = (gen.round || 0) + 1; note = "Couldn’t adjust that voice directly, so this is a new voice from your description plus the changes."; }
         if (view === "gen") { paint(); fresh(); }
       });
     }
     function remix(id){
       elRemix(id, fix, function(err, list){
         if (err) { fallback(err); return; }
-        busy = ""; gen.list = list; gen.sel = -1; gen.fix = ""; gen.round = (gen.round || 0) + 1;
+        busy = ""; gen.list = one(list); gen.sel = -1; gen.fix = ""; gen.round = (gen.round || 0) + 1;
         note = "Adjusted from " + what + ". Listen, adjust again, or tap Use.";
         if (view === "gen") { paint(); fresh(); }
-        toast("Adjusted voices are ready");
+        toast("The adjusted voice is ready");
       });
     }
     if (!cand) remix(ch.evoice);
@@ -11813,11 +11820,15 @@ function openVoiceSheet(who){
           '<button class="vplay" data-gp="' + i + '">' + (VOICE_PLAY && VOICE_PLAY.v === "gen" + i ? "Stop" : "Listen") + '</button>' +
           '<button class="vplay" data-gs="' + i + '">Save</button>' +
           '<button class="vplay" data-gu="' + i + '">Use</button></div>'; }).join("") + '</div>' : '') +
+      (gen.list.length && (gen.more || []).length && !busy ? '<div class="srvbtns"><button class="vghost" id="vg-more">Hear another · no extra credits (' + gen.more.length + ' left)</button></div>' : '') +
       (gen.list.length || ch.evoice ? '<textarea id="vg-fix" class="srvinput vgdesc" rows="2" maxlength="600" placeholder="Not quite right? Say what to change: deeper, slower, less cheerful, more of an accent…">' + esc(gen.fix) + '</textarea>' +
         '<div class="srvbtns"><button class="use" id="vg-adjust"' + (busy ? " disabled" : "") + '>' +
         (gen.at === "fix" && busy ? "Adjusting…" : gen.sel >= 0 ? "Adjust option " + (gen.sel + 1) : ch.evoice ? "Adjust current voice" : "Tap an option to adjust") + '</button></div>' +
         (gen.at === "fix" ? busyHTML() : '') : '') +
       row("voice-back", "arrow_back_ios_new", "Back", "");
+    if ($("vg-more")) $("vg-more").onclick = function(){
+      gen.list.push(gen.more.shift()); gen.sel = -1; voiceStop(); paint();
+    };
     if ($("vg-fix")) {
       $("vg-fix").oninput = function(){ gen.fix = this.value; };
       $("vg-adjust").onclick = adjust;
@@ -11834,10 +11845,10 @@ function openVoiceSheet(who){
       var d = (gen.desc || "").trim();
       if (d.length < 20) { note = "Describe the voice in a little more detail (at least 20 characters)."; paint(); return; }
       ch.voiceDesc = d; save();
-      gen.at = "make"; busy = "Generating voices… usually 10 to 30 seconds."; note = ""; voiceStop(); paint();
+      gen.at = "make"; busy = "Generating a voice… usually 10 to 30 seconds."; note = ""; voiceStop(); paint();
       voiceDesign(d, function(err, list){
         busy = "";
-        if (err) note = err; else { gen.list = list; gen.sel = -1; gen.round = 0; setTimeout(fresh, 30); note = "Listen, then tap Use to make it " + ch.name + "’s voice. Save keeps the audio file."; }
+        if (err) note = err; else { gen.list = one(list); gen.sel = -1; gen.round = 0; setTimeout(fresh, 30); note = "Listen, then tap Use to make it " + ch.name + "’s voice. Save keeps the audio file."; }
         if (view === "gen") paint();
       });
     };
