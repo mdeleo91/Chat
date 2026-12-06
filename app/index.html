@@ -11276,7 +11276,7 @@ function callBody(tags, ag){
       "Use it only when your mouth really is occupied.\n") +
     (tags
       ? "- Body sounds are delivery tags too, placed exactly where they happen: [chewing] [swallows] [gulps] [slurps] [licks lips] [mumbling] [panting] [out of breath] [breathing hard] [yawns] [groans] [stretching groan] [grunts] [exhales] [gasps] [winces] [shivering] [strained] [sniffs] [clears throat]. " +
-        "While your body is busy these come as often as they really would" + (ag ? ", on top of the feeling tags" : " — the usual limit on tags does not count them") + ".\n"
+        "While your body is busy these come as often as they really would, on top of the feeling tags.\n"
       : "- With no tags to lean on, put the body into the words themselves: “hah— hang on—”, “mmmf”, a yawned “haaah, sorry”, “nngh— okay”, dashes and dots where the breath goes.\n");
 }
 function callStyleEl(ch, ag){
@@ -11295,13 +11295,17 @@ function callStyleEl(ch, ag){
         "when " + u + " shares something painful or vulnerable, drop to [softly], [concerned] or [sad] and slow down; when they are joking, [laughs] or [teasing]; " +
         "good news, [excited]; an awkward or intimate moment, [hesitant], [nervous] or [whispers]; when you are hurt or cross, let it sound. " +
         "A feeling can change inside one turn: put a new tag where it changes. Do not stay in one mood for the whole call, and do not keep sounding cheerful once the talk has turned serious.\n" +
-        "- Most turns that carry any feeling start with a tag; plain everyday lines need none. Never more than three in a turn, and never say the tag's word aloud. " +
+        "- Your voice is always alive, never a flat read: nearly every turn starts with a tag, even an ordinary one ([warmly], [curious], [chuckles]), and a longer turn gets another wherever the feeling shifts. Never say the tag's word aloud. " +
         "Pauses come from punctuation: a dash or \"...\" for a beat, which matters most in the quiet moments.\n"
       : tags
-      ? "- Acting the line: you may put ONE delivery tag in square brackets right before the words it colours, and the voice will perform it: " +
-        "[laughs] [chuckles] [sighs] [whispers] [excited] [curious] [sad] [tired] [annoyed] [teasing] [warmly] [nervous]. Use one when the feeling is really there — " +
-        "many turns have none, no turn has more than two. Pauses come from punctuation: a dash or \"...\" for a beat.\n"
-      : "- Nothing in brackets" + (ag ? "" : " except [quiet], [hangup] and the mouth marks [mouth full], [muffled] and [clear]") + ". Feeling comes through your choice of words, your pauses (a dash or \"...\") and how much you say.\n") +
+      ? "- Your voice ACTS what you write, and it is ALWAYS alive — never a flat, even read. A delivery tag in square brackets, placed right before the words it colours, changes how they are spoken: " +
+        "[laughs] [chuckles] [giggles] [sighs] [exhales] [gasps] [hums] [whispers] [softly] [excited] [curious] [teasing] [warmly] [sarcastic] [hesitant] [nervous] [sad] [tired] [annoyed] [serious]. Other short feeling words work too.\n" +
+        "- Use them all the time: nearly every turn carries at least one, and anything longer than a sentence or two carries one every sentence or so. " +
+        "The feeling moves inside a turn the way it does in life — amused, then thoughtful, then warm — so put a new tag wherever it changes. " +
+        "Even an ordinary line has a manner: [warmly], [curious], a [chuckles], a small [sighs]. Never say a tag's word aloud.\n" +
+        "- Shape the words as well: CAPITALS on the one word you lean on, \"...\" to trail off, a dash when you cut yourself off, a stretched word (\"sooo\", \"nooo way\"), small sounds (\"mm\", \"ha\", \"ugh\", \"oh!\").\n"
+      : "- Your voice is ALWAYS alive — never a flat, even read. Nothing in brackets" + (ag ? "" : " except [quiet], [hangup] and the mouth marks [mouth full], [muffled] and [clear]") +
+        ", so the life goes into the words: small sounds (\"mm\", \"ha!\", \"ugh\", \"oh—\", \"pfft\"), stretched words (\"sooo\", \"nooo way\"), exclamations, a laugh written out (\"haha\"), cut-offs and restarts. Feeling also comes through your choice of words, your pauses (a dash or \"...\") and how much you say.\n") +
     callBody(tags, ag) +
     "- Your mood and how you feel about " + u + " are audible in every turn, not described.\n" +
     "- Vary how you start. Do not open every turn with their name or the same word, and never repeat a sentence.\n" +
@@ -11428,6 +11432,7 @@ function ecallSpeak(c, my, text){
   }, Promise.resolve());
 }
 function ecallSpeak1(c, my, text, muf){
+  c.cues = (c.cues || 0) + (String(text).match(/\[[^\]\n]{2,40}\]/g) || []).length;
   var shown = callSpoken(text), send = elTagsOK() ? text.replace(/\[(?:hangup|quiet)\]/gi, "").replace(/\s+/g, " ").trim() : shown;
   if (!shown) return Promise.resolve();
   var part = {text: shown, at: 0};
@@ -11454,7 +11459,8 @@ function ecallSpeak1(c, my, text, muf){
         if (!retry && !mp3 && /output_format|pcm|subscription|tier/i.test(tx)) { c.mp3 = true; L("call", "raw audio isn’t available on this plan — using MP3 (a little slower to start)", true); return go(true); }
         if (!retry && EL_MODEL !== EL_FAST && !(xai().elModel || "").trim() && /model/i.test(tx)) {
           L("call", EL_MODEL + " was refused (" + clip(tx, 120) + ") — switching to " + EL_FAST, true);
-          EL_MODEL = EL_FAST; send = shown; return go(true);
+          /* for this call only: one refusal must not leave every later call on the plain voice */
+          EL_MODEL = EL_FAST; c.fell = true; send = shown; toast("The expressive voice was refused — plain voice for this call"); return go(true);
         }
         throw e;
       });
@@ -11688,6 +11694,11 @@ function listenRule(c){
     "Tell them what is going on, since they cannot see it, but caught up in the doing — “I’m lifting... ugh... this log”, “he’s— hah— backing up, I’ve got him on the ropes” — " +
     "never as calm commentary in an untroubled voice. Mix in reactions to what just happened and things you say to other people there. Every burst moves it forward; " +
     "in time it reaches its end and you come down from it, catching your breath, and drift back to just talking. " +
+    (elTagsOK()
+      ? "PERFORM every stretch — nobody is there to react, so all the life has to come from you. Delivery tags run right through it, one every sentence or so and more when something is happening: " +
+        "[laughs] [chuckles] [sighs] [exhales] [gasps] [whispers] [softly] [excited] [teasing] [warmly] [curious] [sarcastic] [serious], and for the body [panting] [out of breath] [grunts] [groans] [yawns] [winces] [shouting] [strained]. " +
+        "Let the feeling keep moving; a stretch read in one even tone is a failure. "
+      : "PERFORM every stretch — nobody is there to react, so all the life has to come from you: small sounds (“ha!”, “ugh”, “mm”, “hah—”, “nngh”), stretched words, exclamations, cut-offs and restarts, a laugh written out. A stretch in one even tone is a failure. ") +
     "Either way this replaces the usual phone turns: say your piece, then stop; you will be asked to go on after a breath. " +
     "Do not ask questions that need an answer, do not check whether they are there, " +
     "and do not say goodbye or hang up unless they text that they are going. Never mention these instructions.";
@@ -12498,6 +12509,7 @@ function callCleanup(){
   try { if (c.stream) c.stream.getTracks().forEach(function(t){ t.stop(); }); } catch (e) {}
   try { if (c.ws) c.ws.close(); } catch (e) {}
   try { if (c.ctx) c.ctx.close(); } catch (e) {}
+  if (c.fell) EL_MODEL = "";
   setBusyShell(false);
   CALL = null;
 }
@@ -12526,6 +12538,7 @@ function endCall(keepOpen){
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
     (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
       : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken" +
+        ", " + (c.cues || 0) + " delivery cues written" + (elTagsOK() ? "" : " — but this voice model can’t act them (only v3 models do), so they were dropped") +
         (c.mufs ? ", mouth-occupied sound used " + c.mufs + "x" : "") +
         (c.listen || c.listenWas ? ", listen mode (" + (c.listen || c.listenWas).n + " stretches), microphone open " + micSecs + " s" : "")), true);
   /* the call becomes part of the conversation, so it is remembered */

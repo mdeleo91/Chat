@@ -1,6 +1,6 @@
 {
-  "versionCode": 298,
-  "versionName": "0.99.83",
+  "versionCode": 299,
+  "versionName": "0.99.84",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Listen mode starts straight away — hold the call button — with no menu: they choose what to talk about, and live out anything physical as it happens. A busy mouth changes the voice. Fixes the scene button in chats."
+  "notes": "Calls: expression is always on — laughs, sighs, breath and changes of tone in every turn, not only during action. A refused expressive voice no longer leaves later calls on the plain one."
 }
