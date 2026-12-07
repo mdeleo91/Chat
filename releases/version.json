@@ -1,6 +1,6 @@
 {
-  "versionCode": 327,
-  "versionName": "1.0.12",
+  "versionCode": 328,
+  "versionName": "1.0.13",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Calls: a voice with live moderation is now recognised and its calls go straight to classic mode, with a clear message. Pop-up messages wrap onto several lines and stay up long enough to read."
+  "notes": "A character's photo gallery now scrolls. Calls: a voice with live moderation is recognised and its calls go straight to classic mode, with a clear message. Pop-up messages wrap and stay up long enough to read."
 }
