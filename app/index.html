@@ -2564,6 +2564,10 @@ function styleDrawn(note){
   var med = m ? m[1] : String(note || "").slice(0, 80);
   return !!note && !/photo/i.test(med);
 }
+function styleMedium(note){
+  var m = /MEDIUM:\s*([^.\n]*?)(?:\s*STYLE:|[.\n]|$)/i.exec(String(note || ""));
+  return (m && m[1].trim()) || "the same drawn style";
+}
 function styleWords(note){
   return String(note || "").replace(/MEDIUM:\s*/i, "").replace(/\s*STYLE:\s*/i, ". ").replace(/\.\s*\./g, ".").replace(/[\s.]+$/, "");
 }
@@ -2580,8 +2584,8 @@ function endStop(t){ t = String(t || "").replace(/[\s,;:—-]+$/, ""); return /[
 function styleTail(note){
   if (!note) return "";
   return styleDrawn(note)
-    ? " Keep the art style identical to the character’s reference pictures from edge to edge, background included: " + styleWords(note) +
-      ". No photorealism, no real-camera look."
+    ? " Keep that art style identical to the character’s reference pictures from edge to edge, background included: " + styleMedium(note) +
+      ", not a photograph. No photorealism, no real-camera look."
     : " Keep the same photographic look as the character’s other photos.";
 }
 /* the character-controlled part of a Grok image prompt — everything except
@@ -2790,9 +2794,37 @@ function sceneIsHere(desc, w){
       function(err, text){ res(err ? true : !/^\s*no\b/i.test(String(text || "").replace(/<think>[\s\S]*?<\/think>/g, ""))); });
   });
 }
+/* a real place from their life, or from the life of someone in the picture, named in the description */
+function placeNamedIn(ch, desc){
+  var norm = function(t){ return String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, ""); }, d = norm(desc), hit = null;
+  [ch].concat(photoMates(ch, desc)).forEach(function(c){
+    Object.keys((c && c.places) || {}).forEach(function(k){
+      var pl = c.places[k], n = norm(pl.name);
+      if (n.length >= 5 && d.indexOf(n) >= 0 && (!hit || n.length > norm(hit.name).length)) hit = pl;
+    });
+  });
+  return hit;
+}
+/* the description is of the picture, not of a phone showing the picture */
+function photoDescClean(desc){
+  return String(desc || "").replace(/^\s*(?:(?:a|an|her|his|my|the)\s+)?(?:phone|phone screen|screen|camera roll|gallery|photo app)[^,.:]{0,30}?(?:showing|displaying|open (?:to|on)|with|of)\s+(?:(?:a|an|the|that|this)\s+)?(?:old\s+|saved\s+)?(?:photo|picture|pic|image|shot|snap)\s+of\s+/i, "")
+    .replace(/^\s*(?:(?:a|an|the)\s+)?(?:old\s+|saved\s+)?(?:photo|picture|pic|image|shot|snap)\s+(?:from (?:last night|earlier|yesterday|before)\s+)?of\s+/i, "").trim() || String(desc || "");
+}
 function placeRefs(ch, desc, cid, cb){
   var done = false, fin = function(pics, label){ if (done) return; done = true; cb(pics || [], label || ""); };
-  var w = null;
+  var w = null, named = null;
+  try { named = ch && (gmapsKey() || braveKey()) ? placeNamedIn(ch, desc) : null; } catch (e) { named = null; }
+  if (named) {
+    /* a picture of somewhere they have been: the real place is the one the picture says, wherever they are now */
+    if (cid) setStage(cid, "looking at " + named.name);
+    setTimeout(function(){ if (!done) { L("img", "real picture of the place took too long — painting without it", true); fin(); } }, 12000);
+    placePics(ch, {kind: "place", place: named, label: named.name, lat: named.lat, lon: named.lon}).then(function(rec){
+      if (!rec.pics.length) { fin(); return; }
+      L("img", "the photo names " + named.name + " — using real pictures of it", true);
+      fin(placePickFor(rec, desc), rec.label);
+    }).catch(function(){ fin(); });
+    return;
+  }
   try { w = ch && (gmapsKey() || braveKey()) ? whereAt(ch) : null; } catch (e) { w = null; }
   if (!w || (w.kind !== "place" && w.kind !== "home") || (w.kind === "home" && !gmapsKey())) { fin(); return; }
   if (cid) setStage(cid, "looking at where they are");
@@ -2810,7 +2842,10 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
      meaningless (and possibly wrong) once an edited prompt has replaced it */
   if (isMature && promptOverride == null) L("img", "censor bars " + (bars ? "on — the description shows nudity" :
     "off — 18+ but nothing in the description is bare"), true);
+  if (promptOverride == null) desc = photoDescClean(desc);
   var mates = promptOverride != null ? [] : photoMates(ch, desc), mate = mates[0] || null;
+  /* a picture of someone else is taken with the back of the phone, not the selfie camera */
+  if (isFront && !isSelfie && mate && !/\b(i|me|my|myself|mine)\b/i.test(desc)) isFront = false;
   var mine = isSelfie ? charRefs(ch, 5) : [], theirs = mate ? charRefs(mate, 2) : [];
   var refs = mine, faces = refs.length, locs = [], locName = "";
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
@@ -3440,7 +3475,8 @@ function sysPrompt(ch, convo){
       "of the picture] on its own line — or [selfie: description] when you yourself appear in it, " +
       "or [front: description] for a front-camera shot. Use them when you'd naturally share a " +
       "picture — what you're looking at, something you made, yourself — or when the user asks for " +
-      "one. Choosing the tag: selfie is for any picture you appear in (your face or body, mirror " +
+      "one. It can be a picture you took earlier, of somewhere you were or someone you were with: describe that picture as it was taken, " +
+      "naming the place and anyone in it by name, and never a phone or a screen showing it. A picture of another person is [photo: …], not [front: …]. Choosing the tag: selfie is for any picture you appear in (your face or body, mirror " +
       "shots included), and its description must describe you — your expression, pose, what " +
       "you're wearing — as the camera sees you. Describe what is in the picture, never the act of " +
       "taking it: no \"taking a selfie\", no \"holding my phone\"; the phone is not in the shot unless " +
