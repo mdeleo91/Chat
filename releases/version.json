@@ -1,6 +1,6 @@
 {
-  "versionCode": 316,
-  "versionName": "1.0.1",
+  "versionCode": 317,
+  "versionName": "1.0.2",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Voice model picker works even when your ElevenLabs key can't list models: it shows the usual models and lets you type a model ID."
+  "notes": "Photos: when a character is with someone, that person is drawn from their own pictures instead of a stranger. Characters with no reference photos set are drawn from their picture and gallery, in their own art style. Voice model picker works with keys that can't list models."
 }

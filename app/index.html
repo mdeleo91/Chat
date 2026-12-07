@@ -2506,18 +2506,50 @@ var STYLE_PROMPT = "These are reference pictures of one character, used only to 
 var STYLE_PROMPT_V = 3;
 /* the note belongs to the photos it was read from: change the photos and it
    is read again */
+/* Every picture of a character there is to go on, best first: the reference
+   photos set on them, then their own picture, then their gallery. A character
+   with nothing in the reference slots is still drawn from what they look like. */
+function charRefs(ch, n){
+  var out = [], seen = {};
+  function add(u){
+    u = String(u || "");
+    if (!/^(data:image\/|https?:)/.test(u) || seen[u.length + ":" + u.slice(-48)]) return;
+    seen[u.length + ":" + u.slice(-48)] = 1; out.push(u);
+  }
+  if (!ch) return out;
+  (ch.refimgs || []).forEach(add);
+  add(ch.photo);
+  try { galOf(ch.id).forEach(function(g){ add(g && g.src); }); } catch (e) {}
+  return out.slice(0, n || 5);
+}
+/* who else is in the picture: anyone named in the description, or whoever they are with right now */
+function photoMates(ch, desc){
+  var d = String(desc || ""), out = [];
+  var plural = /\b(we|us|our|together|both|the two of us|friends?|bestie|with (?:her|him|them))\b/i.test(d);
+  (S.chars || []).forEach(function(o){
+    if (!o || o === ch || out.length >= 2) return;
+    var first = String(o.name || "").split(/\s+/)[0], named = first.length > 1 && new RegExp("\\b" + first.replace(/[^\w]/g, "") + "\\b", "i").test(d);
+    var tog = false; try { tog = !!(ch.home && o.home && togetherAt(ch, o, storyNow())); } catch (e) {}
+    if (named || (tog && plural)) out.push(o);
+  });
+  return out;
+}
+function lookOf(o){
+  var t = String(fill(o.back || "", o) || "").replace(/\s+/g, " ").trim();
+  return t ? clip(t, 260) : "";
+}
 function refStyleSig(ch){
-  var r = (ch && ch.refimgs) || [];
+  var r = charRefs(ch, 4);
   return r.length + ":" + r.reduce(function(a, u){ return a + String(u || "").length; }, 0);
 }
 var STYLE_WAIT = {};
 function refStyleNote(ch, cb){
   var sig = refStyleSig(ch);
   if (ch.refStyle !== undefined && ch.refStyleV === STYLE_PROMPT_V && ch.refStyleSig === sig) { cb(ch.refStyle); return; }
-  if (!xaiReady() || !(ch.refimgs || []).length) { cb(""); return; }
+  if (!xaiReady() || !charRefs(ch, 1).length) { cb(""); return; }
   if (STYLE_WAIT[ch.id]) { STYLE_WAIT[ch.id].push(cb); return; }
   STYLE_WAIT[ch.id] = [cb];
-  grokSee(ch.refimgs.slice(0, 4), STYLE_PROMPT, 260, function(t){
+  grokSee(charRefs(ch, 4), STYLE_PROMPT, 260, function(t){
     var note = t && !/^\s*NONE\b/i.test(t) ? String(t).replace(/\s+/g, " ").trim().slice(0, 700) : "";
     /* a failed read is not remembered — only an answer is */
     if (t) { ch.refStyle = note; ch.refStyleV = STYLE_PROMPT_V; ch.refStyleSig = sig; save(); }
@@ -2778,21 +2810,39 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
      meaningless (and possibly wrong) once an edited prompt has replaced it */
   if (isMature && promptOverride == null) L("img", "censor bars " + (bars ? "on — the description shows nudity" :
     "off — 18+ but nothing in the description is bare"), true);
-  var refs = isSelfie ? (ch && ch.refimgs || []).slice(0, 5) : [];
-  var faces = refs.length, locs = [], locName = "";
+  var mates = promptOverride != null ? [] : photoMates(ch, desc), mate = mates[0] || null;
+  var mine = isSelfie ? charRefs(ch, 5) : [], theirs = mate ? charRefs(mate, 2) : [];
+  var refs = mine, faces = refs.length, locs = [], locName = "";
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
   function run(styleNote){
     var drawn = styleDrawn(styleNote);
     var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, bars, styleNote, isSelfie);
-    /* real pictures of the place ride along after the pictures of the person */
-    if (locs.length) { faces = Math.min(faces, 5 - locs.length); refs = refs.slice(0, faces).concat(locs); }
+    /* a drawn character keeps the place to one picture: real photographs among the references pull the whole image toward a photograph */
+    if (drawn || theirs.length) locs = locs.slice(0, 1);
+    /* the pictures go in a fixed order: the sender, whoever is with them, then the place */
+    var nMine = Math.min(mine.length, 5 - locs.length - (theirs.length ? Math.min(theirs.length, mine.length ? 2 : 3) : 0));
+    var nTheirs = Math.min(theirs.length, 5 - locs.length - nMine);
+    faces = nMine + nTheirs; refs = mine.slice(0, nMine).concat(theirs.slice(0, nTheirs), locs);
+    var who = "";
+    if (mate) {
+      var mn = mate.name.split(/\s+/)[0], cn = ch.name.split(/\s+/)[0], look = lookOf(mate);
+      who = nTheirs
+        ? (nMine ? "Reference picture" + (nMine > 1 ? "s 1 to " + nMine + " show " : " 1 shows ") + cn + (isSelfie ? ", who is taking the picture" : "") + ". " : "") +
+          "Reference picture" + (nTheirs > 1 ? "s " + (nMine + 1) + " to " + (nMine + nTheirs) + " show " : " " + (nMine + 1) + " shows ") + mn + ", who is in the picture" + (nMine ? " with them" : "") + ". " +
+          (nMine ? "Both are these exact " + (drawn ? "characters, drawn in the same art style" : "people") + ": each keeps their own face, hair, skin tone, build and glasses or other marks from their own reference pictures. " +
+            "Do not blend the two, swap them, or replace either with a different person. "
+          : "It is this exact " + (drawn ? "character, drawn in the same art style" : "person") + ": the same face, hair, skin tone, build and glasses or other marks as in the reference. ")
+        : mn + " is in the picture too" + (look ? ": " + look : "") + ". ";
+      if (nTheirs && look) who += mn + ", in words: " + look + " ";
+      L("img", "also in the picture: " + mate.name + (nTheirs ? " — " + nTheirs + " of their pictures sent as reference" : " — no pictures of them to go on, described in words"), true);
+    }
     var locNote = locs.length ? " The last " + (locs.length > 1 ? locs.length + " reference photos show" : "reference photo shows") +
       " the real place this is taken: " + locName + ". Set the picture there — its actual look, layout, colours and details as " +
       "the surroundings and background — from a new, natural angle, not a copy of that photo's framing, and without " +
       "any people who appear in it." +
       (drawn ? " Those place pictures are real photographs, there only to show what the place contains: redraw the place in the " +
         "character’s art style. Their photographic look must not change the style of the picture." : "") : "";
-    var withRefs = (faces ? "The same " + (drawn ? "character, in the same art style," : "person") + " as in the " + (locs.length ? "first " + (faces > 1 ? faces + " reference photos" : "reference photo")
+    var withRefs = (mate ? who + "The scene: " : faces ? "The same " + (drawn ? "character, in the same art style," : "person") + " as in the " + (locs.length ? "first " + (faces > 1 ? faces + " reference photos" : "reference photo")
         : "reference photo" + (faces > 1 ? "s" : "")) + ", in this pose and scene: " : "") + scene + locNote + (promptOverride != null ? "" : wxForPhoto(ch));
     /* why each attempt failed, and the last prompt actually sent — so a photo
        that never arrives leaves one entry saying why and what was asked,
@@ -2827,7 +2877,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     if (cid) setStage(cid, "painting " + GROK_TRIES + " versions at once");
     for (var n = 1; n <= GROK_TRIES; n++) (function(n){
       var useRefs = refs.length && n < GROK_TRIES;
-      var prompt = useRefs ? withRefs : scene;
+      var prompt = useRefs ? withRefs : scene + (mate && lookOf(mate) ? " " + mate.name.split(/\s+/)[0] + " is in the picture too: " + lookOf(mate) : "");
       var body = {model: xaiIModel(), prompt: prompt, n: 1, response_format: "b64_json", aspect_ratio: "3:4"};
       if (useRefs) {
         if (refs.length === 1) body.image = {url: refs[0], type: "image_url"};
