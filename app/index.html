@@ -297,6 +297,8 @@
   .stream{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 12px;
     display:flex;flex-direction:column;gap:2px;
     background:linear-gradient(180deg,var(--wall1),var(--wall2))}
+  .unreadbreak{align-self:stretch;display:flex;align-items:center;gap:10px;margin:10px 4px 6px;color:var(--acc-deep);font-size:11px;font-weight:700;letter-spacing:.3px}
+  .unreadbreak:before,.unreadbreak:after{content:"";flex:1;height:1px;background:var(--acc)}
   .day{align-self:center;font-size:10.5px;color:var(--mist);background:var(--surface);
     box-shadow:var(--shadow);padding:4px 12px;border-radius:999px;margin:4px 0 10px}
   .mrow{display:flex;gap:8px;align-items:flex-start;margin-top:6px;position:relative;touch-action:pan-y}
@@ -6331,10 +6333,28 @@ function setImgHide(cid, on){ IMGHIDE[cid] = !!on; IMGSHOWN[cid] = {}; }
 function convoHasImages(cid){
   return (S.msgs[cid] || []).some(function(m){ return !!m.img; });
 }
+var UNREAD_MARK = null;
+/* "Today", "Yesterday", or the day and date, by the story's clock */
+function dayBreakLabel(t){
+  var now = new Date(storyNow()), d = new Date(t);
+  var days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) -
+    new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return STORY_DAYS[d.getDay()] + ", " + d.getDate() + " " + STORY_MONTHS[d.getMonth()] +
+    (d.getFullYear() !== now.getFullYear() ? " " + d.getFullYear() : "");
+}
 function openChat(id, hideImages){
   setImgHide(id, hideImages);
   cur = id; var c = getConvo(id);
   setReply(null);
+  /* where reading left off in a between-them chat: the first of the messages that came in since it was last open */
+  UNREAD_MARK = null;
+  if (c.duo && c.unread) {
+    var um = (S.msgs[id] || []).filter(function(m){ return m.who !== "scene" && m.who !== "time"; });
+    var uf = um[Math.max(0, um.length - c.unread)];
+    if (uf && um.length > c.unread) UNREAD_MARK = {id: id, ts: uf.ts, n: Math.min(c.unread, um.length), jump: true};
+  }
   c.unread = 0; save();
   setAvatar($("chat-av"), c);
   $("chat-name").textContent = c.name;
@@ -6606,6 +6626,7 @@ function renderStream(){
   var all = S.msgs[cur] || [], lastMe = -1;
   for (var li = all.length - 1; li >= 0; li--) if (all[li].who === "me") { lastMe = li; break; }
   /* texts only here, like a phone: calls live under the Calls tab */
+  var lastDay = "", mark = UNREAD_MARK && UNREAD_MARK.id === cur ? UNREAD_MARK : null, markEl = null;
   var cstart = {}, cskip = {};
   callBlocks(cur).forEach(function(b){ cstart[b.a] = b; for (var i = b.a; i <= b.b; i++) cskip[i] = 1; });
   all.forEach(function(msg, idx){
@@ -6634,6 +6655,19 @@ function renderStream(){
         sc.appendChild(jb);
       }
       st.appendChild(sc); return;
+    }
+    if (c.duo) {
+      var dk = new Date(msgStory(msg)).toDateString();
+      if (dk !== lastDay) {
+        lastDay = dk;
+        var db = document.createElement("div"); db.className = "day daybreak";
+        db.textContent = dayBreakLabel(msgStory(msg)); st.appendChild(db);
+      }
+      if (mark && !markEl && msg.ts === mark.ts) {
+        markEl = document.createElement("div"); markEl.className = "unreadbreak";
+        markEl.innerHTML = "<span>" + mark.n + " unread message" + (mark.n === 1 ? "" : "s") + "</span>";
+        st.appendChild(markEl);
+      }
     }
     var out = msg.who === "me";
     var rw = document.createElement("div");
@@ -6669,6 +6703,17 @@ function renderStream(){
   var p = PENDING[cur];
   if (p) { ty.classList.add("on"); $("ty-lab").textContent = tyLabel(p); renderTyBar(p); }
   stickToBottom(st);
+  /* opening onto unread messages starts at the break, not at the end */
+  if (markEl && mark.jump) {
+    mark.jump = false;
+    var toMark = function(){
+      var el = st.querySelector(".unreadbreak"); if (!el) return;
+      STREAM_STICK = false;
+      st.scrollTop = Math.max(0, el.offsetTop - st.offsetTop - 70);
+      STREAM_AUTO_TOP = st.scrollTop;
+    };
+    toMark(); setTimeout(toMark, 60); setTimeout(toMark, 400);
+  }
 }
 /* *actions* read as actions. Escaped first, so the only markup that can
    reach the DOM is the italics this puts there. Applies in both modes — a

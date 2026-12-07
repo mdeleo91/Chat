@@ -1,6 +1,6 @@
 {
-  "versionCode": 321,
-  "versionName": "1.0.6",
+  "versionCode": 322,
+  "versionName": "1.0.7",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Selfie references are now five named slots: Face front, Face angle, Waist up, Full body, Extra. Reference photos are the only source for a character's look when set, and off-model pictures no longer appear in a set."
+  "notes": "Between-them chats now show day breaks (Today, Yesterday, or the date) and an unread line where the new messages start; opening the chat lands on that line."
 }
