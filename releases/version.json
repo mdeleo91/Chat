@@ -1,6 +1,6 @@
 {
-  "versionCode": 326,
-  "versionName": "1.0.11",
+  "versionCode": 327,
+  "versionName": "1.0.12",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "World: tap a character, then \"Refresh calendar places\" to look their calendar events up again without changing their home or usual places. Calendar events get their real place, including named venues and other cities. Deleting a chat keeps the character."
+  "notes": "Calls: a voice with live moderation is now recognised and its calls go straight to classic mode, with a clear message. Pop-up messages wrap onto several lines and stay up long enough to read."
 }

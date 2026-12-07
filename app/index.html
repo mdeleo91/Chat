@@ -144,7 +144,8 @@
   #toast{position:absolute;bottom:calc(84px + env(safe-area-inset-bottom));left:50%;
     transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--surface);
     font-size:13px;font-weight:600;padding:10px 18px;border-radius:999px;opacity:0;
-    transition:.25s;pointer-events:none;z-index:99;white-space:nowrap}
+    transition:.25s;pointer-events:none;z-index:99;white-space:normal;width:max-content;max-width:calc(100% - 32px);
+    border-radius:18px;text-align:center;line-height:1.35}
   #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 
   /* ------- onboarding ------- */
@@ -6228,9 +6229,10 @@ var DRIFT_MS = 10 * 1000;
 function driftStory(){
   if (S.clock && !clockLive()) S.clock.t += DRIFT_MS;
 }
-function toast(t){
+function toast(t, ms){
   var el = $("toast"); el.textContent = t; el.classList.add("on");
-  clearTimeout(toast._t); toast._t = setTimeout(function(){ el.classList.remove("on"); }, 2200);
+  /* long enough to read: longer messages stay up longer */
+  clearTimeout(toast._t); toast._t = setTimeout(function(){ el.classList.remove("on"); }, ms || Math.max(2200, Math.min(8000, String(t).length * 60)));
 }
 
 /* ================= views ================= */
@@ -13167,6 +13169,18 @@ function startCallAg(ch, convo, resume){
       } else if (!c.turns && c.agInfo && c.agInfo.brain === "own") {
         /* connected, but the character never got a word out: the text model could not be reached through ElevenLabs */
         var x = xai(), uf = x.agUrlForm ? 1 : 0;
+        if (/live moderation/i.test(why)) {
+          /* not the text model at all: ElevenLabs will not pair a voice that has live moderation with an outside text model.
+             Remembered for this voice, so its calls go straight to classic mode from now on. */
+          (x.agModVoice = x.agModVoice || {})[ch.evoice] = 1; save();
+          L("call", "voice " + ch.evoice + " has live moderation: ElevenLabs refuses it with your own text model (" + why + ")", true);
+          if (CALL === c) {
+            callCleanup();
+            toast("This voice has live moderation switched on, which ElevenLabs doesn\u2019t allow with your own text model. Using classic mode for this voice.", 7000);
+            startCallEl(ch, convo);
+          }
+          return;
+        }
         x.agOwnFail = (x.agOwnFail || 0) + 1; x.agOwnFailAt = Date.now();
         /* try the other address form only while this one has never worked */
         if (x.agUrlOK !== uf) x.agUrlForm = uf ? 0 : 1;
@@ -13209,7 +13223,7 @@ function startCall(id, listen){
     L("call", "natural mode couldn’t reach your text model through ElevenLabs — classic mode for now, natural is tried again in a few minutes", true);
     startCallEl(ch, convo); return;
   }
-  if (callNatural()) startCallAg(ch, convo); else startCallEl(ch, convo);
+  if (callNatural() && !((xai().agModVoice || {})[ch.evoice] && agOwn())) startCallAg(ch, convo); else startCallEl(ch, convo);
 }
 function setBusyShell(on){
   try { if (window.PocketShell && PocketShell.keepAwake) PocketShell.keepAwake(on); } catch (e) {}
