@@ -585,7 +585,9 @@
   .field label{display:block;font-size:11px;font-weight:700;color:var(--mist);letter-spacing:.5px;margin-bottom:6px}
   .field input,.field textarea{width:100%;background:none;border:none;color:var(--ink);
     font-size:14.5px;font-family:inherit;outline:none;resize:none;line-height:1.4}
-  .refrow{display:flex;gap:10px;flex-wrap:wrap;padding-top:8px}
+  .refrow{display:flex;gap:8px;flex-wrap:wrap;padding-top:8px}
+  .refslot{width:64px}
+  .reflab{font-size:10.5px;color:var(--mist);text-align:center;margin-top:5px;line-height:1.2}
   .refthumb{position:relative;width:64px;height:64px}
   .refthumb img{width:100%;height:100%;object-fit:cover;border-radius:12px;display:block}
   .refthumb .rx{position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;
@@ -1260,7 +1262,7 @@ div.vpick{justify-content:center}
         <div class="phint">Anything the family links can't show, in their own words.</div>
         <textarea id="nc-kin" rows="2" placeholder="e.g. Erin and Lilly are your daughters. Jess is your younger sister."></textarea></div>
       <div class="field"><label>SELFIE REFERENCES</label>
-        <div class="phint">Up to 5 photos that decide how {{char}} looks in selfies. Fictional or AI-generated only — never a real person.</div>
+        <div class="phint">One picture per slot, of {{char}} alone. These decide how they look in every picture; the two face slots matter most and are the only ones used when they appear in someone else's photo. A whole character sheet works poorly here — crop single poses out of it. Fictional or AI-generated only — never a real person.</div>
         <div class="refrow" id="nc-refs"></div></div>
       <input type="file" accept="image/*" id="nc-ref-file" style="display:none">
       <div class="field"><label>GREETING <span style="font-weight:400;text-transform:none">— optional, written by you</span></label>
@@ -10961,15 +10963,29 @@ function updateMacroHint(){
 }
 var pickedRing = RINGS[0];
 /* selfie reference photos being edited in the form */
-var editRefs = [];
+var editRefs = [], refSlot = 0;
+var REF_SLOTS = [
+  ["Face, front", "Head and shoulders, looking at the camera, plain background"],
+  ["Face, angle", "Head and shoulders, turned three-quarters to one side"],
+  ["Waist up", "From the waist up, in their usual clothes"],
+  ["Full body", "Standing, head to toe"],
+  ["Extra", "Anything else that matters: a different expression, a tattoo, a usual outfit"]];
+function refsPacked(){
+  var a = editRefs.slice(0, 5);
+  while (a.length && !a[a.length - 1]) a.pop();
+  for (var i = 0; i < a.length; i++) a[i] = a[i] || "";
+  return a.some(Boolean) ? a : [];
+}
 function renderRefRow(){
   var row = $("nc-refs"), h = "";
-  editRefs.forEach(function(u, i){
-    h += '<div class="refthumb"><img src="' + u + '">' +
-         '<button class="rx" data-i="' + i + '"><span class="msr" style="font-size:13px">close</span></button></div>';
+  /* five named slots, in the order they are used: when the character appears in someone else's picture only the first two go out */
+  REF_SLOTS.forEach(function(sl, i){
+    var u = editRefs[i];
+    h += '<div class="refslot">' + (u
+      ? '<div class="refthumb"><img src="' + u + '"><button class="rx" data-i="' + i + '"><span class="msr" style="font-size:13px">close</span></button></div>'
+      : '<button class="refadd" data-i="' + i + '" title="' + sl[1] + '"><span class="msr">add</span></button>') +
+      '<div class="reflab">' + sl[0] + '</div></div>';
   });
-  if (editRefs.length < 5)
-    h += '<button class="refadd" title="Add reference photo"><span class="msr">add</span></button>';
   row.innerHTML = h;
 }
 function openCharForm(id){
@@ -11024,7 +11040,7 @@ function saveChar(){
     ch.events = lv.events; ch.life = lv.life; ch.lifeOn = lv.lifeOn;
     ch.family=family; ch.rel=rel; ch.age=age; ch.kin=kin;
     ch.greeting=greet; ch.example=example;
-    if (editRefs.length) ch.refimgs = editRefs.slice(); else delete ch.refimgs;
+    if (refsPacked().length) ch.refimgs = refsPacked(); else delete ch.refimgs;
     if (pickedPhoto) ch.photo = pickedPhoto; else delete ch.photo;
     ch.edited = true;               // the profile now drives replies, and survives updates
     save(); hide("v-new"); openProfile(editId); renderHome(); renderContacts();
@@ -11038,7 +11054,7 @@ function saveChar(){
     events: lifeEditorValues().events, life: lifeEditorValues().life, lifeOn: $("lf-on").checked,
     calWritten: editCalWritten || undefined,
     family:family, rel:rel, age:age, kin:kin,
-    refimgs: editRefs.length ? editRefs.slice() : undefined,
+    refimgs: refsPacked().length ? refsPacked() : undefined,
     greeting:greet, example:example,
     created:Date.now(),
     topics: [],   // used only to score group responders
@@ -14451,8 +14467,9 @@ $("call-voice-btn").onclick = function(){ openVoiceSheet(); };
 /* photo pickers — character editor and persona */
 $("nc-refs").addEventListener("click", function(e){
   var x = e.target.closest ? e.target.closest(".rx") : null;
-  if (x) { editRefs.splice(+x.dataset.i, 1); renderRefRow(); return; }
-  if (e.target.closest && e.target.closest(".refadd")) $("nc-ref-file").click();
+  if (x) { editRefs[+x.dataset.i] = ""; renderRefRow(); return; }
+  var ad = e.target.closest ? e.target.closest(".refadd") : null;
+  if (ad) { refSlot = +ad.dataset.i; $("nc-ref-file").click(); }
 });
 /* ---- routine / calendar / life editors ----
    Each section is a compact list — one line per routine block, date or
@@ -14801,8 +14818,9 @@ $("ev-ai").onclick = function(){
 };
 $("nc-ref-file").onchange = function(){
   var f = this.files && this.files[0]; this.value = "";
-  if (!f || editRefs.length >= 20) return;
-  readChatPhoto(f, function(dataUrl){ editRefs.push(dataUrl); renderRefRow(); });
+  if (!f) return;
+  var at = refSlot;
+  readChatPhoto(f, function(dataUrl){ editRefs[at] = dataUrl; renderRefRow(); });
 };
 $("nc-photo").onclick = function(){ $("nc-file").click(); };
 $("nc-file").onchange = function(){

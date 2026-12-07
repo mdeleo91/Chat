@@ -1,6 +1,6 @@
 {
-  "versionCode": 320,
-  "versionName": "1.0.5",
+  "versionCode": 321,
+  "versionName": "1.0.6",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Pictures of a character now come only from their reference photos when they have any (profile picture and gallery are the fallback). An off-model picture is no longer added to the set: the no-reference attempt only runs if every referenced attempt fails."
+  "notes": "Selfie references are now five named slots: Face front, Face angle, Waist up, Full body, Extra. Reference photos are the only source for a character's look when set, and off-model pictures no longer appear in a set."
 }
