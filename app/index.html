@@ -9310,9 +9310,10 @@ function worldActivities(ch, t){
     if (seen[k]) return; seen[k] = 1; out.push(x);
   };
   parseRoutine(ch && ch.routine).forEach(function(b){ if (b) add(b.doing, b.state); });
-  for (var i = 0; i < 7; i++) {
-    var d = new Date(t + i * 864e5);
-    (ch.events || []).forEach(function(ev){ if (evOnDay(ev, d) && evFrom(ev) !== null) add(ev.title, ev.state); });
+  /* everything on their calendar for the coming two weeks, with a time or without: a conference away or a wedding has a where too */
+  for (var i = 0; i < 14; i++) {
+    var d = new Date(t + tzShift(ch, t) + i * 864e5);
+    (ch.events || []).forEach(function(ev){ if (evOnDay(ev, d) && !ev.theirs) add(ev.title, ev.state); });
   }
   var r = routineNow(ch, t);
   if (r.doing && !r.because) add(r.doing, r.state);
@@ -9361,7 +9362,10 @@ function trackPlaces(ch, cb){
     "\"venues\": every NEW id used above, each {\"id\": a short tag such as \"work\", \"school\", \"pool\", " +
     "\"cafe\", \"dentist\"; \"kind\": one of " + Object.keys(PLACE_KINDS).join(", ") + "; \"search\": two or three words " +
     "a map search would match for that specific sort of place (\"high school\", \"coffee shop\", \"law firm\", " +
-    "\"taco restaurant\"); \"what\": what it is to them (\"where they work\")}. Never their home."}], 900,
+    "\"taco restaurant\"); \"what\": what it is to them (\"where they work\")}. Never their home.\n" +
+    "When a line names a specific real place (\"conference at the Hilton Anatole in Dallas\", \"dinner at Bern's\"), it gets its own venue with two more fields: " +
+    "\"name\": that place's name exactly as written, and \"city\": the city it is in when the line says or implies one — especially when that is not " + area.name +
+    " (a trip, a conference, a visit). Use that exact place, never a similar one near home."}], 900,
   function(err, text){
     if (err) { fin(err); return; }
     var plan = null;
@@ -9371,19 +9375,40 @@ function trackPlaces(ch, cb){
     where = where.map(function(x){ return String(x || "home").toLowerCase().trim().slice(0, 20); });
     var venues = (Array.isArray(plan.venues) ? plan.venues : []).filter(function(v){ return v && v.id && v.kind; }).map(function(v){
       return {id: String(v.id).toLowerCase().trim().slice(0, 20), kind: PLACE_KINDS[v.kind] !== undefined ? v.kind : "other",
-              search: String(v.search || v.kind).slice(0, 40), what: String(v.what || "").slice(0, 60)};
+              search: String(v.search || v.kind).slice(0, 40), what: String(v.what || "").slice(0, 60),
+              name: typeof v.name === "string" ? v.name.trim().slice(0, 60) : "", city: typeof v.city === "string" ? v.city.trim().slice(0, 50) : ""};
     }).filter(function(v){ return !ch.places[v.id] && where.indexOf(v.id) >= 0; }).slice(0, 10);
     var go = function(ar){
       var lists = {};
       (function look(i){
         if (i >= venues.length) { choose(ar, lists); return; }
-        findVenues(ar, venues[i], function(e2, found){
+        var local = function(){ findVenues(ar, venues[i], function(e2, found){
           if (found && found.length) { lists[venues[i].id] = found; setTimeout(function(){ look(i + 1); }, 250); return; }
           /* nothing that close: look further out, and for the plain kind of place, before giving up on it */
           var wide = {lat: ar.lat, lon: ar.lon, half: ar.half * 2.5, name: ar.name};
           findVenues(wide, {id: venues[i].id, kind: venues[i].kind, search: venues[i].kind === "other" ? venues[i].search : venues[i].kind, what: venues[i].what},
             function(e3, far){ lists[venues[i].id] = far || []; setTimeout(function(){ look(i + 1); }, 250); });
-        });
+        }); };
+        /* a place called by its name, or one in another city, is looked up as itself, wherever it is */
+        var v = venues[i], town = v.city || String(ar.name).split(",")[0];
+        if (!v.name && !v.city) { local(); return; }
+        var take = function(fs){
+          var seen = {}, l = (fs || []).map(placeFromFeature).filter(function(p){
+            var k = p.name.toLowerCase(); if (!p.name || p.lat == null || seen[k]) return false; seen[k] = 1; return true; });
+          if (l.length) { v.exact = true; lists[v.id] = l.slice(0, 6); setTimeout(function(){ look(i + 1); }, 250); return true; }
+          return false;
+        };
+        var inTown = function(){
+          if (!v.city) { local(); return; }
+          geocodeArea(v.city, function(eg, a2){
+            if (eg || !a2) { local(); return; }
+            findVenues({lat: a2.lat, lon: a2.lon, half: a2.half, name: a2.name}, v, function(e4, f4){
+              if (f4 && f4.length) { v.exact = true; lists[v.id] = f4; setTimeout(function(){ look(i + 1); }, 250); } else local();
+            });
+          });
+        };
+        if (v.name) photon({q: v.name + " " + town, limit: 6}, function(e5, fs){ if (!take(fs)) inTown(); });
+        else inTown();
       })(0);
     };
     var finish = function(ar, lists, picks){
@@ -9419,7 +9444,7 @@ function trackPlaces(ch, cb){
       completeOnce(REMOTE, [{role: "user", content:
         "Choose real places for this character from what a map search found in " + ar.name + ".\n\n" + worldProfile(ch) + "\n" +
         have.map(function(v){
-          return v.id + " — " + (v.what || v.kind) + ":\n" + lists[v.id].map(function(c, i){
+          return v.id + " — " + (v.what || v.kind) + (v.name ? " (looking for exactly: " + v.name + (v.city ? ", " + v.city : "") + ")" : v.city ? " (in " + v.city + ")" : "") + ":\n" + lists[v.id].map(function(c, i){
             return "  " + (i + 1) + ". " + c.name + (c.addr ? " (" + c.addr + ")" : ""); }).join("\n");
         }).join("\n") + "\n\n" +
         "For each, pick the one that best fits who they are and what it is to them — the right sort of " +
@@ -9538,12 +9563,25 @@ function worldReset(){
 }
 
 /* ---- where are they at story time t? ---- */
+function awayPlace(ch, t){
+  if (!ch || !ch.home || !(ch.events || []).length) return null;
+  var d = new Date(t + tzShift(ch, t)), pf = ch.placeFor || {}, hit = null;
+  ch.events.forEach(function(ev){
+    if (hit || ev.theirs || !evOnDay(ev, d)) return;
+    var pl = ch.places && ch.places[pf[reachKey(ev.title)]];
+    if (pl && pl.lat != null && kmBetween(pl, ch.home) > 80) hit = {place: pl, title: ev.title};
+  });
+  return hit;
+}
 function whereAt(ch, t){
   if (!ch || !ch.home) return null;
   t = t === undefined ? storyNow() : t;
   if (Math.abs(storyNow() - t) < 6e4 && withUserNow(ch)) return {kind: "you", label: "with you"};
   if (Math.abs(storyNow() - t) < 6e4 && lingering(ch) && ch.linger.t0 - 6e5 < t - 6e4) return whereAt(ch, ch.linger.t0 - 6e5);
   var r = routineNow(ch, t), pf = ch.placeFor || {};
+  /* a day with something on it far from home is a day spent there: the conference hotel, not their own bed */
+  var away = awayPlace(ch, t);
+  if (away && !(r.event && ch.places[pf[reachKey(r.doing)]])) return {kind: "place", place: away.place, label: away.place.name, lat: away.place.lat, lon: away.place.lon, doing: r.doing || away.title, trip: true};
   var ref = r.because || !r.doing ? "home" : pf[reachKey(r.doing)];
   if (ref === undefined) ref = r.state === "asleep" ? "home" : "out";       // not worked out yet
   var pl = ch.places && ch.places[ref];

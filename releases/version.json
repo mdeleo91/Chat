@@ -1,6 +1,6 @@
 {
-  "versionCode": 324,
-  "versionName": "1.0.9",
+  "versionCode": 325,
+  "versionName": "1.0.10",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Deleting a chat no longer deletes the character: the messages go and the chat leaves the list, but the contact and their memories stay. Deleting a character is done from their profile."
+  "notes": "Calendar events now get their real place: a named venue or one in another city (a conference hotel in Dallas) is looked up as itself, events without a time count too, and on that day the character is there instead of at home. Deleting a chat keeps the character."
 }
