@@ -1,6 +1,6 @@
 {
-  "versionCode": 328,
-  "versionName": "1.0.13",
+  "versionCode": 329,
+  "versionName": "1.0.14",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "A character's photo gallery now scrolls. Calls: a voice with live moderation is recognised and its calls go straight to classic mode, with a clear message. Pop-up messages wrap and stay up long enough to read."
+  "notes": "Classic calls answer sooner and take turns more naturally: a shorter wait after you stop, a moment more when your sentence trails off, and the first words spoken earlier. Reply timing (patient, normal, eager) now applies to classic calls too. The gallery scrolls."
 }

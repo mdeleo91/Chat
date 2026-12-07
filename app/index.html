@@ -12199,7 +12199,13 @@ function ecallReply(note){
     var m = st.buf.match(/^[\s\S]*[.!?…]["'”’)\]]*(?=\s)/);
     /* in listen mode nobody is waiting on the first word, and every seam between pieces of
        voice is a chance for a gap — so the voice is asked for in long pieces, not sentence by sentence */
-    if (m && callSpoken(m[0]).length >= (c.listen ? 240 : 2)) { st.ready += m[0]; st.buf = st.buf.slice(m[0].length); pump(); }
+    if (m && callSpoken(m[0]).length >= (c.listen ? 240 : 2)) { st.ready += m[0]; st.buf = st.buf.slice(m[0].length); st.opened = true; pump(); }
+    else if (!m && !st.opened && !c.listen && !elTagsOK()) {
+      var cl = st.buf.match(/^[^\[\]*]*?[,;:\u2014](?=\s)/);
+      if (cl && callSpoken(cl[0]).split(/\s+/).length >= 4 && st.buf.length - cl[0].length >= 12) {
+        st.opened = true; st.ready += cl[0]; st.buf = st.buf.slice(cl[0].length); pump();
+      }
+    }
   }, ctl.signal, c.listen ? Math.round(listenWords() * 2.6) + 80 : 0).then(function(){ st.done = true; pump(); }).catch(function(e){
     if (my !== c.gen || CALL !== c || st.cut) return;
     st.done = true; st.failed = true;
@@ -12276,6 +12282,14 @@ function callIsEcho(c, text){
   var hit = 0; w.forEach(function(x){ if (bag[x]) hit++; });
   return hit / w.length >= (w.length >= 4 ? 0.7 : 1);
 }
+/* does what they said so far sound unfinished? */
+function ecallOpenEnded(t){
+  t = String(t || "").trim().toLowerCase();
+  if (!t || /[?!]["'”’)]*$/.test(t)) return false;
+  if (/[,;:\u2014-]$|\.\.\.$|\u2026$/.test(t)) return true;
+  var w = t.replace(/[.\s]+$/, "").split(/\s+/).pop().replace(/[^a-z']/g, "");
+  return /^(and|but|or|so|because|cause|cuz|if|when|while|then|that|which|who|the|a|an|to|of|for|with|in|on|at|my|your|i|we|is|was|are|like|um|uh|er|hmm|well|also|plus|though|although|until|unless|about|from|into|i'm|it's|its|just)$/.test(w);
+}
 function ecallEvent(ev){
   var c = CALL; if (!c) return;
   var t = String(ev.message_type || ev.type || ""), text = String(ev.text || ev.transcript || "").trim();
@@ -12285,6 +12299,7 @@ function ecallEvent(ev){
     /* mid-sentence, a sound only dips the voice; it takes real words to stop it */
     if (callSpeaking() && !ecallReal(c, text)) { ecallDuck(c); return; }
     c.nudged = false; c.quietAt = 0;
+    clearTimeout(c.holdT);
     ecallInterrupt();
     if (!c.userLine) { c.userLine = {who: "me", id: "u" + Date.now(), text: ""}; c.lines.push(c.userLine); }
     c.userLine.text = ((c.userHeld ? c.userHeld + " " : "") + text).trim(); callCaption(); callStatus("Listening");
@@ -12306,7 +12321,14 @@ function ecallEvent(ev){
     if (!c.userLine) { c.userLine = {who: "me", id: "u" + Date.now(), text: ""}; c.lines.push(c.userLine); }
     c.userLine.text = c.hist[c.hist.length - 1].content; c.userHeld = c.userLine.text;
     callCaption();
-    ecallReply();
+    /* turn-taking: a pause is answered at once only when the sentence sounds finished. One that trails off
+       ("and then I", "because", "um") gets a moment more, and anything they add joins the same turn. */
+    clearTimeout(c.holdT);
+    var whole = c.hist[c.hist.length - 1].content, open = ecallOpenEnded(whole);
+    if (open && agEager() !== "eager") {
+      c.held = (c.held || 0) + 1; callStatus("Listening");
+      c.holdT = setTimeout(function(){ if (CALL === c && c.live && !c.busy) ecallReply(); }, agEager() === "patient" ? 1300 : 800);
+    } else ecallReply();
     ecallTidy(c, c.hist[c.hist.length - 1], c.hist[c.hist.length - 1].content);
   }
   else if (/error/i.test(t)) {
@@ -12544,7 +12566,7 @@ function ecallMicOpen(c){
       var token = r[0] && r[0].token;
       if (!token) throw new Error("ElevenLabs gave no listening token.");
       var ws = c.ws = new WebSocket(EL_WSS + "?model_id=" + EL_STT_MODEL + "&token=" + encodeURIComponent(token) +
-        "&audio_format=pcm_" + c.inRate + callLangParam() + "&commit_strategy=vad&vad_silence_threshold_secs=0.7");
+        "&audio_format=pcm_" + c.inRate + callLangParam() + "&commit_strategy=vad&vad_silence_threshold_secs=" + {patient: "0.9", normal: "0.5", eager: "0.35"}[agEager()]);
       ws.onopen = function(){
         if (CALL !== c || c.ws !== ws) { try { ws.close(); } catch (e) {} return; }
         c.micAt = Date.now(); if (c.live) callStatus("");
@@ -13735,7 +13757,7 @@ function openVoiceSheet(who){
     var agS = xai().elAgent;
     h += row("call-style", "forum", "Call style", !callNatural() ? "classic" : !agS || !agS.id ? "natural" : agExpressive() ? "natural · expressive voice" : "natural · plain voice");
     if (callNatural()) h += row("call-brain", "psychology", "Call brain", agOwn() && agOwnBlocked() ? "your text model, via classic for now" : agOwn() ? "your text model" : "ElevenLabs’ model");
-    if (callNatural()) h += row("call-eager", "more_horiz", "Reply timing", {patient: "patient — waits longer", normal: "normal", eager: "eager — jumps in sooner"}[agEager()]);
+    h += row("call-eager", "more_horiz", "Reply timing", {patient: "patient — waits longer", normal: "normal", eager: "eager — jumps in sooner"}[agEager()]);
     if (callNatural()) h += row("call-spec", "call", "Early answers", agSpec() ? "on" : "off");
     if (!callNatural()) h += row("call-focus", "volume_down", "Background voices", {off: "let through", on: "filtered", strong: "filtered hard"}[callFocus()]);
     sh.innerHTML = h;
