@@ -3880,7 +3880,9 @@ function buildMessages(ch, convo, nudge){
      group chat that just ended, that is after every old message here and
      right before the one being answered, which is where a reader's sense
      of "what just happened" actually lives */
-  var inter = roomInterludes(ch, convo).sort(function(a, b){ return a.st - b.st; }), ii = 0;
+  var roomsOnly = roomInterludes(ch, convo).sort(function(a, b){ return a.st - b.st; });
+  /* and what they saw for themselves while they were with someone else */
+  var inter = roomsOnly.concat(sawInterludes(ch, convo)).sort(function(a, b){ return a.st - b.st; }), ii = 0;
   var lastSaid = 0;   // the newest thing the character said in *this* room
   w.forEach(function(m){
     while (ii < inter.length && inter[ii].st <= msgStory(m)) add("user", inter[ii++].text);
@@ -3937,7 +3939,7 @@ function buildMessages(ch, convo, nudge){
   /* and the same for where the character is coming *from*: when the newest
      thing that happened to them was in another room, the last thing said in
      this one is not the thread to pick up */
-  var newest = inter.length ? inter[inter.length - 1] : null, sinceHere = "";
+  var newest = roomsOnly.length ? roomsOnly[roomsOnly.length - 1] : null, sinceHere = "";
   if (newest && newest.st > lastSaid)
     sinceHere = " The most recent thing that happened to you was " + newest.label + " (" +
       newest.mode + ", " + storyWhen(newest.st) + "), quoted above in the [Elsewhere \u2026] " +
@@ -5166,6 +5168,7 @@ function deliverPhoto(convo, ch, desc, isSelfie, isFront, isMature){
     pushMsg(convo.id, "them", "", ch.id, url);
     var arr = S.msgs[convo.id], pm = arr[arr.length - 1];
     pm.imgd = desc; if (isSelfie) pm.sf = true; if (isFront) pm.fr = true; if (isMature) pm.mat = true;
+    try { witnessPhoto(ch, desc, isSelfie); } catch (e) {}
     /* the other versions that came back alongside it go in its carousel */
     if (all && all.length > 1) {
       var snap = msgSnapshot(pm);
@@ -6640,6 +6643,62 @@ function fmtBody(t){
   if (!any) return s;
   return out + s.slice(last).replace(/^\s+/, "");
 }
+/* ---- being there ----
+   Two characters who are together are in the same room as each other's phones.
+   When you text one of them, the other sees that it is happening — not what is
+   said, unless it is about them or they are in the picture being sent. Kept on
+   the one who saw it, and told to them in their own chat with you. */
+function sawNote(o, by, kind, bit){
+  o.saw = o.saw || [];
+  var now = storyNow(), last = o.saw[o.saw.length - 1];
+  if (kind === "texting" && last && last.kind === "texting" && last.by === by.id && now - (last.st2 || last.st) < 45 * 6e4) {
+    last.n = (last.n || 1) + 1; last.st2 = now;
+    if (bit) last.bits = (last.bits || []).concat([bit]).slice(-3);
+    return;
+  }
+  o.saw.push({st: now, by: by.id, kind: kind, n: 1, bits: bit ? [bit] : []});
+  if (o.saw.length > 12) o.saw = o.saw.slice(-12);
+}
+function withNow(c){
+  var out = [];
+  (S.chars || []).forEach(function(o){
+    if (!o || o === c) return;
+    try { if (togetherAt(c, o, storyNow())) out.push(o); } catch (e) {}
+  });
+  return out;
+}
+function witnessText(id, who, text){
+  var c = getChar(id); if (!c || !text) return;
+  withNow(c).forEach(function(o){
+    var first = String(o.name || "").split(/\s+/)[0].replace(/[^\w]/g, "");
+    var named = first.length > 1 && new RegExp("\\b" + first + "\\b", "i").test(text);
+    sawNote(o, c, "texting", named ? (who === "me" ? userName() : c.name.split(/\s+/)[0]) + " wrote: “" + clip(text, 140) + "”" : "");
+  });
+}
+function witnessPhoto(ch, desc, isSelfie){
+  var tog = withNow(ch);
+  photoMates(ch, desc).forEach(function(o){
+    if (tog.indexOf(o) < 0) return;
+    sawNote(o, ch, isSelfie ? "selfie" : "photo", clip(desc, 200));
+    L("world", o.name + " knows " + ch.name + " sent " + userName() + " a picture with them in it", true);
+  });
+}
+function sawInterludes(ch, convo){
+  if (!ch || !convo || convo.grp || convo.duo || !(ch.saw || []).length) return [];
+  var now = storyNow(), u = userName();
+  return ch.saw.filter(function(x){ return now - x.st < 36 * 36e5 && now >= x.st - 6e4; }).map(function(x){
+    var by = getChar(x.by); if (!by) return null;
+    var bn = by.name.split(/\s+/)[0], bits = (x.bits || []).filter(Boolean);
+    var text = x.kind === "texting"
+      ? "[" + storyWhen(x.st) + " — you were with " + bn + ", and saw " + bn + " on the phone texting back and forth with " + u + (x.n > 2 ? " for a while" : "") + ". " +
+        "You were not reading over a shoulder: you know the two of them were talking, not what was said" +
+        (bits.length ? " — except the part that touched you, which " + bn + " said out loud or showed you: " + bits.join(" / ") : "") + ". " +
+        "This is something you simply know. If " + u + " brings it up or asks, you recognise it at once; you may mention it yourself if it comes up naturally.]"
+      : "[" + storyWhen(x.st) + " — you were with " + bn + " when " + bn + " took a " + (x.kind === "selfie" ? "selfie of the two of you" : "picture with you in it") + " and sent it to " + u + ": " + bits.join(" ") + ". " +
+        "You were there for it and know " + u + " has that picture. If " + u + " mentions it, you know exactly which one.]";
+    return {st: x.st2 || x.st, text: text};
+  }).filter(Boolean);
+}
 function pushMsg(id, who, text, by, img){
   /* st is when this happened in the story, md is how it happened — the pair
      is what lets a character say "you texted me last night" rather than
@@ -6658,6 +6717,7 @@ function pushMsg(id, who, text, by, img){
   /* stamped first, so the opening line of a scene lands exactly on the time
      you set rather than ten seconds past it. Scene and time markers are
      punctuation, not speech, and move nothing. */
+  if ((who === "me" || who === "them") && text) { try { witnessText(id, who, text); } catch (e) {} }
   if (who === "me" || who === "them") driftStory();
   save();
   return m;

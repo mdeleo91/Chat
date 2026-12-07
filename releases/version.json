@@ -1,6 +1,6 @@
 {
-  "versionCode": 317,
-  "versionName": "1.0.2",
+  "versionCode": 318,
+  "versionName": "1.0.3",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Photos: when a character is with someone, that person is drawn from their own pictures instead of a stranger. Characters with no reference photos set are drawn from their picture and gallery, in their own art style. Voice model picker works with keys that can't list models."
+  "notes": "Characters who are together notice each other's phones: if you text one, the other knows you two were talking (not what was said, unless it was about them), and anyone in a picture sent to you knows you have it."
 }
