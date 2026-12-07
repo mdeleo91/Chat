@@ -1,6 +1,6 @@
 {
-  "versionCode": 314,
-  "versionName": "0.99.99",
+  "versionCode": 315,
+  "versionName": "1.0.0",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Voices sound closer to how they do in ElevenLabs: calls now use the settings saved on the voice itself instead of overriding them, and classic calls ask for full-quality audio."
+  "notes": "Choose which ElevenLabs model speaks: in any character's voice settings, Voice model lists the models on your account. Pick the one the voice sounds right with on elevenlabs.io."
 }

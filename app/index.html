@@ -11224,7 +11224,17 @@ function elCheckHTML(list){
     return '<div class="phint" style="padding:3px 4px;' + (o.ok ? '' : 'color:var(--danger);font-weight:600') + '">' + (o.ok ? "\u2713 " : "\u2717 ") + esc(o.text) + '</div>';
   }).join("");
 }
-function elTagsOK(){ return /v3/i.test(EL_MODEL || xai().elModel || EL_V3); }
+function elTagsOK(){ return /v[3-9]/i.test(EL_MODEL || xai().elModel || EL_V3); }
+/* every speaking model this account offers, so one can be chosen by hand */
+var ELMODELS = null;
+function elModelList(){
+  if (ELMODELS) return Promise.resolve(ELMODELS);
+  return elJSON("/v1/models", {headers: elHeaders()}).then(function(list){
+    ELMODELS = (Array.isArray(list) ? list : (list.models || [])).filter(function(m){ return m && m.model_id && m.can_do_text_to_speech !== false; })
+      .map(function(m){ return {id: m.model_id, name: m.name || m.model_id, desc: m.description || ""}; });
+    return ELMODELS;
+  });
+}
 /* which voice model speaks: the one typed in by hand, else the low-latency
    expressive one if the account has it, else the fast plain one */
 /* how closely speech should keep to the voice it was made from: ElevenLabs'
@@ -12357,7 +12367,7 @@ var AG_TAGS = [
   ["teasing", "playful, a little mischievous"], ["annoyed", "irritated, clipped"], ["tired", "low energy, slow"], ["serious", "steady and direct, no playfulness"]
 ];
 /* is the account's agent speaking with the expressive (v3) voice model? */
-function agExpressive(){ var a = xai().elAgent; return !!(a && /v3/i.test(a.tts || "")); }
+function agExpressive(){ var a = xai().elAgent; return !!(a && /v[3-9]/i.test(a.tts || "")); }
 function callNatural(){ return xai().callAgent !== false; }
 function agEager(){ var e = xai().agEager; return e === "patient" || e === "eager" ? e : "normal"; }
 function agLLM(){ return (xai().agLLM || "").trim() || "glm-52"; }
@@ -12762,7 +12772,7 @@ function startCallAg(ch, convo, resume){
     callStatus("Connecting…");
     return elPickModel().then(function(model){
       if (CALL !== c) return;
-      var ttsModel = /v3/i.test(model) ? EL_V3 : EL_FAST;
+      var ttsModel = (xai().elModel || "").trim() || (/v3/i.test(model) ? EL_V3 : EL_FAST);
       function signed(again){
         return agEnsure(ttsModel).then(function(ag){
           c.agInfo = ag;
@@ -13375,6 +13385,7 @@ function openVoiceSheet(who){
       row("voice-built", "person", "ElevenLabs voices", ELVOICES ? String(ELVOICES.length) : "") +
       row("voice-key", "lock", "ElevenLabs key", "saved");
     h += row("call-save", "save_alt", "Save calls", callSaving() ? "on" : "off — no trace");
+    h += row("call-model", "volume_up", "Voice model", (xai().elModel || "").trim() || "automatic — fastest expressive");
     h += row("call-hq", "mic", "Headphones sound", xai().callHQ ? "on — full quality" : "off — speaker-safe");
     var agS = xai().elAgent;
     h += row("call-style", "forum", "Call style", !callNatural() ? "classic" : !agS || !agS.id ? "natural" : agExpressive() ? "natural · expressive voice" : "natural · plain voice");
@@ -13393,6 +13404,10 @@ function openVoiceSheet(who){
       /* always asked afresh, so a voice just made or added on elevenlabs.io shows up */
       $("voice-mine").onclick = function(){ view = "mine"; note = "Loading your voices…"; ELVOICES = null; paint(); load(); };
     }
+    $("call-model").onclick = function(){
+      view = "model"; note = ""; paint();
+      elModelList().then(function(){ if (view === "model") paint(); }, function(e){ note = "Couldn’t load the model list" + (e && e.message ? ": " + e.message : "") + "."; if (view === "model") paint(); });
+    };
     $("call-save").onclick = function(){
       xai().callSave = !callSaving(); save();
       note = callSaving() ? "Calls are saved into the chat and the character remembers them."
@@ -13438,6 +13453,24 @@ function openVoiceSheet(who){
                           : "Headphones sound is off: safe on the speaker, but sounds thinner.";
       paint();
     };
+  }
+  function paintModel(){
+    var cur = (xai().elModel || "").trim(), list = ELMODELS || [];
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">The ElevenLabs model that speaks on calls and in voice samples. Choose the one the voice sounds right with on elevenlabs.io. ' +
+      'Bigger models sound best but take longer to start each line; only v3 and later act cues like [laughs].</div>' + noteHTML() +
+      '<button class="as-btn" data-m=""><span class="msr">' + (cur ? "volume_up" : "check") + '</span>Automatic<span class="hint">fastest expressive model</span></button>' +
+      (ELMODELS ? list.map(function(m){
+        return '<button class="as-btn" data-m="' + esc(m.id) + '"><span class="msr">' + (cur === m.id ? "check" : "volume_up") + '</span><span style="flex:1;min-width:0;text-align:left"><span style="display:block">' + esc(m.name) + '</span>' +
+          '<span style="display:block;font-size:12px;color:var(--mist);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(m.id) + '</span></span></button>';
+      }).join("") : '<div class="phint" style="padding:8px 4px">Loading the models on your account…</div>') +
+      '<button class="as-btn" id="vm-back"><span class="msr">arrow_back_ios_new</span>Back</button>';
+    sh.style.maxHeight = "86%"; sh.style.overflowY = "auto";
+    sh.querySelectorAll("[data-m]").forEach(function(b){ b.onclick = function(){
+      var x = xai(); if (b.dataset.m) x.elModel = b.dataset.m; else delete x.elModel;
+      EL_MODEL = ""; save();
+      note = b.dataset.m ? "Calls and samples now speak with " + b.dataset.m + ". Applies from the next call." : "Back to automatic."; view = "main"; paint();
+    }; });
+    $("vm-back").onclick = function(){ view = "main"; note = ""; paint(); };
   }
   function paintBuilt(){
     var my = view === "mine", list = (ELVOICES || []).filter(function(v){ return !my || v.my; }), cur = ch.evoice;
@@ -13509,7 +13542,7 @@ function openVoiceSheet(who){
   function paint(){
     if (!sh.classList.contains("voicesheet")) return;
     var st = sh.scrollTop;
-    if (view === "gen") paintGen(); else if (view === "built" || view === "mine") paintBuilt(); else if (view === "key") paintKey(); else paintMain();
+    if (view === "gen") paintGen(); else if (view === "model") paintModel(); else if (view === "built" || view === "mine") paintBuilt(); else if (view === "key") paintKey(); else paintMain();
     sh.scrollTop = st;
   }
   function load(){
