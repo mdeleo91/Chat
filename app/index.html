@@ -3662,8 +3662,8 @@ function roomModeWord(msgs){
 function timelineBlock(ch, convo){
   if (!ch || !convo) return "";
   var raw = chatMode(convo.id), eff = effectiveMode(convo, ch);
-  var p = "Right now, in the story, it is " + storyStampFull() + ". You and " + userName() +
-    " are " + (eff === "person" ? "together in person" : "texting") + ". " +
+  var p = "Right now, in the story, it is " + (eff === "person" ? storyStampFull() : charStampFull(ch)) + ". You and " + userName() +
+    " are " + (eff === "person" ? "together in person" : "texting") + ". " + (eff === "person" ? "" : tzNote(ch)) +
     "That is the real time where you are: if you look at a clock, say how late it is, or " +
     "work out how long something has taken, it has to agree with it.\n";
   /* raw !== eff only happens one way: it was left set to "person" but
@@ -4010,7 +4010,7 @@ function buildMessages(ch, convo, nudge){
     (last ? last + "Earlier messages here may be longer than that, or written as a scene " +
       "with actions in asterisks — they are not the example. Follow this instruction, not " +
       "the history. " : "") +
-    "It is " + storyStampFull() + " right now. Any time you name — reading a clock, saying " +
+    "It is " + (effectiveMode(convo, ch) === "person" ? storyStampFull() : charStampFull(ch)) + " right now. Any time you name — reading a clock, saying " +
     "how late it is, how long you have waited — must match that exactly. Do not invent a " +
     "different one." + sinceHere});
   return msgs;
@@ -4422,7 +4422,9 @@ function lifeBlock(ch){
 /* what they are doing at story time t: {doing, state, pace, until} */
 function routineNow(ch, t){
   var none = {doing: "", state: "free", pace: 1, until: null};
-  var d = new Date(t === undefined ? storyNow() : t), dow = d.getDay(),
+  /* their week runs on their own clock */
+  var t0 = t === undefined ? storyNow() : t, sh = tzShift(ch, t0);
+  var d = new Date(t0 + sh), dow = d.getDay(),
       mins = d.getHours() * 60 + d.getMinutes(), prev = (dow + 6) % 7, hit = null;
   /* a timed calendar event outranks the usual week */
   var ev = calendarHit(ch, d, mins);
@@ -4430,7 +4432,7 @@ function routineNow(ch, t){
     var est = ev.state || "busy";
     return {doing: ev.title, state: est, pace: ROUTINE_PACE[est] || 1, until: evTo(ev),
             key: "ev:" + ev.id + "@" + ymd(d), usual: ev.title, mood: "", withId: null,
-            fixed: true, event: true};
+            fixed: true, event: true, sh: sh};
   }
   var blocks = parseRoutine(ch && ch.routine);
   if (!blocks.length) return none;
@@ -4446,10 +4448,10 @@ function routineNow(ch, t){
   if (hit.from > hit.to && mins < hit.to) start.setDate(start.getDate() - 1);
   var key = start.getFullYear() + "-" + (start.getMonth() + 1) + "-" + start.getDate() + "@" + hit.from;
   var out = {doing: hit.doing, state: hit.state, pace: ROUTINE_PACE[hit.state] || 1,
-             until: hit.to, key: key, usual: hit.doing, mood: "", withId: null};
+             until: hit.to, key: key, usual: hit.doing, mood: "", withId: null, sh: sh};
   /* sick (or anything else that keeps them home) stands in for whatever
      they'd be up and doing — never for sleep */
-  var home = activeLife(ch, d.getTime()).filter(function(e){ return e.replace; })[0];
+  var home = activeLife(ch, t0).filter(function(e){ return e.replace; })[0];
   if (home && hit.state !== "asleep") {
     out.doing = home.replace; out.state = "free"; out.pace = 1.4; out.fixed = true;
     out.because = home.text; out.skipped = hit.state !== "free";
@@ -4471,7 +4473,7 @@ function routineNow(ch, t){
    0-1439 minute-of-day */
 function minsUntilBlockEnd(r, t){
   if (!r || r.until === null) return null;
-  var d = new Date(t === undefined ? storyNow() : t);
+  var d = new Date((t === undefined ? storyNow() : t) + (r.sh || 0));
   var diff = r.until - (d.getHours() * 60 + d.getMinutes());
   return diff < 0 ? diff + 1440 : diff;
 }
@@ -4483,12 +4485,12 @@ function minsUntilBlockEnd(r, t){
 function nextRoutineBlock(ch, t){
   var cur = routineNow(ch, t);
   if (cur.until === null) return null;
-  var d = new Date(t === undefined ? storyNow() : t);
+  var d = new Date((t === undefined ? storyNow() : t) + (cur.sh || 0));
   var nowMins = d.getHours() * 60 + d.getMinutes();
   var end = new Date(d.getFullYear(), d.getMonth(), d.getDate(),
     Math.floor(cur.until / 60), cur.until % 60, 0, 0);
   if (cur.until <= nowMins) end.setDate(end.getDate() + 1);   // this stretch wraps past midnight
-  var nxt = routineNow(ch, end.getTime() + 60000);
+  var nxt = routineNow(ch, end.getTime() - (cur.sh || 0) + 60000);
   return (nxt.doing && nxt.key !== cur.key) ? nxt : null;
 }
 /* ---- what they actually do with a stretch of their week ----
@@ -4552,7 +4554,7 @@ function decideFree(ch, cb){
       ? "Decide what " + ch.name + " is actually doing with their free time right now.\n\n"
       : "Decide whether " + ch.name + " is sticking to their routine right now, or whether today " +
         "is the exception.\n\n") +
-    "It is " + storyStampFull() + ". This stretch runs until about " + minsClock(r.until) +
+    "It is " + charStampFull(ch) + ". This stretch runs until about " + minsClock(r.until) +
     ". Their routine says this time is: " + r.usual + " (" + routineState + ").\n\n" +
     "Who they are:\n" + (ch.tag ? "Role: " + fill(ch.tag, ch) + "\n" : "") +
     (ch.age ? "Age: " + ch.age + "\n" : "") +
@@ -5763,7 +5765,8 @@ function updateChatStat(){
   var el = $("chat-stat");
   if (glmReady()) {
     var pr = presence(c);
-    el.innerHTML = '<span class="' + pr.cls + '">' + pr.word + '</span>' + (pr.what ? ' · ' + esc(pr.what) : '');
+    el.innerHTML = '<span class="' + pr.cls + '">' + pr.word + '</span>' + (pr.what ? ' · ' + esc(pr.what) : '') +
+      (tzShift(c) ? ' · ' + storyClock(storyNow() + tzShift(c)) + ' there' : '');
   } else
     el.innerHTML = '<span style="color:var(--danger)">no API key — add one in Settings</span>';
 }
@@ -6117,6 +6120,51 @@ function buildMessagesAsOf(ch, convo, nudge){
 /* a message written before the clock existed has only its real timestamp,
    and since the clock was seeded from the real one that is the right answer */
 function msgStory(m){ return (m && (m.st || m.ts)) || 0; }
+/* ---- their own time zone ----
+   A character lives on the clock of where they live. The zone comes from their home on the map; tzShift is how
+   far their wall clock is from this phone's at a given moment, so a time moved by it reads as their local time. */
+var TZ_FMT = {}, TZ_BUSY = {};
+function tzOffsetMs(tz, t){
+  var f = TZ_FMT[tz] || (TZ_FMT[tz] = new Intl.DateTimeFormat("en-US", {timeZone: tz, hourCycle: "h23",
+    year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric"}));
+  var o = {}; f.formatToParts(new Date(t)).forEach(function(x){ o[x.type] = +x.value; });
+  return Date.UTC(o.year, o.month - 1, o.day, o.hour % 24, o.minute, o.second) - Math.floor(t / 1000) * 1000;
+}
+function tzShift(ch, t){
+  if (!ch || !ch.tz) return 0;
+  if (t === undefined) t = storyNow();
+  try { return Math.round((tzOffsetMs(ch.tz, t) + new Date(t).getTimezoneOffset() * 6e4) / 6e4) * 6e4; }
+  catch (e) { return 0; }
+}
+function ensureTz(ch){
+  if (!ch || !ch.home || ch.home.lat == null) return;
+  var key = (+ch.home.lat).toFixed(1) + "," + (+ch.home.lon).toFixed(1);
+  if ((ch.tz && ch.tzKey === key) || TZ_BUSY[ch.id]) return;
+  TZ_BUSY[ch.id] = 1;
+  fetch("https://api.open-meteo.com/v1/forecast?latitude=" + (+ch.home.lat).toFixed(3) + "&longitude=" + (+ch.home.lon).toFixed(3) +
+    "&current=temperature_2m&timezone=auto")
+    .then(function(r){ return r.json(); }).then(function(j){
+      TZ_BUSY[ch.id] = 0;
+      if (!j || !j.timezone) return;
+      try { tzOffsetMs(j.timezone, Date.now()); } catch (e) { return; }
+      var was = ch.tz; ch.tz = j.timezone; ch.tzKey = key; save();
+      if (was !== ch.tz) { L("gen", ch.name + " lives in the time zone " + ch.tz, true); try { updateChatStat(); } catch (e) {} }
+    }).catch(function(){ setTimeout(function(){ TZ_BUSY[ch.id] = 0; }, 6e4); });
+}
+setInterval(function(){ try { (S.chars || []).forEach(ensureTz); } catch (e) {} }, 20000);
+/* the moment as this character's own clock reads it */
+function charStampFull(ch, t){
+  if (t === undefined) t = storyNow();
+  return storyStampFull(t + tzShift(ch, t));
+}
+/* said to a character who is in another zone than the person texting them */
+function tzNote(ch, t){
+  if (t === undefined) t = storyNow();
+  var sh = tzShift(ch, t); if (!sh) return "";
+  var h = Math.abs(sh) / 36e5, hs = (h % 1 ? h.toFixed(1) : h) + " hour" + (h === 1 ? "" : "s");
+  return "It is a different time zone where " + userName() + " is: there it is " + storyStampFull(t) + ", " + hs +
+    (sh > 0 ? " behind you" : " ahead of you") + ". You know this about each other; keep your own clock for your own day and theirs for theirs. ";
+}
 var STORY_DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 function storyPart(h){
   return h < 5 ? "night" : h < 12 ? "morning" : h < 17 ? "afternoon"
@@ -6335,8 +6383,8 @@ function convoHasImages(cid){
 }
 var UNREAD_MARK = null;
 /* "Today", "Yesterday", or the day and date, by the story's clock */
-function dayBreakLabel(t){
-  var now = new Date(storyNow()), d = new Date(t);
+function dayBreakLabel(t, sh){
+  var now = new Date(storyNow() + (sh || 0)), d = new Date(t);
   var days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) -
     new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5);
   if (days === 0) return "Today";
@@ -6511,7 +6559,7 @@ function msgInnerHTML(msg, idx, out, c){
     (msg.web && msg.img ? '<span class="wsrc">' + esc(String(msg.imgd || "").replace(/ \(a real picture from .*\)$/, "")) +
         ' · from the web</span>' : '') +
     fmtBody(msg.text) +
-    '<span class="mt">'+storyClock(msgStory(msg)) +
+    '<span class="mt">'+storyClock(msgStory(msg) + (c.duo ? tzShift(getChar(msg.by), msgStory(msg)) : 0)) +
       /* a photo already carries its own carousel on the image itself —
          this one is only for a text-only reply that's been regenerated */
       (msg.alts && msg.alts.length > 1 && !msg.img
@@ -6657,11 +6705,11 @@ function renderStream(){
       st.appendChild(sc); return;
     }
     if (c.duo) {
-      var dk = new Date(msgStory(msg)).toDateString();
+      var dsh = tzShift(getChar(c.a), msgStory(msg)), dk = new Date(msgStory(msg) + dsh).toDateString();
       if (dk !== lastDay) {
         lastDay = dk;
         var db = document.createElement("div"); db.className = "day daybreak";
-        db.textContent = dayBreakLabel(msgStory(msg)); st.appendChild(db);
+        db.textContent = dayBreakLabel(msgStory(msg) + dsh, dsh); st.appendChild(db);
       }
       if (mark && !markEl && msg.ts === mark.ts) {
         markEl = document.createElement("div"); markEl.className = "unreadbreak";
@@ -10172,7 +10220,8 @@ function duoSystem(ch, other, d, at, mode){
   var known = pplFacts(ch, other).slice(-14);
   if (known.length)
     p += "What you know about " + other.name + ":\n" + known.map(function(m){ return "- " + m.text; }).join("\n") + "\n";
-  p += "It is " + storyStampFull(at) + ". ";
+  p += "It is " + charStampFull(ch, at) + " where you are. ";
+  if (tzShift(other, at) !== tzShift(ch, at)) p += "For " + other.name + " it is " + charStampFull(other, at) + ". ";
   var r = routineNow(ch, at);
   if (r.doing) p += "You are: " + r.doing + "." + (r.state === "busy" && mode !== "person"
     ? " You are texting in the middle of it \u2014 quick, a little distracted, the way people do when they are meant to be doing something else."
@@ -10226,14 +10275,14 @@ function duoMessages(ch, other, d, at, mode){
   var arr = (S.msgs[d.id] || []).slice(-30), prev = 0;
   arr.forEach(function(m){
     var st = msgStory(m), mine = m.by === ch.id;
-    var text = (prev && st - prev > 3 * 36e5 ? "[" + storyStampFull(st) + "] " : "") + (m.text || "");
+    var text = (prev && st - prev > 3 * 36e5 ? "[" + charStampFull(ch, st) + "] " : "") + (m.text || "");
     prev = st;
     var last = out[out.length - 1];
     if (last.role === (mine ? "assistant" : "user")) last.content += "\n" + text;
     else out.push({role: mine ? "assistant" : "user", content: text});
   });
   if (out[out.length - 1].role !== "user")
-    out.push({role: "user", content: "[It is now " + storyStampFull(at) + ". " + other.name +
+    out.push({role: "user", content: "[It is now " + charStampFull(ch, at) + ". " + other.name +
       " has not said anything more. If you have something to add, say it; otherwise reply with just [end].]"});
   return out;
 }
@@ -10360,7 +10409,7 @@ function socImpulse(t, done, asked, tried){
   var mine = (S.msgs[ch.id] || []).slice(-8), fresh = mine.length && t - msgStory(mine[mine.length - 1]) < 2 * 864e5 &&
     t >= msgStory(mine[mine.length - 1]);
   var q = "You decide what " + ch.name + ", a character in a story, does with a free moment. It is " +
-    storyStampFull(t) + ".\n\n" +
+    charStampFull(ch, t) + " where they are.\n\n" +
     ch.name + ": " + (fill(ch.tag, ch) || "") + (ch.pers ? ". " + fill(ch.pers, ch) : "") +
     (ch.style ? "\nHow they talk: " + fill(ch.style, ch) : "") + "\n" +
     (r.doing ? "Right now they are: " + r.doing + (r.state === "busy" ? " (busy, but able to sneak a text)" : "") + ".\n" : "") + lifeBlock(ch) +
@@ -10654,7 +10703,7 @@ function socGroupReply(g, t, done){
   var ch = (named.length ? named : free)[Math.floor(Math.random() * (named.length || free.length))];
   var msgs = buildMessages(ch, g), u = userName();
   var ask = "[" + u + " is not in the chat right now and nobody is waiting on them \u2014 they will read this " +
-    "later. It is " + storyStampFull(t) + ". You are answering the others, not " + u + ": reply to what was just " +
+    "later. It is " + charStampFull(ch, t) + ". You are answering the others, not " + u + ": reply to what was just " +
     "said the way you would in this group chat, in one to three short texts. No photos, no searching. Do not " +
     "announce here that you are going to message someone privately, or say what you will talk about there \u2014 " +
     "if something is only for one person, simply leave it out of this chat. If " +

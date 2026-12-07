@@ -1,6 +1,6 @@
 {
-  "versionCode": 322,
-  "versionName": "1.0.7",
+  "versionCode": 323,
+  "versionName": "1.0.8",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Between-them chats now show day breaks (Today, Yesterday, or the date) and an unread line where the new messages start; opening the chat lands on that line."
+  "notes": "Time zones: each character now lives on the clock of where their home is. Their routine, sleep, and sense of the time follow their local time, they know when your time differs, and between-them chats show each message and day break in their local time."
 }
