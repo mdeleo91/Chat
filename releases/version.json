@@ -1,6 +1,6 @@
 {
-  "versionCode": 315,
-  "versionName": "1.0.0",
+  "versionCode": 316,
+  "versionName": "1.0.1",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Choose which ElevenLabs model speaks: in any character's voice settings, Voice model lists the models on your account. Pick the one the voice sounds right with on elevenlabs.io."
+  "notes": "Voice model picker works even when your ElevenLabs key can't list models: it shows the usual models and lets you type a model ID."
 }

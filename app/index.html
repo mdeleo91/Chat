@@ -11227,6 +11227,8 @@ function elCheckHTML(list){
 function elTagsOK(){ return /v[3-9]/i.test(EL_MODEL || xai().elModel || EL_V3); }
 /* every speaking model this account offers, so one can be chosen by hand */
 var ELMODELS = null;
+var EL_KNOWN = [{id: "eleven_v3", name: "Eleven v3"}, {id: "eleven_v3_conversational", name: "Eleven v3 Conversational"}, {id: "eleven_multilingual_v2", name: "Eleven Multilingual v2"},
+  {id: "eleven_turbo_v2_5", name: "Eleven Turbo v2.5"}, {id: "eleven_flash_v2_5", name: "Eleven Flash v2.5"}];
 function elModelList(){
   if (ELMODELS) return Promise.resolve(ELMODELS);
   return elJSON("/v1/models", {headers: elHeaders()}).then(function(list){
@@ -11754,10 +11756,10 @@ function ecallSpeak1(c, my, text, muf){
         /* two things an account may not have: raw audio output, and the expressive model */
         /* full-quality raw audio needs a higher plan: MP3 at the same quality is the next best, a little slower to start */
         if (!retry && !mp3 && /output_format|pcm|subscription|tier/i.test(tx)) { c.mp3 = true; L("call", "raw audio isn’t available on this plan — using MP3 (a little slower to start)", true); return go(true); }
-        if (!retry && EL_MODEL !== EL_FAST && !(xai().elModel || "").trim() && /model/i.test(tx)) {
+        if (!retry && EL_MODEL !== EL_FAST && /model/i.test(tx)) {
           L("call", EL_MODEL + " was refused (" + clip(tx, 120) + ") — switching to " + EL_FAST, true);
           /* for this call only: one refusal must not leave every later call on the plain voice */
-          EL_MODEL = EL_FAST; c.fell = true; send = shown; toast("The expressive voice was refused — plain voice for this call"); return go(true);
+          EL_MODEL = EL_FAST; c.fell = true; send = shown; toast((xai().elModel || "").trim() ? "ElevenLabs refused the voice model you chose — plain voice for this call" : "The expressive voice was refused — plain voice for this call"); return go(true);
         }
         throw e;
       });
@@ -13221,7 +13223,7 @@ function voiceShare(blob, name){
 function openVoiceSheet(who){
   var ch = (who && who.id) ? who : (CALL && CALL.ch); if (!ch) return;
   var inCall = !!(CALL && CALL.ch === ch && $("v-call").classList.contains("on"));
-  var sh = $("asheet"), note = "", view = "main", busy = "";
+  var sh = $("asheet"), note = "", view = "main", busy = "", modelErr = false;
   var gen = {desc: ch.voiceDesc || "", list: [], sel: -1, fix: "", drafts: []};
   /* drafts saved only so they could be adjusted are removed again, except the one in use */
   /* one voice at a time: ElevenLabs makes a few per request, so the rest wait
@@ -13406,7 +13408,13 @@ function openVoiceSheet(who){
     }
     $("call-model").onclick = function(){
       view = "model"; note = ""; paint();
-      elModelList().then(function(){ if (view === "model") paint(); }, function(e){ note = "Couldn’t load the model list" + (e && e.message ? ": " + e.message : "") + "."; if (view === "model") paint(); });
+      modelErr = false;
+      elModelList().then(function(){ if (view === "model") paint(); }, function(e){
+        modelErr = true;
+        L("call", "couldn’t list ElevenLabs models: " + (e && e.message || e), true);
+        note = "Your ElevenLabs key isn’t allowed to list models, so here are the usual ones. To see your account’s full list, turn on “Models: Read” for this key on elevenlabs.io — or type the model’s ID below.";
+        if (view === "model") paint();
+      });
     };
     $("call-save").onclick = function(){
       xai().callSave = !callSaving(); save();
@@ -13455,14 +13463,17 @@ function openVoiceSheet(who){
     };
   }
   function paintModel(){
-    var cur = (xai().elModel || "").trim(), list = ELMODELS || [];
+    var cur = (xai().elModel || "").trim(), list = ELMODELS || (modelErr ? EL_KNOWN : []);
+    if (cur && (ELMODELS || modelErr) && !list.some(function(m){ return m.id === cur; })) list = [{id: cur, name: cur + " (typed in)"}].concat(list);
     sh.innerHTML = '<div class="grip"></div><div class="as-msg full">The ElevenLabs model that speaks on calls and in voice samples. Choose the one the voice sounds right with on elevenlabs.io. ' +
       'Bigger models sound best but take longer to start each line; only v3 and later act cues like [laughs].</div>' + noteHTML() +
       '<button class="as-btn" data-m=""><span class="msr">' + (cur ? "volume_up" : "check") + '</span>Automatic<span class="hint">fastest expressive model</span></button>' +
-      (ELMODELS ? list.map(function(m){
+      (ELMODELS || modelErr ? list.map(function(m){
         return '<button class="as-btn" data-m="' + esc(m.id) + '"><span class="msr">' + (cur === m.id ? "check" : "volume_up") + '</span><span style="flex:1;min-width:0;text-align:left"><span style="display:block">' + esc(m.name) + '</span>' +
           '<span style="display:block;font-size:12px;color:var(--mist);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(m.id) + '</span></span></button>';
       }).join("") : '<div class="phint" style="padding:8px 4px">Loading the models on your account…</div>') +
+      '<div style="display:flex;gap:8px;padding:10px 0 4px"><input class="srvinput" id="vm-id" style="flex:1;margin:0" placeholder="Or type a model ID, e.g. eleven_v3" autocapitalize="off" autocorrect="off" spellcheck="false">' +
+      '<button class="btn" id="vm-use" style="padding:10px 16px">Use</button></div>' +
       '<button class="as-btn" id="vm-back"><span class="msr">arrow_back_ios_new</span>Back</button>';
     sh.style.maxHeight = "86%"; sh.style.overflowY = "auto";
     sh.querySelectorAll("[data-m]").forEach(function(b){ b.onclick = function(){
@@ -13470,6 +13481,11 @@ function openVoiceSheet(who){
       EL_MODEL = ""; save();
       note = b.dataset.m ? "Calls and samples now speak with " + b.dataset.m + ". Applies from the next call." : "Back to automatic."; view = "main"; paint();
     }; });
+    $("vm-use").onclick = function(){
+      var v = $("vm-id").value.trim().toLowerCase().replace(/\s+/g, "_"); if (!v) return;
+      xai().elModel = v; EL_MODEL = ""; save();
+      note = "Calls and samples now ask for " + v + ". If ElevenLabs doesn’t know that ID, the call says so — come back and pick another."; view = "main"; paint();
+    };
     $("vm-back").onclick = function(){ view = "main"; note = ""; paint(); };
   }
   function paintBuilt(){
