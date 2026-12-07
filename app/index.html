@@ -246,6 +246,12 @@
   .wdrow{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:1px solid var(--line);
     background:var(--surface);border-radius:12px;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
   .wdrow .wdm{flex:1;min-width:0}
+  .wpbox{padding:0 18px 8px}
+  .wpsec{font-size:11.5px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--mist);margin:14px 0 6px}
+  .wpit{padding:9px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:6px;background:var(--card)}
+  .wpit b{display:block;font-size:14.5px}
+  .wpit span{display:block;font-size:12.5px;color:var(--mist);margin-top:2px}
+  .wpit i{display:block;font-size:12.5px;margin-top:4px;font-style:normal;color:var(--ink);opacity:.8}
   .wdrow .wdm b{display:block;font-size:14px}
   .wdrow .wdm span{display:block;font-size:12px;color:var(--mist);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .duofoot{display:flex;flex-direction:column;align-items:center;padding:14px 16px}
@@ -270,7 +276,7 @@
 
   /* ------- tab bar ------- */
   #nav{display:flex;align-items:flex-end;border-top:1px solid var(--line);background:var(--surface);
-    padding:6px 6px calc(6px + env(safe-area-inset-bottom));flex-shrink:0}
+    padding:6px 6px calc(6px + env(safe-area-inset-bottom));flex-shrink:0;margin-top:auto}
   .tabbtn{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding:5px 0 3px;
     color:var(--mist);cursor:pointer;font-size:10.5px;font-weight:600;background:none;border:none;font-family:inherit}
   .tabbtn.on{color:var(--acc)}
@@ -579,7 +585,9 @@
   .field label{display:block;font-size:11px;font-weight:700;color:var(--mist);letter-spacing:.5px;margin-bottom:6px}
   .field input,.field textarea{width:100%;background:none;border:none;color:var(--ink);
     font-size:14.5px;font-family:inherit;outline:none;resize:none;line-height:1.4}
-  .refrow{display:flex;gap:10px;flex-wrap:wrap;padding-top:8px}
+  .refrow{display:flex;gap:8px;flex-wrap:wrap;padding-top:8px}
+  .refslot{width:64px}
+  .reflab{font-size:10.5px;color:var(--mist);text-align:center;margin-top:5px;line-height:1.2}
   .refthumb{position:relative;width:64px;height:64px}
   .refthumb img{width:100%;height:100%;object-fit:cover;border-radius:12px;display:block}
   .refthumb .rx{position:absolute;top:-7px;right:-7px;width:22px;height:22px;border-radius:50%;
@@ -686,6 +694,11 @@
   #callbar button{border:none;background:rgba(255,255,255,.2);color:#fff;border-radius:16px;height:28px;padding:0 12px;font:inherit;font-size:12.5px}
   #callbar button.end{background:#fff;color:#c62f2f}
   #call-min{border:none;background:none;color:inherit;padding:6px;margin:-6px -6px -6px 0;display:flex;cursor:pointer}
+  #call-list .row .when{font-size:12px;color:var(--mist);white-space:nowrap}
+  #call-list .row .icb{flex:none}
+  #call-list .live{background:var(--acc-soft)}
+  #call-list .sec{padding:14px 18px 4px;font-size:12px;font-weight:700;color:var(--mist);text-transform:uppercase;letter-spacing:.5px}
+  #call-list .none{padding:40px 30px;text-align:center;color:var(--mist);font-size:14px;line-height:1.5}
   .callcard{align-self:center;display:flex;align-items:center;gap:12px;width:min(86%,340px);box-sizing:border-box;padding:12px 14px;margin:6px 0;border-radius:18px;
     background:var(--card);border:1px solid var(--line);color:inherit;font:inherit;text-align:left;cursor:pointer}
   .callcard .msr{font-size:20px;color:var(--acc-deep);background:var(--acc-soft);border-radius:50%;width:38px;height:38px;display:flex;align-items:center;justify-content:center;flex:none}
@@ -949,15 +962,6 @@ div.vpick{justify-content:center}
     <div class="pane on" id="p-chats">
       <div class="apphead">
         <div class="title">Chat<b>.</b></div>
-        <button class="icb" id="b-calls" title="Call history">
-          <span class="msr" style="font-size:20px">call</span></button>
-        <button class="icb" id="b-map" title="Where everyone is">
-          <span class="msr" style="font-size:20px">public</span></button>
-        <button class="icb" id="b-theme" title="Toggle theme">
-          <span class="msr" id="b-theme-ic" style="font-size:20px">dark_mode</span></button>
-        <button class="icb" id="b-settings" title="Settings">
-          <span class="msr" style="font-size:20px">settings</span>
-          <span class="badge" id="upbadge"></span></button>
       </div>
       <div class="search"><span class="msr" style="font-size:18px">search</span>
         <input id="q-chats" placeholder="Search"></div>
@@ -975,6 +979,12 @@ div.vpick{justify-content:center}
         <span class="msr" style="font-size:18px;color:var(--acc-deep)">auto_awesome</span><span id="upbanner-txt"></span><a id="upbanner-a" href="#">Get it</a>
       </div>
       <div class="rows" id="convo-list"></div>
+    </div>
+
+    <!-- CALLS -->
+    <div class="pane" id="p-calls">
+      <div class="apphead"><div class="title">Calls</div></div>
+      <div class="rows" id="call-list"></div>
     </div>
 
     <!-- CONTACTS -->
@@ -1016,6 +1026,8 @@ div.vpick{justify-content:center}
           <span class="val" id="set-profiles-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-me"><span class="ic msr">account_circle</span><span class="lbl">Your persona</span>
           <span class="val" id="set-me-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <button class="srow" id="set-mem"><span class="ic msr">psychology</span><span class="lbl">Memories</span>
+          <span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="sechead">AI</div>
         <button class="srow" id="set-model"><span class="ic msr">package_2</span><span class="lbl">Engines &amp; keys</span>
           <span class="val" id="set-model-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
@@ -1055,19 +1067,21 @@ div.vpick{justify-content:center}
 
     <!-- NAV -->
     <nav id="nav">
+      <button class="tabbtn" data-tab="calls">
+        <span class="msr" style="font-size:24px">call</span>
+        <span>Calls</span></button>
       <button class="tabbtn on" data-tab="chats">
         <span class="msr" style="font-size:24px">forum</span>
         <span>Chats</span></button>
       <button class="tabbtn" data-tab="contacts">
         <span class="msr" style="font-size:24px">group</span>
         <span>Contacts</span></button>
-      <div class="fabwrap"><button class="fab" id="fab" title="New character">
-        <span class="msr" style="font-size:26px">add</span></button></div>
-      <button class="tabbtn" data-tab="mem">
-        <span class="msr" style="font-size:24px">psychology</span>
-        <span>Memories</span></button>
-      <button class="tabbtn" data-tab="set">
+      <button class="tabbtn" data-tab="world">
+        <span class="msr" style="font-size:24px">public</span>
+        <span>World</span></button>
+      <button class="tabbtn" data-tab="set" style="position:relative">
         <span class="msr" style="font-size:24px">settings</span>
+        <span class="badge" id="upbadge" style="top:2px;right:calc(50% - 18px)"></span>
         <span>Settings</span></button>
     </nav>
   </div>
@@ -1107,7 +1121,7 @@ div.vpick{justify-content:center}
         <span class="msr" style="font-size:20px">edit</span></button>
       <textarea class="cfield" id="input" rows="1" placeholder="Message…"></textarea>
       <button class="rndbtn" id="mic" title="Voice call">
-        <span class="msr" style="font-size:20px">mic</span></button>
+        <span class="msr" style="font-size:20px">call</span></button>
       <button class="rndbtn" id="send" title="Send">
         <span class="msr" style="font-size:20px">send</span></button>
     </div>
@@ -1248,7 +1262,7 @@ div.vpick{justify-content:center}
         <div class="phint">Anything the family links can't show, in their own words.</div>
         <textarea id="nc-kin" rows="2" placeholder="e.g. Erin and Lilly are your daughters. Jess is your younger sister."></textarea></div>
       <div class="field"><label>SELFIE REFERENCES</label>
-        <div class="phint">Up to 5 photos that decide how {{char}} looks in selfies. Fictional or AI-generated only — never a real person.</div>
+        <div class="phint">One picture per slot, of {{char}} alone. These decide how they look in every picture; the two face slots matter most and are the only ones used when they appear in someone else's photo. A whole character sheet works poorly here — crop single poses out of it. Fictional or AI-generated only — never a real person.</div>
         <div class="refrow" id="nc-refs"></div></div>
       <input type="file" accept="image/*" id="nc-ref-file" style="display:none">
       <div class="field"><label>GREETING <span style="font-weight:400;text-transform:none">— optional, written by you</span></label>
@@ -2507,18 +2521,54 @@ var STYLE_PROMPT = "These are reference pictures of one character, used only to 
 var STYLE_PROMPT_V = 3;
 /* the note belongs to the photos it was read from: change the photos and it
    is read again */
+/* Every picture of a character there is to go on, best first: the reference
+   photos set on them, then their own picture, then their gallery. A character
+   with nothing in the reference slots is still drawn from what they look like. */
+function charRefs(ch, n){
+  var out = [], seen = {};
+  function add(u){
+    u = String(u || "");
+    if (!/^(data:image\/|https?:)/.test(u) || seen[u.length + ":" + u.slice(-48)]) return;
+    seen[u.length + ":" + u.slice(-48)] = 1; out.push(u);
+  }
+  if (!ch) return out;
+  (ch.refimgs || []).forEach(add);
+  /* a few chosen pictures beat a pile of mixed ones: when reference photos are set they are the only source,
+     and their own picture and gallery stand in only when there are none */
+  if (!out.length) {
+    add(ch.photo);
+    try { galOf(ch.id).forEach(function(g){ add(g && g.src); }); } catch (e) {}
+  }
+  return out.slice(0, n || 5);
+}
+/* who else is in the picture: anyone named in the description, or whoever they are with right now */
+function photoMates(ch, desc){
+  var d = String(desc || ""), out = [];
+  var plural = /\b(we|us|our|together|both|the two of us|friends?|bestie|with (?:her|him|them))\b/i.test(d);
+  (S.chars || []).forEach(function(o){
+    if (!o || o === ch || out.length >= 2) return;
+    var first = String(o.name || "").split(/\s+/)[0], named = first.length > 1 && new RegExp("\\b" + first.replace(/[^\w]/g, "") + "\\b", "i").test(d);
+    var tog = false; try { tog = !!(ch.home && o.home && togetherAt(ch, o, storyNow())); } catch (e) {}
+    if (named || (tog && plural)) out.push(o);
+  });
+  return out;
+}
+function lookOf(o){
+  var t = String(fill(o.back || "", o) || "").replace(/\s+/g, " ").trim();
+  return t ? clip(t, 260) : "";
+}
 function refStyleSig(ch){
-  var r = (ch && ch.refimgs) || [];
+  var r = charRefs(ch, 4);
   return r.length + ":" + r.reduce(function(a, u){ return a + String(u || "").length; }, 0);
 }
 var STYLE_WAIT = {};
 function refStyleNote(ch, cb){
   var sig = refStyleSig(ch);
   if (ch.refStyle !== undefined && ch.refStyleV === STYLE_PROMPT_V && ch.refStyleSig === sig) { cb(ch.refStyle); return; }
-  if (!xaiReady() || !(ch.refimgs || []).length) { cb(""); return; }
+  if (!xaiReady() || !charRefs(ch, 1).length) { cb(""); return; }
   if (STYLE_WAIT[ch.id]) { STYLE_WAIT[ch.id].push(cb); return; }
   STYLE_WAIT[ch.id] = [cb];
-  grokSee(ch.refimgs.slice(0, 4), STYLE_PROMPT, 260, function(t){
+  grokSee(charRefs(ch, 4), STYLE_PROMPT, 260, function(t){
     var note = t && !/^\s*NONE\b/i.test(t) ? String(t).replace(/\s+/g, " ").trim().slice(0, 700) : "";
     /* a failed read is not remembered — only an answer is */
     if (t) { ch.refStyle = note; ch.refStyleV = STYLE_PROMPT_V; ch.refStyleSig = sig; save(); }
@@ -2532,6 +2582,10 @@ function styleDrawn(note){
   var m = /MEDIUM:\s*([^.\n]*?)(?:\s*STYLE:|[.\n]|$)/i.exec(String(note || ""));
   var med = m ? m[1] : String(note || "").slice(0, 80);
   return !!note && !/photo/i.test(med);
+}
+function styleMedium(note){
+  var m = /MEDIUM:\s*([^.\n]*?)(?:\s*STYLE:|[.\n]|$)/i.exec(String(note || ""));
+  return (m && m[1].trim()) || "the same drawn style";
 }
 function styleWords(note){
   return String(note || "").replace(/MEDIUM:\s*/i, "").replace(/\s*STYLE:\s*/i, ". ").replace(/\.\s*\./g, ".").replace(/[\s.]+$/, "");
@@ -2549,8 +2603,8 @@ function endStop(t){ t = String(t || "").replace(/[\s,;:—-]+$/, ""); return /[
 function styleTail(note){
   if (!note) return "";
   return styleDrawn(note)
-    ? " Keep the art style identical to the character’s reference pictures from edge to edge, background included: " + styleWords(note) +
-      ". No photorealism, no real-camera look."
+    ? " Keep that art style identical to the character’s reference pictures from edge to edge, background included: " + styleMedium(note) +
+      ", not a photograph. No photorealism, no real-camera look."
     : " Keep the same photographic look as the character’s other photos.";
 }
 /* the character-controlled part of a Grok image prompt — everything except
@@ -2759,9 +2813,37 @@ function sceneIsHere(desc, w){
       function(err, text){ res(err ? true : !/^\s*no\b/i.test(String(text || "").replace(/<think>[\s\S]*?<\/think>/g, ""))); });
   });
 }
+/* a real place from their life, or from the life of someone in the picture, named in the description */
+function placeNamedIn(ch, desc){
+  var norm = function(t){ return String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, ""); }, d = norm(desc), hit = null;
+  [ch].concat(photoMates(ch, desc)).forEach(function(c){
+    Object.keys((c && c.places) || {}).forEach(function(k){
+      var pl = c.places[k], n = norm(pl.name);
+      if (n.length >= 5 && d.indexOf(n) >= 0 && (!hit || n.length > norm(hit.name).length)) hit = pl;
+    });
+  });
+  return hit;
+}
+/* the description is of the picture, not of a phone showing the picture */
+function photoDescClean(desc){
+  return String(desc || "").replace(/^\s*(?:(?:a|an|her|his|my|the)\s+)?(?:phone|phone screen|screen|camera roll|gallery|photo app)[^,.:]{0,30}?(?:showing|displaying|open (?:to|on)|with|of)\s+(?:(?:a|an|the|that|this)\s+)?(?:old\s+|saved\s+)?(?:photo|picture|pic|image|shot|snap)\s+of\s+/i, "")
+    .replace(/^\s*(?:(?:a|an|the)\s+)?(?:old\s+|saved\s+)?(?:photo|picture|pic|image|shot|snap)\s+(?:from (?:last night|earlier|yesterday|before)\s+)?of\s+/i, "").trim() || String(desc || "");
+}
 function placeRefs(ch, desc, cid, cb){
   var done = false, fin = function(pics, label){ if (done) return; done = true; cb(pics || [], label || ""); };
-  var w = null;
+  var w = null, named = null;
+  try { named = ch && (gmapsKey() || braveKey()) ? placeNamedIn(ch, desc) : null; } catch (e) { named = null; }
+  if (named) {
+    /* a picture of somewhere they have been: the real place is the one the picture says, wherever they are now */
+    if (cid) setStage(cid, "looking at " + named.name);
+    setTimeout(function(){ if (!done) { L("img", "real picture of the place took too long — painting without it", true); fin(); } }, 12000);
+    placePics(ch, {kind: "place", place: named, label: named.name, lat: named.lat, lon: named.lon}).then(function(rec){
+      if (!rec.pics.length) { fin(); return; }
+      L("img", "the photo names " + named.name + " — using real pictures of it", true);
+      fin(placePickFor(rec, desc), rec.label);
+    }).catch(function(){ fin(); });
+    return;
+  }
   try { w = ch && (gmapsKey() || braveKey()) ? whereAt(ch) : null; } catch (e) { w = null; }
   if (!w || (w.kind !== "place" && w.kind !== "home") || (w.kind === "home" && !gmapsKey())) { fin(); return; }
   if (cid) setStage(cid, "looking at where they are");
@@ -2773,18 +2855,43 @@ function placeRefs(ch, desc, cid, cb){
     fin(placePickFor(r[0], desc), r[0].label + (r[0].home ? " (only use it if the photo is outdoors or shows a window view; an indoor photo keeps its own room)" : ""));
   }).catch(function(){ fin(); });
 }
-/* the words that go around a scene when reference photos ride along: who
-   the first photos show, and what the place photos after them are for.
-   Shared by every picture provider so they all ask for the same thing. */
-function refPromptText(scene, faces, nlocs, locName, drawn, overridden, ch){
-  var locNote = nlocs ? " The last " + (nlocs > 1 ? nlocs + " reference photos show" : "reference photo shows") +
+/* the reference pictures for a photo and the words that go around them, in
+   a fixed order: the sender, whoever is with them, then the place. Shared by
+   every picture provider so they all ask for the same thing. cap is how many
+   pictures the provider takes in one request (5 for Grok); a smaller cap
+   keeps at least one of the sender's own pictures when there are any. */
+function photoRefPlan(o){
+  var ch = o.ch, mate = o.mate, mine = o.mine || [], theirs = o.theirs || [], locs = (o.locs || []).slice(), cap = o.cap || 5;
+  var drawn = o.drawn, isSelfie = o.isSelfie, scene = o.scene, locName = o.locName;
+  /* a drawn character keeps the place to one picture: real photographs among the references pull the whole image toward a photograph */
+  if (drawn || theirs.length) locs = locs.slice(0, 1);
+  var tCap = mine.length ? 2 : 3;
+  if (cap < 5) { locs = locs.slice(0, cap >= 3 ? 1 : 0); tCap = mine.length ? (cap >= 3 ? 1 : 0) : cap - locs.length; }
+  var nMine = Math.min(mine.length, cap - locs.length - (theirs.length ? Math.min(theirs.length, tCap) : 0));
+  var nTheirs = Math.min(theirs.length, cap - locs.length - nMine);
+  var faces = nMine + nTheirs, refs = mine.slice(0, nMine).concat(theirs.slice(0, nTheirs), locs);
+  var who = "";
+  if (mate) {
+    var mn = mate.name.split(/\s+/)[0], cn = ch.name.split(/\s+/)[0], look = lookOf(mate);
+    who = nTheirs
+      ? (nMine ? "Reference picture" + (nMine > 1 ? "s 1 to " + nMine + " show " : " 1 shows ") + cn + (isSelfie ? ", who is taking the picture" : "") + ". " : "") +
+        "Reference picture" + (nTheirs > 1 ? "s " + (nMine + 1) + " to " + (nMine + nTheirs) + " show " : " " + (nMine + 1) + " shows ") + mn + ", who is in the picture" + (nMine ? " with them" : "") + ". " +
+        (nMine ? "Both are these exact " + (drawn ? "characters, drawn in the same art style" : "people") + ": each keeps their own face, hair, skin tone, build and glasses or other marks from their own reference pictures. " +
+          "Do not blend the two, swap them, or replace either with a different person. "
+        : "It is this exact " + (drawn ? "character, drawn in the same art style" : "person") + ": the same face, hair, skin tone, build and glasses or other marks as in the reference. ")
+      : mn + " is in the picture too" + (look ? ": " + look : "") + ". ";
+    if (nTheirs && look) who += mn + ", in words: " + look + " ";
+    L("img", "also in the picture: " + mate.name + (nTheirs ? " — " + nTheirs + " of their pictures sent as reference" : " — no pictures of them to go on, described in words"), true);
+  }
+  var locNote = locs.length ? " The last " + (locs.length > 1 ? locs.length + " reference photos show" : "reference photo shows") +
     " the real place this is taken: " + locName + ". Set the picture there — its actual look, layout, colours and details as " +
     "the surroundings and background — from a new, natural angle, not a copy of that photo's framing, and without " +
     "any people who appear in it." +
     (drawn ? " Those place pictures are real photographs, there only to show what the place contains: redraw the place in the " +
       "character’s art style. Their photographic look must not change the style of the picture." : "") : "";
-  return (faces ? "The same " + (drawn ? "character, in the same art style," : "person") + " as in the " + (nlocs ? "first " + (faces > 1 ? faces + " reference photos" : "reference photo")
-      : "reference photo" + (faces > 1 ? "s" : "")) + ", in this pose and scene: " : "") + scene + locNote + (overridden ? "" : wxForPhoto(ch));
+  var text = (mate ? who + "The scene: " : faces ? "The same " + (drawn ? "character, in the same art style," : "person") + " as in the " + (locs.length ? "first " + (faces > 1 ? faces + " reference photos" : "reference photo")
+      : "reference photo" + (faces > 1 ? "s" : "")) + ", in this pose and scene: " : "") + scene + locNote + (o.overridden ? "" : wxForPhoto(ch));
+  return {refs: refs, faces: faces, nMine: nMine, nTheirs: nTheirs, locs: locs, text: text};
 }
 function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
   var bars = isMature && showsNudity(desc);
@@ -2792,15 +2899,20 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
      meaningless (and possibly wrong) once an edited prompt has replaced it */
   if (isMature && promptOverride == null) L("img", "censor bars " + (bars ? "on — the description shows nudity" :
     "off — 18+ but nothing in the description is bare"), true);
-  var refs = isSelfie ? (ch && ch.refimgs || []).slice(0, 5) : [];
-  var faces = refs.length, locs = [], locName = "";
+  if (promptOverride == null) desc = photoDescClean(desc);
+  var mates = promptOverride != null ? [] : photoMates(ch, desc), mate = mates[0] || null;
+  /* a picture of someone else is taken with the back of the phone, not the selfie camera */
+  if (isFront && !isSelfie && mate && !/\b(i|me|my|myself|mine)\b/i.test(desc)) isFront = false;
+  var mine = isSelfie ? charRefs(ch, 5) : [], theirs = mate ? charRefs(mate, 2) : [];
+  var refs = mine, faces = refs.length, locs = [], locName = "";
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
   function run(styleNote){
     var drawn = styleDrawn(styleNote);
     var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, bars, styleNote, isSelfie);
-    /* real pictures of the place ride along after the pictures of the person */
-    if (locs.length) { faces = Math.min(faces, 5 - locs.length); refs = refs.slice(0, faces).concat(locs); }
-    var withRefs = refPromptText(scene, faces, locs.length, locName, drawn, promptOverride != null, ch);
+    var plan = photoRefPlan({ch: ch, mate: mate, mine: mine, theirs: theirs, locs: locs, locName: locName, scene: scene,
+      drawn: drawn, isSelfie: isSelfie, overridden: promptOverride != null, cap: 5});
+    locs = plan.locs; faces = plan.faces; refs = plan.refs;
+    var withRefs = plan.text;
     /* why each attempt failed, and the last prompt actually sent — so a photo
        that never arrives leaves one entry saying why and what was asked,
        instead of a bare "gave up" far below the prompt it was about */
@@ -2811,9 +2923,16 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
        A selfie's last one still goes without the references, in case a
        reference is what Grok won't take. Why each failed, and the prompts
        sent, are logged together if none come through. */
-    var reasons = [], urls = [], left = GROK_TRIES, ta = Date.now(), sent = {};
+    var reasons = [], urls = [], ta = Date.now(), sent = {};
+    /* with references, every picture shown is drawn from them; one more goes without them only if all of those are refused */
+    var first = GROK_TRIES, left = first, fellBack = false;
     function settle(){
       if (--left > 0) return;
+      if (!urls.length && refs.length && !fellBack && !(cid && CANCELREQ[cid])) {
+        fellBack = true; left = 1;
+        L("img", "every attempt with the reference pictures was refused — one more without them", true);
+        attempt(GROK_TRIES + 1, false); return;
+      }
       if (cid && CANCELREQ[cid]) {
         L("img", kind + " NOT generated — cancelled while " + GROK_TRIES + " attempts were running", true);
         cb(null); return;
@@ -2831,10 +2950,10 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
       var all = urls.map(function(x){ return x.u; });
       cb(all[0], all);
     }
-    if (cid) setStage(cid, "painting " + GROK_TRIES + " versions at once");
-    for (var n = 1; n <= GROK_TRIES; n++) (function(n){
-      var useRefs = refs.length && n < GROK_TRIES;
-      var prompt = useRefs ? withRefs : scene;
+    if (cid) setStage(cid, "painting " + first + " versions at once");
+    for (var n = 1; n <= first; n++) attempt(n, !!refs.length);
+    function attempt(n, useRefs){
+      var prompt = useRefs ? withRefs : scene + (mate && lookOf(mate) ? " " + mate.name.split(/\s+/)[0] + " is in the picture too: " + lookOf(mate) : "");
       var body = {model: xaiIModel(), prompt: prompt, n: 1, response_format: "b64_json", aspect_ratio: "3:4"};
       if (useRefs) {
         if (refs.length === 1) body.image = {url: refs[0], type: "image_url"};
@@ -2843,7 +2962,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
       /* the same prompt three times is one log entry, not three 4KB ones */
       if (!sent[prompt]) {
         sent[prompt] = true;
-        L("img", "grok " + kind + " ×" + (useRefs ? GROK_TRIES - 1 : refs.length ? 1 : GROK_TRIES) +
+        L("img", "grok " + kind + " ×" + (useRefs ? GROK_TRIES : refs.length ? 1 : GROK_TRIES) +
           (useRefs ? " with " + refs.length + " reference photo" + (refs.length > 1 ? "s" : "") +
             (locs.length ? " (" + locs.length + " of the place)" : "") : "") +
           " ↓\n" + prompt, true, 4000);
@@ -2856,7 +2975,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
           reasons.push("  attempt " + n + (useRefs ? " (with references)" : "") + ": " + (why || "unknown error"));
           settle();
         });
-    })(n);
+    }
   }
   placeRefs(ch, desc, cid, function(pics, label){
     locs = pics.slice(0, 2); locName = label;
@@ -2976,7 +3095,7 @@ var REFCHECK_PROMPT = "These are reference photos of one fictional character in 
 function refsCleared(ch, refs){
   return new Promise(function(res){
     if (!refs.length) { res(""); return; }
-    var sig = refStyleSig(ch), rc = ch.refCheck;
+    var sig = refs.length + ":" + refs.reduce(function(a, u){ return a + String(u || "").length + String(u || "").slice(-24); }, ""), rc = ch.refCheck;
     if (rc && rc.sig === sig && rc.v === REFCHECK_V) { res(rc.ok ? "" : rc.why); return; }
     if (!xaiReady()) { res("reference photos are checked by Grok's photo reader, and there's no xAI key"); return; }
     if (REFCHECK_WAIT[ch.id]) { REFCHECK_WAIT[ch.id].push(res); return; }
@@ -3056,31 +3175,35 @@ function veniceImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverr
     L("img", kind + " NOT generated — " + why, true, 2000);
     cb(null);
   }
-  var age = parseInt((ch && ch.age) || "", 10);
-  if (age > 0 && age < 18) { stop((ch.name || "the character") + "’s age is set under 18"); return; }
   var bars = barsFor(desc, isMature);
   if (isMature && promptOverride == null) L("img", "censor bars " + (bars ? "on — the description shows nudity" :
     showsNudity(desc) ? "off — switched off for Venice" : "off — 18+ but nothing in the description is bare"), true);
-  var faces = isSelfie ? ((ch && ch.refimgs) || []).slice(0, 5) : [];
+  if (promptOverride == null) desc = photoDescClean(desc);
+  var mates = promptOverride != null ? [] : photoMates(ch, desc), mate = mates[0] || null;
+  /* a picture of someone else is taken with the back of the phone, not the selfie camera */
+  if (isFront && !isSelfie && mate && !/\b(i|me|my|myself|mine)\b/i.test(desc)) isFront = false;
+  var under = [ch, mate].filter(function(o){ var a = parseInt((o && o.age) || "", 10); return a > 0 && a < 18; })[0];
+  if (under) { stop((under.name || "a character") + "’s age is set under 18"); return; }
+  var mine = isSelfie ? charRefs(ch, 5) : [], theirs = mate ? charRefs(mate, 2) : [];
   placeRefs(ch, desc, cid, function(pics, locName){
     refStyleNote(ch, function(styleNote){
       veniceMaxImages(veniceEModel()).then(function(cap){
-        var locs = pics.slice(0, 2);
-        /* likeness first: the person's photos fill the request, keeping one
-           place for the location when there is one and room for it */
-        var nf = Math.min(faces.length, locs.length && cap > 1 ? cap - 1 : cap);
-        var nl = Math.min(locs.length, cap - nf);
-        var refs = faces.slice(0, nf).concat(locs.slice(0, nl));
         var drawn = styleDrawn(styleNote);
         var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, bars, styleNote, isSelfie);
-        var prompt = refs.length ? refPromptText(scene, nf, nl, locName, drawn, promptOverride != null, ch) : scene;
+        var plan = photoRefPlan({ch: ch, mate: mate, mine: mine, theirs: theirs, locs: pics.slice(0, 2), locName: locName,
+          scene: scene, drawn: drawn, isSelfie: isSelfie, overridden: promptOverride != null, cap: cap});
+        var refs = plan.refs, nl = plan.locs.length;
+        var prompt = refs.length ? plan.text
+          : scene + (mate && lookOf(mate) ? " " + mate.name.split(/\s+/)[0] + " is in the picture too: " + lookOf(mate) : "");
         var hit = minorHit(prompt) || minorHit(desc);
         if (hit) { stop(hit); return; }
         if (cid) setStage(cid, "checking the picture is allowed");
-        /* every reference photo is checked, not only the ones this request
-           carries, because the answer is remembered for the whole set */
-        Promise.all([refsCleared(ch, nf ? faces : []), gatePrompt(prompt)]).then(function(r){
-          if (r[0] || r[1]) { stop(r[0] || r[1]); return; }
+        /* every reference photo of each person in the request is checked, not
+           only the ones it carries, because the answer is remembered per set */
+        Promise.all([refsCleared(ch, plan.nMine ? charRefs(ch, 5) : []),
+                     refsCleared(mate, plan.nTheirs ? charRefs(mate, 5) : []), gatePrompt(prompt)]).then(function(r){
+          var no = r[0] || r[1] || r[2];
+          if (no) { stop(no); return; }
           if (cid && CANCELREQ[cid]) { stop("cancelled"); return; }
           var safe = !(isMature && matureActive());
           var model = refs.length ? veniceEModel() : veniceGModel();
@@ -3653,7 +3776,8 @@ function sysPrompt(ch, convo){
       "of the picture] on its own line — or [selfie: description] when you yourself appear in it, " +
       "or [front: description] for a front-camera shot. Use them when you'd naturally share a " +
       "picture — what you're looking at, something you made, yourself — or when the user asks for " +
-      "one. Choosing the tag: selfie is for any picture you appear in (your face or body, mirror " +
+      "one. It can be a picture you took earlier, of somewhere you were or someone you were with: describe that picture as it was taken, " +
+      "naming the place and anyone in it by name, and never a phone or a screen showing it. A picture of another person is [photo: …], not [front: …]. Choosing the tag: selfie is for any picture you appear in (your face or body, mirror " +
       "shots included), and its description must describe you — your expression, pose, what " +
       "you're wearing — as the camera sees you. Describe what is in the picture, never the act of " +
       "taking it: no \"taking a selfie\", no \"holding my phone\"; the phone is not in the shot unless " +
@@ -4093,7 +4217,9 @@ function buildMessages(ch, convo, nudge){
      group chat that just ended, that is after every old message here and
      right before the one being answered, which is where a reader's sense
      of "what just happened" actually lives */
-  var inter = roomInterludes(ch, convo).sort(function(a, b){ return a.st - b.st; }), ii = 0;
+  var roomsOnly = roomInterludes(ch, convo).sort(function(a, b){ return a.st - b.st; });
+  /* and what they saw for themselves while they were with someone else */
+  var inter = roomsOnly.concat(sawInterludes(ch, convo)).sort(function(a, b){ return a.st - b.st; }), ii = 0;
   var lastSaid = 0;   // the newest thing the character said in *this* room
   w.forEach(function(m){
     while (ii < inter.length && inter[ii].st <= msgStory(m)) add("user", inter[ii++].text);
@@ -4150,7 +4276,7 @@ function buildMessages(ch, convo, nudge){
   /* and the same for where the character is coming *from*: when the newest
      thing that happened to them was in another room, the last thing said in
      this one is not the thread to pick up */
-  var newest = inter.length ? inter[inter.length - 1] : null, sinceHere = "";
+  var newest = roomsOnly.length ? roomsOnly[roomsOnly.length - 1] : null, sinceHere = "";
   if (newest && newest.st > lastSaid)
     sinceHere = " The most recent thing that happened to you was " + newest.label + " (" +
       newest.mode + ", " + storyWhen(newest.st) + "), quoted above in the [Elsewhere \u2026] " +
@@ -5379,6 +5505,7 @@ function deliverPhoto(convo, ch, desc, isSelfie, isFront, isMature){
     pushMsg(convo.id, "them", "", ch.id, url);
     var arr = S.msgs[convo.id], pm = arr[arr.length - 1];
     pm.imgd = desc; if (isSelfie) pm.sf = true; if (isFront) pm.fr = true; if (isMature) pm.mat = true;
+    try { witnessPhoto(ch, desc, isSelfie); } catch (e) {}
     /* the other versions that came back alongside it go in its carousel */
     if (all && all.length > 1) {
       var snap = msgSnapshot(pm);
@@ -6406,13 +6533,16 @@ function tab(name){
   /* switching tab means going back to the tab layer — a full-screen view
      left open would sit on top of whichever tab was just chosen */
   document.querySelectorAll(".view").forEach(function(v){ v.classList.add("right"); });
-  ["chats","contacts","mem","set"].forEach(function(t){
+  ["chats","calls","contacts","mem","set"].forEach(function(t){
     $("p-"+t).classList.toggle("on", t===name);
   });
   var btns = document.querySelectorAll(".tabbtn");
   for (var i=0;i<btns.length;i++) btns[i].classList.toggle("on", btns[i].dataset.tab===name);
   try { callBarPaint(); } catch (e) {}
   if (name==="chats") renderHome();
+  if (name==="calls") renderCalls();
+  /* the world is a tab too: its view sits above the bar instead of over it */
+  if (name==="world") { $("v-map").style.bottom = $("nav").offsetHeight + "px"; openMap(); }
   if (name==="contacts") renderContacts();
   if (name==="mem") renderMemHub();
   if (name==="set") initSettings();
@@ -6818,16 +6948,10 @@ function renderStream(){
     (glmReady() ? esc(glm().model) + " · Z.ai" : "no API key") + '</div>';
   var all = S.msgs[cur] || [], lastMe = -1;
   for (var li = all.length - 1; li >= 0; li--) if (all[li].who === "me") { lastMe = li; break; }
-  /* a call is one card here; what was said opens from it */
+  /* texts only here, like a phone: calls live under the Calls tab */
   var cstart = {}, cskip = {};
   callBlocks(cur).forEach(function(b){ cstart[b.a] = b; for (var i = b.a; i <= b.b; i++) cskip[i] = 1; });
   all.forEach(function(msg, idx){
-    if (cstart[idx]) {
-      var ci = callInfo(cur, cstart[idx]), cc = document.createElement("button"); cc.className = "callcard";
-      cc.innerHTML = '<span class="msr">call</span><div><b>Voice call' + (ci.dur ? ' · ' + esc(ci.dur) : '') + '</b><small>' + esc(callWhen(ci.ts) || "Tap to read what was said") + (ci.last ? ' — ' + esc(clip(ci.last, 50)) : '') + '</small></div>';
-      (function(a){ cc.onclick = function(){ openCallLog(cur, a); }; })(idx);
-      st.appendChild(cc);
-    }
     if (cskip[idx]) return;
     if (msg.who === "time" && msg.place) {
       var pc = document.createElement("div"); pc.className = "plcard";
@@ -6911,6 +7035,62 @@ function fmtBody(t){
   if (!any) return s;
   return out + s.slice(last).replace(/^\s+/, "");
 }
+/* ---- being there ----
+   Two characters who are together are in the same room as each other's phones.
+   When you text one of them, the other sees that it is happening — not what is
+   said, unless it is about them or they are in the picture being sent. Kept on
+   the one who saw it, and told to them in their own chat with you. */
+function sawNote(o, by, kind, bit){
+  o.saw = o.saw || [];
+  var now = storyNow(), last = o.saw[o.saw.length - 1];
+  if (kind === "texting" && last && last.kind === "texting" && last.by === by.id && now - (last.st2 || last.st) < 45 * 6e4) {
+    last.n = (last.n || 1) + 1; last.st2 = now;
+    if (bit) last.bits = (last.bits || []).concat([bit]).slice(-3);
+    return;
+  }
+  o.saw.push({st: now, by: by.id, kind: kind, n: 1, bits: bit ? [bit] : []});
+  if (o.saw.length > 12) o.saw = o.saw.slice(-12);
+}
+function withNow(c){
+  var out = [];
+  (S.chars || []).forEach(function(o){
+    if (!o || o === c) return;
+    try { if (togetherAt(c, o, storyNow())) out.push(o); } catch (e) {}
+  });
+  return out;
+}
+function witnessText(id, who, text){
+  var c = getChar(id); if (!c || !text) return;
+  withNow(c).forEach(function(o){
+    var first = String(o.name || "").split(/\s+/)[0].replace(/[^\w]/g, "");
+    var named = first.length > 1 && new RegExp("\\b" + first + "\\b", "i").test(text);
+    sawNote(o, c, "texting", named ? (who === "me" ? userName() : c.name.split(/\s+/)[0]) + " wrote: “" + clip(text, 140) + "”" : "");
+  });
+}
+function witnessPhoto(ch, desc, isSelfie){
+  var tog = withNow(ch);
+  photoMates(ch, desc).forEach(function(o){
+    if (tog.indexOf(o) < 0) return;
+    sawNote(o, ch, isSelfie ? "selfie" : "photo", clip(desc, 200));
+    L("world", o.name + " knows " + ch.name + " sent " + userName() + " a picture with them in it", true);
+  });
+}
+function sawInterludes(ch, convo){
+  if (!ch || !convo || convo.grp || convo.duo || !(ch.saw || []).length) return [];
+  var now = storyNow(), u = userName();
+  return ch.saw.filter(function(x){ return now - x.st < 36 * 36e5 && now >= x.st - 6e4; }).map(function(x){
+    var by = getChar(x.by); if (!by) return null;
+    var bn = by.name.split(/\s+/)[0], bits = (x.bits || []).filter(Boolean);
+    var text = x.kind === "texting"
+      ? "[" + storyWhen(x.st) + " — you were with " + bn + ", and saw " + bn + " on the phone texting back and forth with " + u + (x.n > 2 ? " for a while" : "") + ". " +
+        "You were not reading over a shoulder: you know the two of them were talking, not what was said" +
+        (bits.length ? " — except the part that touched you, which " + bn + " said out loud or showed you: " + bits.join(" / ") : "") + ". " +
+        "This is something you simply know. If " + u + " brings it up or asks, you recognise it at once; you may mention it yourself if it comes up naturally.]"
+      : "[" + storyWhen(x.st) + " — you were with " + bn + " when " + bn + " took a " + (x.kind === "selfie" ? "selfie of the two of you" : "picture with you in it") + " and sent it to " + u + ": " + bits.join(" ") + ". " +
+        "You were there for it and know " + u + " has that picture. If " + u + " mentions it, you know exactly which one.]";
+    return {st: x.st2 || x.st, text: text};
+  }).filter(Boolean);
+}
 function pushMsg(id, who, text, by, img){
   /* st is when this happened in the story, md is how it happened — the pair
      is what lets a character say "you texted me last night" rather than
@@ -6929,6 +7109,7 @@ function pushMsg(id, who, text, by, img){
   /* stamped first, so the opening line of a scene lands exactly on the time
      you set rather than ten seconds past it. Scene and time markers are
      punctuation, not speech, and move nothing. */
+  if ((who === "me" || who === "them") && text) { try { witnessText(id, who, text); } catch (e) {} }
   if (who === "me" || who === "them") driftStory();
   save();
   return m;
@@ -8234,7 +8415,6 @@ function sendUserMessage(text, media){
   var c = getConvo(cur); if (!c) return;
   var isVideo = media && typeof media === "object";
   var m = pushMsg(cur, "me", text, null, isVideo ? media.thumb : media);
-  callGotText(cur, text);
   var re = REPLY;
   if (re) { m.re = {ts: re.ts, mine: re.mine, by: re.by, name: re.name, text: re.text}; setReply(null); save(); }
   if (S.social) S.social.plays = (S.social.plays || 0) + 1;
@@ -8262,6 +8442,9 @@ function sendUserMessage(text, media){
     (able.length ? able : resp).forEach(function(r){
       aiDeliver(c, r, routeText);
     });
+  } else if (callTextIn(c.id, m, text, media)) {
+    if (text) extractFacts(c, text);
+    toast(CALL.ch.name + " sees it on the call");
   } else {
     if (text) extractFacts(c, text);
     var aw = awayNow(c), lg = aw ? lingerCheck(c, aw) : null;
@@ -9375,7 +9558,8 @@ function worldActivities(ch, t){
 }
 function worldMissing(ch, t){
   var a = worldActivities(ch, t), pf = ch.placeFor || {};
-  return a.list.filter(function(x){ return pf[reachKey(x)] === undefined && !a.asleep[reachKey(x)]; });
+  /* an old "out" is not an answer any more: it is worked out again into a real place */
+  return a.list.filter(function(x){ var r = pf[reachKey(x)]; return (r === undefined || r === "out") && !a.asleep[reachKey(x)]; });
 }
 function trackPlaces(ch, cb){
   var w = world();
@@ -9402,13 +9586,16 @@ function trackPlaces(ch, cb){
     "Reply with ONLY a JSON object:\n" +
     (first ? "\"city\": empty, unless their description plainly says they live somewhere other than " + area.name +
       " — then that place's name.\n" : "") +
-    "\"where\": one entry per numbered line, in order. Each is \"home\", \"out\", or a place id.\n" +
+    "\"where\": one entry per numbered line, in order. Each is \"home\" or a place id — EVERY line gets one of the two; there is no \"out\", \"none\" or \"various\".\n" +
     "  home — done at home: getting up, meals in, winding down, gaming, chores, working from home.\n" +
     "  a place id — anything that happens at a particular sort of place out in the world: work, school, " +
     "practice, the gym, a cafe, a bar, a restaurant, shopping, an appointment, a class, a friend's regular spot. " +
     "Use the id of a place already in their life when it is the same thing (the same job is the same " +
     "building every time); otherwise make a new id and describe it under venues.\n" +
-    "  out — only for things with no fixed spot: commuting, driving, a walk, running errands around town.\n" +
+    "  Things that seem to have no fixed spot still get the real place they centre on: a walk or a run is a particular park or trail; " +
+    "errands and shopping are a particular shopping centre, market or high street; a commute or a drive is the place it ends at; " +
+    "\"out with friends\" is the bar, cafe or friend's place they would really go to. " +
+    "When one line lists several things (\"shopping, studying, getting ready\"), choose the place for the main one, the one that takes them out of the house.\n" +
     "\"venues\": every NEW id used above, each {\"id\": a short tag such as \"work\", \"school\", \"pool\", " +
     "\"cafe\", \"dentist\"; \"kind\": one of " + Object.keys(PLACE_KINDS).join(", ") + "; \"search\": two or three words " +
     "a map search would match for that specific sort of place (\"high school\", \"coffee shop\", \"law firm\", " +
@@ -9423,12 +9610,18 @@ function trackPlaces(ch, cb){
     var venues = (Array.isArray(plan.venues) ? plan.venues : []).filter(function(v){ return v && v.id && v.kind; }).map(function(v){
       return {id: String(v.id).toLowerCase().trim().slice(0, 20), kind: PLACE_KINDS[v.kind] !== undefined ? v.kind : "other",
               search: String(v.search || v.kind).slice(0, 40), what: String(v.what || "").slice(0, 60)};
-    }).filter(function(v){ return !ch.places[v.id] && where.indexOf(v.id) >= 0; }).slice(0, 7);
+    }).filter(function(v){ return !ch.places[v.id] && where.indexOf(v.id) >= 0; }).slice(0, 10);
     var go = function(ar){
       var lists = {};
       (function look(i){
         if (i >= venues.length) { choose(ar, lists); return; }
-        findVenues(ar, venues[i], function(e2, found){ lists[venues[i].id] = found || []; setTimeout(function(){ look(i + 1); }, 250); });
+        findVenues(ar, venues[i], function(e2, found){
+          if (found && found.length) { lists[venues[i].id] = found; setTimeout(function(){ look(i + 1); }, 250); return; }
+          /* nothing that close: look further out, and for the plain kind of place, before giving up on it */
+          var wide = {lat: ar.lat, lon: ar.lon, half: ar.half * 2.5, name: ar.name};
+          findVenues(wide, {id: venues[i].id, kind: venues[i].kind, search: venues[i].kind === "other" ? venues[i].search : venues[i].kind, what: venues[i].what},
+            function(e3, far){ lists[venues[i].id] = far || []; setTimeout(function(){ look(i + 1); }, 250); });
+        });
       })(0);
     };
     var finish = function(ar, lists, picks){
@@ -9440,11 +9633,14 @@ function trackPlaces(ch, cb){
         ch.places[v.id] = {id: v.id, kind: v.kind, what: v.what, name: c.name, addr: c.addr, lat: c.lat, lon: c.lon, osm: c.osm};
         got.push(v.id + " → " + c.name);
       });
-      /* a where that names nothing real falls back to "out", so it is settled
-         and not asked about again every tick */
+      /* everything they do happens somewhere. A where that names nothing real is tried
+         again a couple of times, and after that it is done from home rather than nowhere */
+      ch.placeTry = ch.placeTry || {};
       todo.forEach(function(x, i){
-        var ref = where[i];
-        ch.placeFor[reachKey(x)] = ref === "home" || ref === "out" || ch.places[ref] ? ref : "out";
+        var ref = where[i], k = reachKey(x);
+        if (ref === "home" || ch.places[ref]) { ch.placeFor[k] = ref; delete ch.placeTry[k]; return; }
+        ch.placeTry[k] = (ch.placeTry[k] || 0) + 1;
+        if (ch.placeTry[k] >= 3) { ch.placeFor[k] = "home"; delete ch.placeTry[k]; } else delete ch.placeFor[k];
       });
       setHome(ar);
       if (ar !== w && first) ch.area = ar;
@@ -9694,12 +9890,13 @@ function openWorldSheet(){
       (w.lat && !useLLM() ? '<div class="phint" style="padding:6px 4px 0;color:var(--danger)">Add your Z.ai key in Settings so places can be worked out.</div>' : '') +
       (w.lat ? '<div class="wdlist">' + S.chars.map(function(c){
           var ks = Object.keys(c.places || {});
-          return '<div class="wdrow" style="cursor:default">' + avatarEl(c, "sm") +
+          return '<div class="wdrow" data-cid="' + esc(c.id) + '">' + avatarEl(c, "sm") +
             '<span class="wdm"><b>' + esc(c.name) + '</b><span>' + (c.home && !worldMissing(c).length
               ? (ks.length ? esc(ks.map(function(k){ return c.places[k].name; }).join(" · ")) : "at home all week")
-              : "working it out…") + '</span></span></div>';
+              : "working it out…") + '</span></span><span class="msr" style="color:var(--mist);font-size:20px">chevron_right</span></div>';
         }).join("") + '</div>' : '') +
       (status ? '<div class="phint" id="wd-status" style="padding:10px 4px 0;color:var(--acc-deep)">' + esc(status) + '</div>' : '');
+    sh.querySelectorAll(".wdrow[data-cid]").forEach(function(r){ r.onclick = function(){ var c = getChar(r.dataset.cid); if (c) { clearInterval(timer); openWorldPerson(c); } }; });
     $("wd-set").onclick = function(){
       var v = $("wd-area").value.trim(); if (!v) return;
       status = "Finding " + v + " on the map…"; paint();
@@ -9764,6 +9961,39 @@ function openMap(){
     setTimeout(function(){ MAP.invalidateSize(); renderMapPins(true); }, 60);
   });
 }
+function mapHomePoint(c){ return c && c.home && c.home.lat != null ? [c.home.lat + 0.0016, c.home.lon + 0.0016] : null; }
+/* everything the app knows about where one person lives and goes, in full */
+function worldPersonHTML(c){
+  var w = null; try { w = whereAt(c); } catch (e) {}
+  var h = c.home || {}, pls = c.places || {}, pf = c.placeFor || {}, by = {};
+  var acts = []; try { acts = worldActivities(c).list; } catch (e) {}
+  acts.forEach(function(a){ var r = pf[reachKey(a)]; if (r !== undefined) (by[r] = by[r] || []).push(a); });
+  function sec(t){ return '<div class="wpsec">' + t + '</div>'; }
+  function item(t, sub, more){ return '<div class="wpit"><b>' + esc(t) + '</b>' + (sub ? '<span>' + esc(sub) + '</span>' : '') + (more ? '<i>' + esc(more) + '</i>' : '') + '</div>'; }
+  var out = "";
+  if (w) out += sec("Right now") + item(w.kind === "place" ? w.label : w.kind === "home" ? "At home" : w.kind === "you" ? "With you" : "Out and about",
+    w.kind === "place" ? (w.place.addr || "") : w.kind === "home" ? (w.near || "") : w.kind === "out" ? "The place for this is still being worked out — shown near home on the map" : "", w.doing || mapIdle(c));
+  out += sec("Home") + (c.home ? item(h.addr || h.street || h.hood || "Somewhere in " + (h.area || "the area"), [h.hood, h.area].filter(function(x){ return x && x !== (h.addr || h.street || h.hood); }).join(" · "),
+    (by.home || []).length ? "Here for: " + by.home.join("; ") : "") : item("Still being worked out", "", ""));
+  var ks = Object.keys(pls);
+  out += sec("Places") + (ks.length ? ks.map(function(k){ var p = pls[k]; return item(p.name, [p.what || p.kind, p.addr].filter(Boolean).join(" · "), (by[k] || []).length ? "Here for: " + by[k].join("; ") : ""); }).join("")
+    : item(c.home ? "None — at home all week" : "Still being worked out", "", ""));
+  var miss = []; try { miss = worldMissing(c); } catch (e) {}
+  if (miss.length) out += sec("Still working out") + item(miss.join("; "), "", "");
+  return out;
+}
+function openWorldPerson(c){
+  var sh = $("asheet");
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc(c.name) + '</div><div class="wpbox">' + worldPersonHTML(c) + '</div>' +
+    '<button class="as-btn" id="wp-redo"><span class="msr">refresh</span>Work out their places again<span class="hint">new home and places</span></button>';
+  sh.style.maxHeight = "86%"; sh.style.overflowY = "auto";
+  sh.querySelector("#wp-redo").onclick = function(){
+    if (!confirm("Work out " + c.name + "’s home and places again from scratch?")) return;
+    delete c.home; delete c.area; c.places = {}; c.placeFor = {}; save(); closeSheet(); toast("Working out where " + c.name + " is…"); worldTick();
+    try { renderMapList(); renderMapPins(false); } catch (e) {}
+  };
+  openSheet();
+}
 function mapPeople(){
   return S.chars.map(function(c){ return {c: c, w: whereAt(c)}; }).filter(function(x){ return x.w; });
 }
@@ -9772,7 +10002,14 @@ function renderMapPins(fit){
   MAPLAYER.clearLayers();
   var pts = [], stack = {};
   mapPeople().forEach(function(x){
-    if (x.w.lat == null) return;
+    if (x.w.lat == null) {
+      /* out with no set place: shown by their home, faded, so nobody is missing from the map */
+      var hp = mapHomePoint(x.c); if (!hp) return;
+      var ic2 = L_.divIcon({className: "mappin out", iconSize: [40, 40], iconAnchor: [20, 20], html: avatarEl(x.c, "sm")});
+      L_.marker(hp, {icon: ic2, opacity: 0.6}).addTo(MAPLAYER)
+        .bindPopup("<b>" + esc(x.c.name) + "</b><br>" + (x.w.kind === "you" ? "With you" : "Finding where this happens — shown near home for now") + (x.w.doing ? "<br><i>" + esc(x.w.doing) + "</i>" : ""));
+      pts.push(hp); return;
+    }
     /* two people at the same place stand side by side, not on top of each other */
     var key = x.w.lat.toFixed(4) + "," + x.w.lon.toFixed(4), n = stack[key] = (stack[key] || 0) + 1;
     var lat = x.w.lat, lon = x.w.lon + (n - 1) * 0.0012;
@@ -9801,9 +10038,11 @@ function renderMapList(){
       : x.w.kind === "home" ? "At home" + (x.w.near ? " · " + x.w.near : "") : x.w.kind === "you" ? "With you" : "Out and about";
     row.innerHTML = avatarEl(x.c) + '<div class="meta"><div class="name"><span class="nm">' + esc(x.c.name) + '</span></div>' +
       '<div class="prev">' + esc(sub) + " — " + esc(x.w.doing || mapIdle(x.c)) + '</div></div>' +
-      (x.w.lat != null ? '<span class="msr" style="color:var(--mist);font-size:20px">chevron_right</span>' : "");
+      '<span class="msr" style="color:var(--mist);font-size:20px">chevron_right</span>';
     row.onclick = function(){
-      if (MAP && x.w.lat != null) { MAP.setView([x.w.lat, x.w.lon], 15); $("v-map").querySelector(".mapwrap").scrollTop = 0; }
+      var pt = x.w.lat != null ? [x.w.lat, x.w.lon] : mapHomePoint(x.c);
+      if (MAP && pt) { MAP.setView(pt, 15); $("v-map").querySelector(".mapwrap").scrollTop = 0; }
+      openWorldPerson(x.c);
     };
     list.appendChild(row);
   });
@@ -11067,15 +11306,29 @@ function updateMacroHint(){
 }
 var pickedRing = RINGS[0];
 /* selfie reference photos being edited in the form */
-var editRefs = [];
+var editRefs = [], refSlot = 0;
+var REF_SLOTS = [
+  ["Face, front", "Head and shoulders, looking at the camera, plain background"],
+  ["Face, angle", "Head and shoulders, turned three-quarters to one side"],
+  ["Waist up", "From the waist up, in their usual clothes"],
+  ["Full body", "Standing, head to toe"],
+  ["Extra", "Anything else that matters: a different expression, a tattoo, a usual outfit"]];
+function refsPacked(){
+  var a = editRefs.slice(0, 5);
+  while (a.length && !a[a.length - 1]) a.pop();
+  for (var i = 0; i < a.length; i++) a[i] = a[i] || "";
+  return a.some(Boolean) ? a : [];
+}
 function renderRefRow(){
   var row = $("nc-refs"), h = "";
-  editRefs.forEach(function(u, i){
-    h += '<div class="refthumb"><img src="' + u + '">' +
-         '<button class="rx" data-i="' + i + '"><span class="msr" style="font-size:13px">close</span></button></div>';
+  /* five named slots, in the order they are used: when the character appears in someone else's picture only the first two go out */
+  REF_SLOTS.forEach(function(sl, i){
+    var u = editRefs[i];
+    h += '<div class="refslot">' + (u
+      ? '<div class="refthumb"><img src="' + u + '"><button class="rx" data-i="' + i + '"><span class="msr" style="font-size:13px">close</span></button></div>'
+      : '<button class="refadd" data-i="' + i + '" title="' + sl[1] + '"><span class="msr">add</span></button>') +
+      '<div class="reflab">' + sl[0] + '</div></div>';
   });
-  if (editRefs.length < 5)
-    h += '<button class="refadd" title="Add reference photo"><span class="msr">add</span></button>';
   row.innerHTML = h;
 }
 function openCharForm(id){
@@ -11130,7 +11383,7 @@ function saveChar(){
     ch.events = lv.events; ch.life = lv.life; ch.lifeOn = lv.lifeOn;
     ch.family=family; ch.rel=rel; ch.age=age; ch.kin=kin;
     ch.greeting=greet; ch.example=example;
-    if (editRefs.length) ch.refimgs = editRefs.slice(); else delete ch.refimgs;
+    if (refsPacked().length) ch.refimgs = refsPacked(); else delete ch.refimgs;
     if (pickedPhoto) ch.photo = pickedPhoto; else delete ch.photo;
     ch.edited = true;               // the profile now drives replies, and survives updates
     save(); hide("v-new"); openProfile(editId); renderHome(); renderContacts();
@@ -11144,7 +11397,7 @@ function saveChar(){
     events: lifeEditorValues().events, life: lifeEditorValues().life, lifeOn: $("lf-on").checked,
     calWritten: editCalWritten || undefined,
     family:family, rel:rel, age:age, kin:kin,
-    refimgs: editRefs.length ? editRefs.slice() : undefined,
+    refimgs: refsPacked().length ? refsPacked() : undefined,
     greeting:greet, example:example,
     created:Date.now(),
     topics: [],   // used only to score group responders
@@ -11487,14 +11740,28 @@ function elCheckHTML(list){
     return '<div class="phint" style="padding:3px 4px;' + (o.ok ? '' : 'color:var(--danger);font-weight:600') + '">' + (o.ok ? "\u2713 " : "\u2717 ") + esc(o.text) + '</div>';
   }).join("");
 }
-function elTagsOK(){ return /v3/i.test(EL_MODEL || xai().elModel || EL_V3); }
+function elTagsOK(){ return /v[3-9]/i.test(EL_MODEL || xai().elModel || EL_V3); }
+/* every speaking model this account offers, so one can be chosen by hand */
+var ELMODELS = null;
+var EL_KNOWN = [{id: "eleven_v3", name: "Eleven v3"}, {id: "eleven_v3_conversational", name: "Eleven v3 Conversational"}, {id: "eleven_multilingual_v2", name: "Eleven Multilingual v2"},
+  {id: "eleven_turbo_v2_5", name: "Eleven Turbo v2.5"}, {id: "eleven_flash_v2_5", name: "Eleven Flash v2.5"}];
+function elModelList(){
+  if (ELMODELS) return Promise.resolve(ELMODELS);
+  return elJSON("/v1/models", {headers: elHeaders()}).then(function(list){
+    ELMODELS = (Array.isArray(list) ? list : (list.models || [])).filter(function(m){ return m && m.model_id && m.can_do_text_to_speech !== false; })
+      .map(function(m){ return {id: m.model_id, name: m.name || m.model_id, desc: m.description || ""}; });
+    return ELMODELS;
+  });
+}
 /* which voice model speaks: the one typed in by hand, else the low-latency
    expressive one if the account has it, else the fast plain one */
 /* how closely speech should keep to the voice it was made from: ElevenLabs'
    default lets the model drift from the reference, so calls ask for a closer match */
 var EL_NOVS = false;
 function elMatch(){ var v = +xai().elMatch; return v >= 0 && v <= 1 && xai().elMatch != null ? v : 0.9; }
-function elVoiceSet(body){ if (!EL_NOVS) body.voice_settings = {similarity_boost: elMatch()}; return body; }
+/* By default nothing is overridden: ElevenLabs then speaks with the settings saved on the voice itself
+   (stability, similarity, style, speed), so it sounds the way it does there. */
+function elVoiceSet(body){ if (!EL_NOVS && xai().elMatch != null) body.voice_settings = {similarity_boost: elMatch()}; return body; }
 function elPickModel(){
   var forced = (xai().elModel || "").trim();
   if (forced) { EL_MODEL = forced; return Promise.resolve(forced); }
@@ -11727,7 +11994,7 @@ function callLLM(messages, onDelta, signal, maxTok){
 function callPlayPcm(u8, muf){
   var c = CALL; if (!c || !c.ctx) return 0;
   var n = u8.length >> 1; if (!n) return 0;
-  var buf = c.ctx.createBuffer(1, n, 24000), ch0 = buf.getChannelData(0), dv = new DataView(u8.buffer, u8.byteOffset, n * 2);
+  var buf = c.ctx.createBuffer(1, n, c.pcmRate || 24000), ch0 = buf.getChannelData(0), dv = new DataView(u8.buffer, u8.byteOffset, n * 2);
   for (var i = 0; i < n; i++) ch0[i] = dv.getInt16(i * 2, true) / 0x8000;
   return callPlayBuf(buf, muf);
 }
@@ -11992,21 +12259,23 @@ function ecallSpeak1(c, my, text, muf){
     l.text = (l.text + " " + shown).trim(); callCaption(); callPaintState();
   }
   function go(retry){
+    if (!c.pcmRate) c.pcmRate = c.ctx.sampleRate >= 44100 ? 44100 : 24000;
     var mp3 = c.mp3, ctl = new AbortController(); c.aborts.push(ctl);
     var body = elVoiceSet({text: send, model_id: EL_MODEL});
     if (!elTagsOK() && c.prevSaid) body.previous_text = c.prevSaid.slice(-300);
-    return fetch(EL_API + "/v1/text-to-speech/" + encodeURIComponent(c.voice) + "/stream?output_format=" + (mp3 ? "mp3_44100_128" : "pcm_24000"),
+    return fetch(EL_API + "/v1/text-to-speech/" + encodeURIComponent(c.voice) + "/stream?output_format=" + (mp3 ? "mp3_44100_128" : "pcm_" + c.pcmRate),
       {method: "POST", headers: elHeaders(true), body: JSON.stringify(body), signal: ctl.signal})
     .then(function(r){
       if (!r.ok) return r.text().then(function(tx){
         var e = new Error(elWhy(r.status, tx)); e.status = r.status;
         if (!retry && !EL_NOVS && /voice_settings|similarity/i.test(tx)) { EL_NOVS = true; L("call", "the closer voice match was refused (" + clip(tx, 120) + ") — using ElevenLabs’ default", true); return go(true); }
         /* two things an account may not have: raw audio output, and the expressive model */
+        /* full-quality raw audio needs a higher plan: MP3 at the same quality is the next best, a little slower to start */
         if (!retry && !mp3 && /output_format|pcm|subscription|tier/i.test(tx)) { c.mp3 = true; L("call", "raw audio isn’t available on this plan — using MP3 (a little slower to start)", true); return go(true); }
-        if (!retry && EL_MODEL !== EL_FAST && !(xai().elModel || "").trim() && /model/i.test(tx)) {
+        if (!retry && EL_MODEL !== EL_FAST && /model/i.test(tx)) {
           L("call", EL_MODEL + " was refused (" + clip(tx, 120) + ") — switching to " + EL_FAST, true);
           /* for this call only: one refusal must not leave every later call on the plain voice */
-          EL_MODEL = EL_FAST; c.fell = true; send = shown; toast("The expressive voice was refused — plain voice for this call"); return go(true);
+          EL_MODEL = EL_FAST; c.fell = true; send = shown; toast((xai().elModel || "").trim() ? "ElevenLabs refused the voice model you chose — plain voice for this call" : "The expressive voice was refused — plain voice for this call"); return go(true);
         }
         throw e;
       });
@@ -12019,7 +12288,7 @@ function ecallSpeak1(c, my, text, muf){
       });
       var reader = r.body.getReader(), hold = new Uint8Array(0);
       function flush(all){
-        var n = all ? hold.length & ~1 : (hold.length >= 4800 ? hold.length & ~1 : 0);
+        var n = all ? hold.length & ~1 : (hold.length >= (c.pcmRate || 24000) / 5 ? hold.length & ~1 : 0);
         if (!n || my !== c.gen || CALL !== c) return;
         var at = callPlayPcm(hold.subarray(0, n), muf); hold = hold.slice(n); first(at);
       }
@@ -12422,7 +12691,7 @@ function startCallEl(ch, convo, resume, listen){
     /* nobody is going to speak: no microphone, no listening connection */
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
-      try { c.ctx = new AC({sampleRate: 24000}); } catch (e) { c.ctx = new AC(); }
+      c.ctx = new AC();   // the device's own rate: the voice is asked for at full quality
       if (c.ctx.state === "suspended") c.ctx.resume();
     } catch (e2) { c.failWith("This device can’t play the call’s sound here."); return; }
     elPickModel().then(function(){ if (CALL === c) ecallLive(); }).catch(function(e){ c.failWith(String(e && e.message || e)); });
@@ -12447,7 +12716,7 @@ function ecallMicOpen(c){
     c.stream = stream;
     if (!c.ctx) {
       var AC = window.AudioContext || window.webkitAudioContext;
-      try { c.ctx = new AC({sampleRate: 24000}); } catch (e) { c.ctx = new AC(); }
+      c.ctx = new AC();
     }
     if (c.ctx.state === "suspended") c.ctx.resume();
     c.inRate = [8000, 16000, 22050, 24000, 44100, 48000].indexOf(c.ctx.sampleRate) >= 0 ? c.ctx.sampleRate : 16000;
@@ -12616,7 +12885,7 @@ var AG_TAGS = [
   ["teasing", "playful, a little mischievous"], ["annoyed", "irritated, clipped"], ["tired", "low energy, slow"], ["serious", "steady and direct, no playfulness"]
 ];
 /* is the account's agent speaking with the expressive (v3) voice model? */
-function agExpressive(){ var a = xai().elAgent; return !!(a && /v3/i.test(a.tts || "")); }
+function agExpressive(){ var a = xai().elAgent; return !!(a && /v[3-9]/i.test(a.tts || "")); }
 function callNatural(){ return xai().callAgent !== false; }
 function agEager(){ var e = xai().agEager; return e === "patient" || e === "eager" ? e : "normal"; }
 function agLLM(){ return (xai().agLLM || "").trim() || "glm-52"; }
@@ -12722,7 +12991,7 @@ function agConfig(level, llm, ttsModel, own){
       skip_turn: {type: "system", name: "skip_turn", description: "Say nothing this turn: a comfortable silence, or the other person is thinking or has asked for a moment.", params: {system_tool_type: "skip_turn"}}
     };
     cfg.conversation_config.tts.agent_output_audio_format = "pcm_24000";
-    cfg.conversation_config.tts.similarity_boost = elMatch();
+    if (xai().elMatch != null) cfg.conversation_config.tts.similarity_boost = elMatch();
     if (v3) cfg.conversation_config.tts.suggested_audio_tags = AG_TAGS.map(function(t){ return {tag: t[0], description: t[1]}; });
   }
   if (level >= 4) {
@@ -13021,7 +13290,7 @@ function startCallAg(ch, convo, resume){
     callStatus("Connecting…");
     return elPickModel().then(function(model){
       if (CALL !== c) return;
-      var ttsModel = /v3/i.test(model) ? EL_V3 : EL_FAST;
+      var ttsModel = (xai().elModel || "").trim() || (/v3/i.test(model) ? EL_V3 : EL_FAST);
       function signed(again){
         return agEnsure(ttsModel).then(function(ag){
           c.agInfo = ag;
@@ -13176,7 +13445,7 @@ function endCall(keepOpen){
     (c.echoes ? ", ignored their own words coming back " + c.echoes + "x" : "") + (c.el ? " — talked through " + (c.passed || 0) + " stray sound(s), dipped " + (c.ducks || 0) + " time(s)" : "") +
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
     (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + (c.memFed ? ", brought back " + c.memFed + " memories as you talked" : "") + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
-      : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3)" : "") + ", " + c.chars + " characters spoken" +
+      : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3, 44.1 kHz)" : " (raw, " + (c.pcmRate || 24000) + " Hz)") + (xai().elMatch != null ? ", match set to " + elMatch() : ", the voice’s own saved settings") + ", " + c.chars + " characters spoken" +
         ", " + (c.cues || 0) + " delivery cues written" + (elTagsOK() ? "" : " — but this voice model can’t act them (only v3 models do), so they were dropped") +
         (c.mufs ? ", busy mouth noticed " + c.mufs + "x" : "") + (c.sfxN ? ", " + c.sfxN + " mouth sounds played" : "") +
         (c.listen || c.listenWas ? ", listen mode (" + (c.listen || c.listenWas).n + " stretches), microphone open " + micSecs + " s" : "")), true);
@@ -13190,13 +13459,14 @@ function endCall(keepOpen){
     (S.msgs[c.id] = S.msgs[c.id] || []).push({who: "time", text: "Voice call · " + (secsOn < 60 ? secsOn + " sec" : Math.round(secsOn / 60) + " min"),
       ts: Date.now(), st: storyNow(), conv: c.convId || undefined});
     said.forEach(function(l){
+      if (l.sent) return;
       pushMsg(c.id, l.who === "me" ? "me" : "them", l.text.trim(), l.who === "me" ? null : c.ch.id);
       /* a line typed in listen mode was a text, and is kept as one */
       var arr = S.msgs[c.id]; if (!l.typed) arr[arr.length - 1].call = 1; if (l.who === "me") arr[arr.length - 1].rd = 1;
     });
     save();
     if (cur === c.id) renderStream();
-    renderHome();
+    renderHome(); try { if ($("p-calls").classList.contains("on")) renderCalls(); } catch (e) {}
     try { var cv = getConvo(c.id); if (cv) scheduleMemory(cv, c.ch); } catch (e) {}
   }
 }
@@ -13238,7 +13508,7 @@ function callsRemove(cid, blocks){
   S.msgs[cid] = arr.filter(function(m, i){ return !idxs[i]; });
   /* a summary written after the call may have it in it: let it be rewritten */
   if (S.sums[cid] && S.sums[cid].ts >= from) delete S.sums[cid]; else trimSummary(cid);
-  save(); if (cur === cid) renderStream(); renderHome();
+  save(); if (cur === cid) renderStream(); renderHome(); try { renderCalls(); } catch (e) {}
   var n = blocks.length;
   L("call", "removed " + n + " voice call(s) from the chat with " + c.name, true);
   var undo = function(){
@@ -13269,14 +13539,42 @@ function callBarPaint(){
 }
 function callMin(){ if (!CALL) return; hide("v-call"); callBarPaint(); }
 function callMax(){ if (!CALL) return; closeSheet(); show("v-call"); callBarPaint(); }
-/* a text sent to the person you are on the phone with: they see it come up during the call */
-function callGotText(id, text){
-  var c = CALL; if (!c || c.id !== id || !c.live || !text) return;
-  var note = "[text message from " + userName() + ", read on your screen during this call — not spoken; they will get your written reply separately, so do not read it out]: " + text;
-  try {
-    if (c.ag) { if (c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify({type: "contextual_update", text: note})); }
-    else if (c.hist) (c.textNotes = c.textNotes || []).push({at: c.hist.length, note: note});
-  } catch (e) {}
+/* A text sent to the person you are on the phone with. It comes up on their
+   screen mid-call and they react to it out loud, as anyone would — a photo is
+   looked at first, so they can say what they think of it. No written reply. */
+function callTextIn(id, m, text, media){
+  var c = CALL; if (!c || c.id !== id || !c.live || c.ending) return false;
+  var u = userName(), isVideo = media && typeof media === "object", kind = isVideo ? "video" : "photo";
+  m.rd = storyNow(); m.oncall = 1;
+  c.lines.push({who: "me", id: "u" + Date.now(), text: (text || "") + (media ? (text ? " " : "") + "[" + kind + "]" : ""), typed: 1, sent: 1}); c.userLine = null; callCaption();
+  function go(seen){
+    if (CALL !== c || !c.live) return;
+    var what = media
+      ? "a " + kind + (seen ? ". You open it and look. It shows: " + seen : ", but it will not load on your screen, so you cannot see what it shows — say so and ask") + (text ? ". With it they wrote: “" + text + "”" : "")
+      : "“" + text + "”";
+    var note = "[A text from " + u + " has just come up on your screen while the two of you are on this call: " + what + ". They sent it, they did not say it. " +
+      "React to it out loud now, the way people do mid-call" + (media && seen ? " — what you actually think of what is in the " + kind : "") + ", in a line or two, then carry on with the call. Do not read it out and do not say you will text back.]";
+    L("call", "text sent during the call" + (media ? " (" + kind + (seen ? ", read" : ", could not be read") + ")" : "") + " — they react on the call", true);
+    if (c.ag) { try { if (c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify({type: "user_message", text: note})); } catch (e) {} return; }
+    var tries = 0;
+    (function wait(){
+      if (CALL !== c || !c.live) return;
+      /* let them finish the sentence they are on, and you yours */
+      if ((c.busy || callSpeaking() || c.userLine) && ++tries < 40) { setTimeout(wait, 300); return; }
+      if (c.listen) { listenTouch(c); c.listen.paused = false; listenPaint(); }
+      ecallReply(note + (c.listen ? " [" + listenRule(c) + "]" : ""));
+      (c.textNotes = c.textNotes || []).push({at: c.hist.length, note: note.replace(/ React to it out loud now[\s\S]*$/, "]")});
+    })();
+  }
+  if (media) {
+    if (m.seen) go(m.seen);
+    else describeMedia(isVideo ? media.frames : media, isVideo, function(t){
+      var d = String(t || "").replace(/\s+/g, " ").trim().slice(0, 700);
+      if (d) { m.seen = d; } delete m.frames; save(); go(d);
+    });
+  } else go("");
+  save();
+  return true;
 }
 function callNowNote(convo){
   var c = CALL; if (!c || !convo || c.id !== convo.id || !c.live) return "";
@@ -13313,26 +13611,41 @@ function openCallLog(cid, a){
   sh.querySelector("#cl-del").onclick = function(){ if (!confirm("Remove this call with " + cv.name + "?")) return; closeSheet(); callsRemove(cid, [b]); };
   openSheet();
 }
-function openCallHistory(){
+function renderCalls(){
+  var box = $("call-list"); if (!box) return;
   var all = [];
   Object.keys(S.msgs || {}).forEach(function(cid){
     var cv = getConvo(cid); if (!cv) return;
-    callBlocks(cid).forEach(function(b){ var i = callInfo(cid, b); if (i.lines.length) { i.name = cv.name; all.push(i); } });
+    callBlocks(cid).forEach(function(b){ var i = callInfo(cid, b); if (i.lines.length) { i.cv = cv; all.push(i); } });
   });
   all.sort(function(x, y){ return y.ts - x.ts; });
-  var sh = $("asheet");
-  sh.innerHTML = '<div class="grip"></div><div class="as-msg">Call history</div>' +
-    (CALL ? '<button class="as-btn" id="ch-live"><span class="msr">call</span>On a call with ' + esc(CALL.ch.name) + '<span class="hint">return</span></button>' : '') +
-    (all.length ? all.slice(0, 80).map(function(i, n){
-      return '<button class="as-btn" data-n="' + n + '"><span class="msr">call</span><span style="flex:1;min-width:0;text-align:left"><span style="display:block">' + esc(i.name) + '</span>' +
-        '<span style="display:block;font-size:12px;color:var(--mist);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(clip(i.last, 60)) + '</span></span>' +
-        '<span class="hint">' + esc([i.dur, callWhen(i.ts)].filter(Boolean).join(" · ")) + '</span></button>';
-    }).join("") : '<div class="as-msg" style="font-weight:400;color:var(--mist)">No calls yet. Open a chat and tap the phone.</div>');
-  sh.style.maxHeight = "86%"; sh.style.overflowY = "auto";
-  var lv = sh.querySelector("#ch-live"); if (lv) lv.onclick = callMax;
-  sh.querySelectorAll("[data-n]").forEach(function(bt){ bt.onclick = function(){ var i = all[+bt.dataset.n]; openCallLog(i.cid, i.b.a); }; });
-  openSheet();
+  box.innerHTML = "";
+  function row(cv, sub, when, cls){
+    var r = document.createElement("div"); r.className = "row" + (cls ? " " + cls : "");
+    r.innerHTML = avatarEl(cv) + '<div class="meta"><div class="name"><span class="nm">' + esc(cv.name) + '</span></div><div class="prev">' + sub + '</div></div>' +
+      '<span class="when">' + esc(when) + '</span><button class="icb" title="Call"><span class="msr" style="font-size:19px">call</span></button>';
+    r.querySelector(".icb").onclick = function(e){ e.stopPropagation(); startCall(cv.id); };
+    box.appendChild(r); return r;
+  }
+  if (CALL && !CALL.ending) row(CALL.ch, "On the call now — tap to return", $("call-time").textContent || "", "live").onclick = callMax;
+  if (all.length) {
+    var h = document.createElement("div"); h.className = "sec"; h.textContent = "Recent"; box.appendChild(h);
+    all.slice(0, 120).forEach(function(i){
+      row(i.cv, '<span class="msr" style="font-size:12px">call</span> ' + esc(i.dur || "Voice call") + (i.last ? " · " + esc(clip(i.last, 60)) : ""), callWhen(i.ts))
+        .onclick = function(){ openCallLog(i.cid, i.b.a); };
+    });
+  }
+  /* people you have not rung yet, so a call can start from here too */
+  var rung = {}; all.forEach(function(i){ rung[i.cid] = 1; });
+  var rest = (S.chars || []).filter(function(c){ return !rung[c.id] && !(CALL && CALL.id === c.id); });
+  if (rest.length) {
+    var h2 = document.createElement("div"); h2.className = "sec"; h2.textContent = all.length ? "Everyone else" : "Call someone"; box.appendChild(h2);
+    rest.forEach(function(c){ row(c, esc(presence(c).what || presence(c).word || ""), "").onclick = function(){ startCall(c.id); }; });
+  }
+  if (!all.length && !rest.length) { var n = document.createElement("div"); n.className = "none"; n.textContent = "No calls yet."; box.appendChild(n); }
 }
+function openCallHistory(){ tab("calls"); }
+
 /* ---- a character's voice ----
    Chosen in their profile, heard before any call: each voice can be played
    saying the character's own opening line. Voices cloned in the xAI console
@@ -13426,7 +13739,7 @@ function voiceShare(blob, name){
 function openVoiceSheet(who){
   var ch = (who && who.id) ? who : (CALL && CALL.ch); if (!ch) return;
   var inCall = !!(CALL && CALL.ch === ch && $("v-call").classList.contains("on"));
-  var sh = $("asheet"), note = "", view = "main", busy = "";
+  var sh = $("asheet"), note = "", view = "main", busy = "", modelErr = false;
   var gen = {desc: ch.voiceDesc || "", list: [], sel: -1, fix: "", drafts: []};
   /* drafts saved only so they could be adjusted are removed again, except the one in use */
   /* one voice at a time: ElevenLabs makes a few per request, so the rest wait
@@ -13590,6 +13903,7 @@ function openVoiceSheet(who){
       row("voice-built", "person", "ElevenLabs voices", ELVOICES ? String(ELVOICES.length) : "") +
       row("voice-key", "lock", "ElevenLabs key", "saved");
     h += row("call-save", "save_alt", "Save calls", callSaving() ? "on" : "off — no trace");
+    h += row("call-model", "volume_up", "Voice model", (xai().elModel || "").trim() || "automatic — fastest expressive");
     h += row("call-hq", "mic", "Headphones sound", xai().callHQ ? "on — full quality" : "off — speaker-safe");
     var agS = xai().elAgent;
     h += row("call-style", "forum", "Call style", !callNatural() ? "classic" : !agS || !agS.id ? "natural" : agExpressive() ? "natural · expressive voice" : "natural · plain voice");
@@ -13608,6 +13922,16 @@ function openVoiceSheet(who){
       /* always asked afresh, so a voice just made or added on elevenlabs.io shows up */
       $("voice-mine").onclick = function(){ view = "mine"; note = "Loading your voices…"; ELVOICES = null; paint(); load(); };
     }
+    $("call-model").onclick = function(){
+      view = "model"; note = ""; paint();
+      modelErr = false;
+      elModelList().then(function(){ if (view === "model") paint(); }, function(e){
+        modelErr = true;
+        L("call", "couldn’t list ElevenLabs models: " + (e && e.message || e), true);
+        note = "Your ElevenLabs key isn’t allowed to list models, so here are the usual ones. To see your account’s full list, turn on “Models: Read” for this key on elevenlabs.io — or type the model’s ID below.";
+        if (view === "model") paint();
+      });
+    };
     $("call-save").onclick = function(){
       xai().callSave = !callSaving(); save();
       note = callSaving() ? "Calls are saved into the chat and the character remembers them."
@@ -13653,6 +13977,32 @@ function openVoiceSheet(who){
                           : "Headphones sound is off: safe on the speaker, but sounds thinner.";
       paint();
     };
+  }
+  function paintModel(){
+    var cur = (xai().elModel || "").trim(), list = ELMODELS || (modelErr ? EL_KNOWN : []);
+    if (cur && (ELMODELS || modelErr) && !list.some(function(m){ return m.id === cur; })) list = [{id: cur, name: cur + " (typed in)"}].concat(list);
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">The ElevenLabs model that speaks on calls and in voice samples. Choose the one the voice sounds right with on elevenlabs.io. ' +
+      'Bigger models sound best but take longer to start each line; only v3 and later act cues like [laughs].</div>' + noteHTML() +
+      '<button class="as-btn" data-m=""><span class="msr">' + (cur ? "volume_up" : "check") + '</span>Automatic<span class="hint">fastest expressive model</span></button>' +
+      (ELMODELS || modelErr ? list.map(function(m){
+        return '<button class="as-btn" data-m="' + esc(m.id) + '"><span class="msr">' + (cur === m.id ? "check" : "volume_up") + '</span><span style="flex:1;min-width:0;text-align:left"><span style="display:block">' + esc(m.name) + '</span>' +
+          '<span style="display:block;font-size:12px;color:var(--mist);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(m.id) + '</span></span></button>';
+      }).join("") : '<div class="phint" style="padding:8px 4px">Loading the models on your account…</div>') +
+      '<div style="display:flex;gap:8px;padding:10px 0 4px"><input class="srvinput" id="vm-id" style="flex:1;margin:0" placeholder="Or type a model ID, e.g. eleven_v3" autocapitalize="off" autocorrect="off" spellcheck="false">' +
+      '<button class="btn" id="vm-use" style="padding:10px 16px">Use</button></div>' +
+      '<button class="as-btn" id="vm-back"><span class="msr">arrow_back_ios_new</span>Back</button>';
+    sh.style.maxHeight = "86%"; sh.style.overflowY = "auto";
+    sh.querySelectorAll("[data-m]").forEach(function(b){ b.onclick = function(){
+      var x = xai(); if (b.dataset.m) x.elModel = b.dataset.m; else delete x.elModel;
+      EL_MODEL = ""; save();
+      note = b.dataset.m ? "Calls and samples now speak with " + b.dataset.m + ". Applies from the next call." : "Back to automatic."; view = "main"; paint();
+    }; });
+    $("vm-use").onclick = function(){
+      var v = $("vm-id").value.trim().toLowerCase().replace(/\s+/g, "_"); if (!v) return;
+      xai().elModel = v; EL_MODEL = ""; save();
+      note = "Calls and samples now ask for " + v + ". If ElevenLabs doesn’t know that ID, the call says so — come back and pick another."; view = "main"; paint();
+    };
+    $("vm-back").onclick = function(){ view = "main"; note = ""; paint(); };
   }
   function paintBuilt(){
     var my = view === "mine", list = (ELVOICES || []).filter(function(v){ return !my || v.my; }), cur = ch.evoice;
@@ -13724,7 +14074,7 @@ function openVoiceSheet(who){
   function paint(){
     if (!sh.classList.contains("voicesheet")) return;
     var st = sh.scrollTop;
-    if (view === "gen") paintGen(); else if (view === "built" || view === "mine") paintBuilt(); else if (view === "key") paintKey(); else paintMain();
+    if (view === "gen") paintGen(); else if (view === "model") paintModel(); else if (view === "built" || view === "mine") paintBuilt(); else if (view === "key") paintKey(); else paintMain();
     sh.scrollTop = st;
   }
   function load(){
@@ -14001,6 +14351,7 @@ function doUpdateFlow(){
         card.innerHTML = "<b>Update available — " + esc(man.versionName||"?") + " (build " + man.versionCode + ")</b>" +
           esc(man.notes||"") +
           "<br><a class='btn' href='" + apk + "'><span class='msr' style='font-size:16px'>download</span> Download update</a>" +
+          (apk !== FALLBACK_APK ? "<div class='note' style='padding:10px 0 0'>Nothing downloads? <a href='" + FALLBACK_APK + "' style='color:var(--acc-deep);font-weight:600'>Try the other link</a> — the same file, straight from GitHub.</div>" : "") +
           "<div class='note' style='padding:10px 0 0'>Opens in your browser. Install over the current app — your chats and memories stay put.</div>";
         $("upbadge").classList.add("on");
       } else {
@@ -14225,16 +14576,12 @@ function openNewSheet(){
   });
   openSheet();
 }
-$("fab").onclick = openNewSheet;
+
 $("b-new2").onclick = openNewSheet;
 $("grp-back").onclick = function(){ hide("v-grp"); };
 $("grp-save").onclick = saveGroup;
 
-$("b-theme").onclick = function(){
-  S.mode = isDark() ? "light" : "dark";
-  save(); applyTheme();
-};
-$("b-settings").onclick = function(){ tab("set"); };
+$("set-mem").onclick = function(){ tab("mem"); };
 
 var chipEls = document.querySelectorAll("#chips-chats .chip");
 for (var ci=0; ci<chipEls.length; ci++) (function(c){
@@ -14303,7 +14650,7 @@ window.pocketBack = pocketBack;
 $("call-min").onclick = callMin;
 $("callbar").onclick = callMax;
 $("callbar-end").onclick = function(e){ e.stopPropagation(); endCall(); };
-$("b-calls").onclick = openCallHistory;
+
 document.addEventListener("keydown", function(e){ if (e.key === "Escape") pocketBack(); });
 /* tap to call; hold to start a call you only listen to */
 (function(){
@@ -14463,8 +14810,9 @@ $("call-voice-btn").onclick = function(){ openVoiceSheet(); };
 /* photo pickers — character editor and persona */
 $("nc-refs").addEventListener("click", function(e){
   var x = e.target.closest ? e.target.closest(".rx") : null;
-  if (x) { editRefs.splice(+x.dataset.i, 1); renderRefRow(); return; }
-  if (e.target.closest && e.target.closest(".refadd")) $("nc-ref-file").click();
+  if (x) { editRefs[+x.dataset.i] = ""; renderRefRow(); return; }
+  var ad = e.target.closest ? e.target.closest(".refadd") : null;
+  if (ad) { refSlot = +ad.dataset.i; $("nc-ref-file").click(); }
 });
 /* ---- routine / calendar / life editors ----
    Each section is a compact list — one line per routine block, date or
@@ -14813,8 +15161,9 @@ $("ev-ai").onclick = function(){
 };
 $("nc-ref-file").onchange = function(){
   var f = this.files && this.files[0]; this.value = "";
-  if (!f || editRefs.length >= 20) return;
-  readChatPhoto(f, function(dataUrl){ editRefs.push(dataUrl); renderRefRow(); });
+  if (!f) return;
+  var at = refSlot;
+  readChatPhoto(f, function(dataUrl){ editRefs[at] = dataUrl; renderRefRow(); });
 };
 $("nc-photo").onclick = function(){ $("nc-file").click(); };
 $("nc-file").onchange = function(){
@@ -14841,8 +15190,8 @@ $("set-me").onclick = openMe;
 $("set-timeline").onclick = openTimelineSheet;
 $("set-clock").onclick = openClockSheet;
 $("set-world").onclick = openWorldSheet;
-$("b-map").onclick = openMap;
-$("map-back").onclick = function(){ hide("v-map"); };
+
+$("map-back").onclick = function(){ tab("chats"); };
 $("map-edit").onclick = openWorldSheet;
 $("me-back").onclick = function(){ hide("v-me"); initSettings(); };
 $("me-save").onclick = saveMe;
