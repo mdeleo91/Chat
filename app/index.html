@@ -6272,9 +6272,10 @@ function renderHome(){
   var tabEls = $("hometabs").querySelectorAll("button");
   for (var ti = 0; ti < tabEls.length; ti++) tabEls[ti].classList.toggle("on", tabEls[ti].dataset.t === homeTab);
   var unreadOf = function(arr){ var n = 0; arr.forEach(function(c){ n += c.unread || 0; }); return n; };
-  var nYou = unreadOf(S.chars.concat(S.groups)), nDuo = unreadOf(duos);
+  var withChat = S.chars.filter(function(c){ return !c.nochat; }).concat(S.groups);
+  var nYou = unreadOf(withChat), nDuo = unreadOf(duos);
   $("ht-you").textContent = nYou || ""; $("ht-duo").textContent = nDuo || "";
-  var all = onDuo ? duos : S.chars.concat(S.groups);
+  var all = onDuo ? duos : withChat;
   all.sort(function(a,b){
     var la = lastMsg(a.id), lb = lastMsg(b.id);
     return (lb?lb.ts:0) - (la?la.ts:0);
@@ -6395,6 +6396,7 @@ function dayBreakLabel(t, sh){
 function openChat(id, hideImages){
   setImgHide(id, hideImages);
   cur = id; var c = getConvo(id);
+  if (c.nochat) delete c.nochat;                     // opened again from Contacts: the chat is back in the list
   setReply(null);
   /* where reading left off in a between-them chat: the first of the messages that came in since it was last open */
   UNREAD_MARK = null;
@@ -6847,6 +6849,7 @@ function pushMsg(id, who, text, by, img){
      guessing from a wall clock that has nothing to do with the story */
   var m = {who:who, text:text, ts:Date.now(), st:storyNow(),
     md:chatMode(id), by:by||null, react:null, img:img||null};
+  var cv0 = getConvo(id); if (cv0 && cv0.nochat) delete cv0.nochat;
   /* a regenerated reply lands here as a brand new message — if one is
      waiting to hand its history to whatever comes next in this
      conversation, this is that message */
@@ -7551,14 +7554,23 @@ function clearConvo(cid){
 }
 function deleteConvo(cid){
   var c = getConvo(cid); if (!c) return;
-  if (!confirm("Delete " + c.name + "? The chat" + (c.grp ? "" : " and their memories") +
-      " will be gone for good.")) return;
-  if (c.grp) S.groups = S.groups.filter(function(x){ return x.id !== cid; });
-  else {
-    S.chars = S.chars.filter(function(x){ return x.id !== cid; });
-    (S.duos || []).filter(function(d){ return d.a === cid || d.b === cid; }).forEach(function(d){ delete S.msgs[d.id]; delete S.sums[d.id]; });
-    S.duos = (S.duos || []).filter(function(d){ return d.a !== cid && d.b !== cid; });
+  if (!c.grp) {
+    /* deleting a chat is not deleting the person: the messages go and the chat leaves the list, the character, their
+       memories and everything else about them stay under Contacts. Removing the character is done from their profile. */
+    if (!confirm("Delete the chat with " + c.name + "? Every message in it will be gone for good. " +
+        c.name + " stays in Contacts, with their memories.")) return;
+    S.msgs[cid] = []; delete S.sums[cid]; delete S.scenes[cid];
+    Object.keys(S.memts || {}).forEach(function(k){ if (k === cid || k.indexOf(cid + "/") === 0) delete S.memts[k]; });
+    c.unread = 0; c.nochat = true;
+    save();
+    L("msg", "deleted the chat with " + c.name + " (character kept)");
+    if (cur === cid) { hide("v-chat"); cur = null; }
+    renderHome(); try { renderCalls(); } catch (e) {}
+    toast("Chat deleted \u2014 " + c.name + " is still in Contacts");
+    return;
   }
+  if (!confirm("Delete " + c.name + "? The chat will be gone for good.")) return;
+  S.groups = S.groups.filter(function(x){ return x.id !== cid; });
   delete S.msgs[cid]; delete S.mems[cid]; delete S.sums[cid]; delete S.scenes[cid];
   S.removed[cid] = true;
   save();

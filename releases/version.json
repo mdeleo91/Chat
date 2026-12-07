@@ -1,6 +1,6 @@
 {
-  "versionCode": 323,
-  "versionName": "1.0.8",
+  "versionCode": 324,
+  "versionName": "1.0.9",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Time zones: each character now lives on the clock of where their home is. Their routine, sleep, and sense of the time follow their local time, they know when your time differs, and between-them chats show each message and day break in their local time."
+  "notes": "Deleting a chat no longer deletes the character: the messages go and the chat leaves the list, but the contact and their memories stay. Deleting a character is done from their profile."
 }
