@@ -2518,8 +2518,12 @@ function charRefs(ch, n){
   }
   if (!ch) return out;
   (ch.refimgs || []).forEach(add);
-  add(ch.photo);
-  try { galOf(ch.id).forEach(function(g){ add(g && g.src); }); } catch (e) {}
+  /* a few chosen pictures beat a pile of mixed ones: when reference photos are set they are the only source,
+     and their own picture and gallery stand in only when there are none */
+  if (!out.length) {
+    add(ch.photo);
+    try { galOf(ch.id).forEach(function(g){ add(g && g.src); }); } catch (e) {}
+  }
   return out.slice(0, n || 5);
 }
 /* who else is in the picture: anyone named in the description, or whoever they are with right now */
@@ -2889,9 +2893,16 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
        A selfie's last one still goes without the references, in case a
        reference is what Grok won't take. Why each failed, and the prompts
        sent, are logged together if none come through. */
-    var reasons = [], urls = [], left = GROK_TRIES, ta = Date.now(), sent = {};
+    var reasons = [], urls = [], ta = Date.now(), sent = {};
+    /* with references, every picture shown is drawn from them; one more goes without them only if all of those are refused */
+    var first = GROK_TRIES, left = first, fellBack = false;
     function settle(){
       if (--left > 0) return;
+      if (!urls.length && refs.length && !fellBack && !(cid && CANCELREQ[cid])) {
+        fellBack = true; left = 1;
+        L("img", "every attempt with the reference pictures was refused — one more without them", true);
+        attempt(GROK_TRIES + 1, false); return;
+      }
       if (cid && CANCELREQ[cid]) {
         L("img", kind + " NOT generated — cancelled while " + GROK_TRIES + " attempts were running", true);
         cb(null); return;
@@ -2909,9 +2920,9 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
       var all = urls.map(function(x){ return x.u; });
       cb(all[0], all);
     }
-    if (cid) setStage(cid, "painting " + GROK_TRIES + " versions at once");
-    for (var n = 1; n <= GROK_TRIES; n++) (function(n){
-      var useRefs = refs.length && n < GROK_TRIES;
+    if (cid) setStage(cid, "painting " + first + " versions at once");
+    for (var n = 1; n <= first; n++) attempt(n, !!refs.length);
+    function attempt(n, useRefs){
       var prompt = useRefs ? withRefs : scene + (mate && lookOf(mate) ? " " + mate.name.split(/\s+/)[0] + " is in the picture too: " + lookOf(mate) : "");
       var body = {model: xaiIModel(), prompt: prompt, n: 1, response_format: "b64_json", aspect_ratio: "3:4"};
       if (useRefs) {
@@ -2921,7 +2932,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
       /* the same prompt three times is one log entry, not three 4KB ones */
       if (!sent[prompt]) {
         sent[prompt] = true;
-        L("img", "grok " + kind + " ×" + (useRefs ? GROK_TRIES - 1 : refs.length ? 1 : GROK_TRIES) +
+        L("img", "grok " + kind + " ×" + (useRefs ? GROK_TRIES : refs.length ? 1 : GROK_TRIES) +
           (useRefs ? " with " + refs.length + " reference photo" + (refs.length > 1 ? "s" : "") +
             (locs.length ? " (" + locs.length + " of the place)" : "") : "") +
           " ↓\n" + prompt, true, 4000);
@@ -2934,7 +2945,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
           reasons.push("  attempt " + n + (useRefs ? " (with references)" : "") + ": " + (why || "unknown error"));
           settle();
         });
-    })(n);
+    }
   }
   placeRefs(ch, desc, cid, function(pics, label){
     locs = pics.slice(0, 2); locName = label;

@@ -1,6 +1,6 @@
 {
-  "versionCode": 319,
-  "versionName": "1.0.4",
+  "versionCode": 320,
+  "versionName": "1.0.5",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Photos from earlier work: a picture of a friend at a place they went shows that friend, from their own pictures, at that real place, even after everyone has left. Photo prompts are shorter, and a picture of someone else no longer uses selfie-camera framing or shows a phone screen."
+  "notes": "Pictures of a character now come only from their reference photos when they have any (profile picture and gallery are the fallback). An off-model picture is no longer added to the set: the no-reference attempt only runs if every referenced attempt fails."
 }
