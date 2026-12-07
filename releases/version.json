@@ -1,6 +1,6 @@
 {
-  "versionCode": 325,
-  "versionName": "1.0.10",
+  "versionCode": 326,
+  "versionName": "1.0.11",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Calendar events now get their real place: a named venue or one in another city (a conference hotel in Dallas) is looked up as itself, events without a time count too, and on that day the character is there instead of at home. Deleting a chat keeps the character."
+  "notes": "World: tap a character, then \"Refresh calendar places\" to look their calendar events up again without changing their home or usual places. Calendar events get their real place, including named venues and other cities. Deleting a chat keeps the character."
 }

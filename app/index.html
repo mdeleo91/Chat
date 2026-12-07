@@ -9785,8 +9785,19 @@ function worldPersonHTML(c){
 function openWorldPerson(c){
   var sh = $("asheet");
   sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc(c.name) + '</div><div class="wpbox">' + worldPersonHTML(c) + '</div>' +
+    ((c.events || []).length ? '<button class="as-btn" id="wp-cal"><span class="msr">event</span>Refresh calendar places<span class="hint">keeps home and usual places</span></button>' : '') +
     '<button class="as-btn" id="wp-redo"><span class="msr">refresh</span>Work out their places again<span class="hint">new home and places</span></button>';
   sh.style.maxHeight = "86%"; sh.style.overflowY = "auto";
+  if (sh.querySelector("#wp-cal")) sh.querySelector("#wp-cal").onclick = function(){
+    /* only what the calendar put on the map is forgotten, so each event is looked up again as written */
+    var pf = c.placeFor || {}, drop = {};
+    (c.events || []).forEach(function(ev){ var k = reachKey(ev.title), ref = pf[k]; if (ref !== undefined) { if (ref !== "home") drop[ref] = 1; delete pf[k]; } });
+    Object.keys(pf).forEach(function(k){ delete drop[pf[k]]; });           // still used by their routine: stays
+    Object.keys(drop).forEach(function(id){ if (c.places) delete c.places[id]; });
+    if (c.placeTry) c.placeTry = {};
+    save(); closeSheet(); toast("Looking up " + c.name + "\u2019s calendar places\u2026"); worldTick();
+    try { renderMapList(); renderMapPins(false); } catch (e) {}
+  };
   sh.querySelector("#wp-redo").onclick = function(){
     if (!confirm("Work out " + c.name + "’s home and places again from scratch?")) return;
     delete c.home; delete c.area; c.places = {}; c.placeFor = {}; save(); closeSheet(); toast("Working out where " + c.name + " is…"); worldTick();
