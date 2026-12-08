@@ -135,6 +135,38 @@ setTimeout(async () => {
     check("Write with AI fills the list", w.editWard.length === lines.length && /from their pictures|Sleepwear/.test(w.document.getElementById("wd-rows").textContent));
     w.openProfile(ch.id);
     check("profile shows style and what they're wearing", /Wearing now/.test(w.document.getElementById("pf-about").textContent) && /Style/.test(w.document.getElementById("pf-about").textContent));
+    /* 6b. a reply that drops or swaps a column, and wardrobes saved with tags for clothes */
+    const okLines = lines.slice();
+    lines.length = 0;
+    lines.push("sleep | sage silk cami and matching shorts set | bed, summer",
+      "sleep | sleeping, summer", "sleep | mid | sleeping, winter",
+      "casual | white tee tucked into straight-leg jeans, gold hoops, loafers | errands | light");
+    okLines.slice(1).forEach(l => lines.push(l));
+    const odd = await new Promise((res, rej) => w.writeWardrobe(Object.assign({}, ch), [], (e, it) => e ? rej(e) : res(it)));
+    const cami = odd.find(x => /silk cami/.test(x.desc)), tee = odd.find(x => /straight-leg/.test(x.desc));
+    check("a line missing its warmth still gives the outfit", cami && cami.tags.join() === "bed,summer", JSON.stringify(cami));
+    check("a line with the warmth last still parses", tee && tee.warm === "light" && tee.tags.join() === "errands", JSON.stringify(tee));
+    check("lines with only situations are dropped", !odd.some(x => /^sleeping,/.test(x.desc)), odd.map(x => x.desc).slice(0, 4).join(" / "));
+    check("tags alone count as broken, outfits don't", w.outfitBroken("sleeping, summer") && w.outfitBroken("home, relaxing") &&
+      !w.outfitBroken("grey sweatpants") && !w.outfitBroken("sage silk cami and matching shorts set") &&
+      ["date, drinks", "beach, swim", "interview, conference", "yoga, studio", "office, meeting", "club, drinks, bar", "festival, summer"].every(x => w.outfitBroken(x)));
+    lines.length = 0; okLines.forEach(l => lines.push(l));
+    const good = items.slice(0, 6), junk = ["sleeping, summer", "sleeping, winter", "home, relaxing", "office, meeting"]
+      .map((d, i) => ({id: "bad" + i, occ: [i < 2 ? "sleep" : i < 3 ? "lounge" : "work"], warm: "mid", desc: d, tags: []}));
+    ch.wardrobe = good.concat(junk); ch.outfit = {id: "bad0", desc: "sleeping, summer", occ: "sleep", at: NOW, day: w.outfitDay(ch, NOW)};
+    NOW = new Date(2026, 11, 7, 6, 30).getTime();
+    check("a broken outfit is never worn", !w.outfitBroken(w.currentOutfit(ch).desc), w.currentOutfit(ch).desc);
+    w.openCharForm(ch.id); w.wdOpen.sleep = true; w.renderWardRows();
+    const rowsTxt = w.document.getElementById("wd-rows").textContent;
+    check("the editor flags outfits saved without clothes", /saved without the clothes/.test(rowsTxt) && /Clothes missing/.test(rowsTxt), rowsTxt.slice(0, 200));
+    check("groups say when they're worn", /Bed, and first thing/.test(rowsTxt) && /Relaxing at home/.test(rowsTxt) && !/EXPAND|expand_/.test(rowsTxt));
+    const realImages = w.imagesReady, realRefs = w.charRefs;
+    w.imagesReady = () => true; w.charRefs = () => ["data:image/png;base64,AAA"]; w.WARDFAIL[ch.id] = 0;
+    await new Promise(r => { w.ensureWardrobe(ch); setTimeout(r, 120); });
+    check("a broken wardrobe is rewritten, keeping the good outfits", w.wardBroken(ch) === 0 &&
+      good.every(g => ch.wardrobe.some(x => x.id === g.id)) && ch.wardrobe.filter(x => x.ref).length === 1, ch.wardrobe.length + " outfits");
+    check("the open editor shows the rewritten wardrobe", w.wardBroken({wardrobe: w.editWard}) === 0 && !/Clothes missing/.test(w.document.getElementById("wd-rows").textContent));
+    w.imagesReady = realImages; w.charRefs = realRefs;
     /* 7. a new character from the form */
     w.openCharForm(null);
     w.document.getElementById("nc-name").value = "Test Person";
