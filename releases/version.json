@@ -1,6 +1,6 @@
 {
-  "versionCode": 331,
-  "versionName": "1.0.16",
+  "versionCode": 332,
+  "versionName": "1.0.17",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "The voice generator now shows all three voices at once, and new or adjusted voices are added below the earlier ones, so you can go back to any voice you made. If a voice was saved as a copy of its sample clip, it now says so."
+  "notes": "Accents stay put on calls: a new Accent & tone setting on each character's voice keeps the voice steady line to line, on by default for voices described with an accent. Switch it to Natural for a more expressive voice."
 }
