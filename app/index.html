@@ -15242,7 +15242,7 @@ function renderWardRows(){
     editWard.forEach(function(x, i){ if ((x.occ || [])[0] === o[0]) idx.push(i); });
     if (!idx.length) return;
     var h = document.createElement("div"); h.className = "lrow wdh";
-    h.innerHTML = '<div class="lm"><b></b><span></span></div><span class="msr" style="color:var(--mist)">' + (wdOpen[o[0]] ? "expand_less" : "expand_more") + '</span>';
+    h.innerHTML = '<div class="lm"><b></b><span></span></div><span class="msr" style="color:var(--mist);transform:rotate(' + (wdOpen[o[0]] ? -90 : 90) + 'deg)">chevron_right</span>';
     h.querySelector(".lm b").textContent = o[1] + " · " + idx.length;
     h.querySelector(".lm span").textContent = wdOpen[o[0]] ? "Tap an outfit to change it" : editWard[idx[0]].desc;
     h.onclick = function(){ wdOpen[o[0]] = !wdOpen[o[0]]; renderWardRows(); };
