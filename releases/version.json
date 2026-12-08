@@ -1,6 +1,6 @@
 {
-  "versionCode": 336,
-  "versionName": "1.0.21",
+  "versionCode": 337,
+  "versionName": "1.0.22",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Venice pictures keep the art style now: Venice gets the full art style first and again at the end, and drawn characters use all 3 reference pictures for themselves, with the place described in words."
+  "notes": "Group calls feel like a group voice chat: everyone's picture side by side, the one talking lifts and glows, and tapping a picture has them speak next or queues them. They talk to each other more, answer sooner once you stop talking (even in a noisy room), and the Add button shows its icon."
 }
