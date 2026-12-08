@@ -2952,10 +2952,10 @@ function photoRefPlan(o){
       : "reference photo" + (faces > 1 ? "s" : "")) + ", in this pose and scene: " : "") + scene + locNote + (o.overridden ? "" : wxForPhoto(ch));
   return {refs: refs, faces: faces, nMine: nMine, nTheirs: nTheirs, locs: locs, text: text};
 }
-/* Grok won't paint nudity, so a nude picture is dressed in a string bikini
+/* Grok won't paint nudity, so a nude picture is dressed in a micro bikini
    instead: the parts of the description that say what's bare are dropped and
    the bikini is what they wear. Nothing else about the moment changes. */
-var NUDE_SWAP = "a string bikini";
+var NUDE_SWAP = "a micro bikini";
 function bikiniFor(desc){
   var bare = new RegExp(NUDE_RE.source, "gi"), fill = /\b(completely|fully|totally|entirely|showing|visible|exposed|out|and|with|her|his|their)\b/gi;
   var keep = String(desc || "").split(/\s*[,;.!?]+\s*/).map(function(c){
