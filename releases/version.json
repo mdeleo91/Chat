@@ -1,6 +1,6 @@
 {
-  "versionCode": 337,
-  "versionName": "1.0.22",
+  "versionCode": 338,
+  "versionName": "1.0.23",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Group calls feel like a group voice chat: everyone's picture side by side, the one talking lifts and glows, and tapping a picture has them speak next or queues them. They talk to each other more, answer sooner once you stop talking (even in a noisy room), and the Add button shows its icon."
+  "notes": "Pictures are Grok only again: Venice is gone from Settings. When a picture would be nude, the character wears a string bikini instead. Wardrobe rows show a proper arrow, wardrobes keep their clothes, and the wardrobe editor is clearer."
 }
