@@ -833,6 +833,31 @@ div.vpick{justify-content:center}
   .callcap .them{color:var(--ink);padding-right:36px}
   .callcap .them .nm{font-weight:600;color:var(--acc-deep);margin-right:5px}
   .as-btn .avatar.xs{flex:none}
+  /* the empty-Send "who speaks next?" chooser in a group */
+  .np-head{text-align:center;padding:0 8px 14px}
+  .np-title{font-size:17px;font-weight:700;color:var(--ink);letter-spacing:-.2px}
+  .np-sub{font-size:13px;color:var(--mist);margin-top:3px}
+  .np-list{background:var(--card);border-radius:16px;overflow:hidden auto;max-height:52vh}
+  .np-row{display:flex;align-items:center;gap:12px;width:100%;padding:10px 12px 10px 14px;
+    border:none;background:none;font-family:inherit;color:var(--ink);cursor:pointer;
+    text-align:left;position:relative;-webkit-tap-highlight-color:transparent}
+  .np-row+.np-row::before{content:"";position:absolute;top:0;left:70px;right:0;border-top:1px solid var(--line)}
+  .np-row:active{background:var(--card2)}
+  .np-row .avatar{width:44px;height:44px;font-size:16px}
+  .np-row .pdot{width:13px;height:13px;border-color:var(--card)}
+  .np-txt{flex:1;min-width:0}
+  .np-name,.np-meta{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .np-name{font-size:15px;font-weight:600}
+  .np-meta{font-size:12.5px;color:var(--mist);margin-top:2px}
+  .np-row .msr{font-size:20px;color:var(--mist);flex:none}
+  .np-list.np-any{margin-top:10px}
+  .np-stack{position:relative;width:44px;height:44px;flex:none}
+  .np-stack .avatar{position:absolute;width:28px;height:28px;font-size:11px;border-width:0;
+    box-shadow:0 0 0 2px var(--card)}
+  .np-stack .avatar:nth-child(1){left:0;top:0}
+  .np-stack .avatar:nth-child(2){right:0;top:4px}
+  .np-stack .avatar:nth-child(3){left:8px;bottom:0}
+  .np-stack.two .avatar:nth-child(2){top:auto;bottom:0}
   .callcap .live::after{content:"…";opacity:.6}
   .callcap .me.typed{width:fit-content;max-width:82%;margin-left:auto;padding:8px 13px!important;border-radius:18px 18px 6px 18px;background:var(--acc-soft);color:var(--acc-deep);font-size:14.5px;line-height:1.35;text-align:left}
   .calllat{font-size:11px;color:var(--mist);opacity:.6;margin-top:10px;min-height:14px}
@@ -8805,14 +8830,28 @@ function continueConvo(){
   if (!members.length) return;
   if (members.length === 1) { nudgeFrom(c, members[0]); return; }
   var sh = $("asheet");
-  sh.innerHTML = '<div class="grip"></div><div class="as-msg">Who speaks next?</div>' +
-    members.map(function(m){
-      return '<button class="as-btn" data-who="' + m.id + '"><span class="msr">person</span>' +
-        esc(m.name) + (m.rel ? '<span class="hint">your ' + esc(m.rel) + '</span>' : '') + '</button>';
-    }).join("") +
-    '<button class="as-btn" data-who="*"><span class="msr">group</span>Anyone' +
-      '<span class="hint">let the app pick</span></button>';
-  sh.querySelectorAll(".as-btn").forEach(function(b){
+  /* one clean row per person: their picture, name and what they're up to,
+     then "Anyone" on its own card below for the let-the-app-pick option */
+  var stack = members.slice(0, 3);
+  sh.innerHTML = '<div class="grip"></div>' +
+    '<div class="np-head"><div class="np-title">Who speaks next?</div>' +
+      '<div class="np-sub">Pick someone to keep the conversation going</div></div>' +
+    '<div class="np-list">' + members.map(function(m){
+      var pr = null;
+      try { pr = presence(m); } catch (e) {}
+      var meta = m.rel ? "Your " + m.rel : "";
+      if (pr && pr.word) meta = meta ? meta + " \u00b7 " + pr.word : pr.word.charAt(0).toUpperCase() + pr.word.slice(1);
+      return '<button class="np-row" data-who="' + esc(m.id) + '">' +
+        '<span class="avwrap">' + avatarEl(m) + (pr ? '<i class="pdot ' + pr.cls + '"></i>' : '') + '</span>' +
+        '<span class="np-txt"><span class="np-name">' + esc(m.name) + '</span>' +
+          (meta ? '<span class="np-meta">' + esc(meta) + '</span>' : '') + '</span>' +
+        '<span class="msr">chevron_right</span></button>';
+    }).join("") + '</div>' +
+    '<div class="np-list np-any"><button class="np-row" data-who="*">' +
+      '<span class="np-stack' + (stack.length === 2 ? " two" : "") + '">' + stack.map(function(m){ return avatarEl(m); }).join("") + '</span>' +
+      '<span class="np-txt"><span class="np-name">Anyone</span><span class="np-meta">Let the group decide</span></span>' +
+      '<span class="msr">group</span></button></div>';
+  sh.querySelectorAll(".np-row").forEach(function(b){
     b.onclick = function(){
       closeSheet();
       var id = b.dataset.who;
