@@ -738,6 +738,31 @@
   #v-call[data-state="thinking"] .arc{opacity:1;animation:vspin 1.1s linear infinite}
   #v-call[data-state="muted"] .callav{filter:saturate(.4) brightness(.9)}
   .callname{font-size:25px;font-weight:800;margin-top:18px;padding:0 24px}
+  /* a group call: everyone's picture side by side, like a group voice chat. Whoever is
+     talking lifts a little and glows with their voice; tapping a picture asks them to speak next */
+  .callgrid{display:none;flex-wrap:wrap;justify-content:center;gap:16px 20px;max-width:360px;padding:8px 8px 0;--cg:104px}
+  #v-call.grp .callorb,#v-call.grp .callname{display:none}
+  #v-call.grp .callgrid{display:flex}
+  .cgt{position:relative;display:flex;flex-direction:column;align-items:center;gap:9px;background:none;border:0;padding:8px 2px 0;
+    color:var(--ink);font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;--l:0}
+  .cgt .cgav{position:relative;display:block;width:var(--cg);height:var(--cg);transition:transform .25s cubic-bezier(.3,1.5,.5,1)}
+  .cgt .cgav .avatar{position:relative;z-index:1;width:100%;height:100%;font-size:calc(var(--cg) * .34);border-width:0;
+    box-shadow:0 0 0 3px var(--surface),0 0 0 4px var(--line);transition:box-shadow .2s ease}
+  .cgt .glow{position:absolute;inset:-7px;border-radius:50%;background:var(--acc);opacity:0;filter:blur(9px);
+    transform:scale(calc(1 + var(--l) * .2));transition:opacity .25s ease,transform .09s linear}
+  .cgt.on .cgav{transform:translateY(-7px) scale(1.08)}
+  .cgt.on .glow{opacity:calc(.4 + var(--l) * .5)}
+  .cgt.on .cgav .avatar{box-shadow:0 0 0 3px var(--surface),0 0 0 6px var(--acc)}
+  .cgt .arc{position:absolute;z-index:2;inset:-5px;border-radius:50%;border:3px solid transparent;border-top-color:var(--acc);border-right-color:var(--acc);opacity:0;transition:opacity .2s ease}
+  .cgt.think .arc{opacity:1;animation:vspin 1.1s linear infinite}
+  .cgt small{font-size:13.5px;font-weight:700;max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:color .2s ease}
+  .cgt.on small{color:var(--acc-deep)}
+  .cgt .qn{position:absolute;z-index:3;top:-2px;right:-2px;min-width:24px;height:24px;padding:0 6px;border-radius:12px;background:var(--ink);color:var(--surface);
+    font-size:12.5px;font-weight:800;display:none;align-items:center;justify-content:center;box-shadow:0 0 0 2px var(--surface)}
+  .cgt.q .qn{display:flex}
+  .cgt:active .cgav{transform:scale(.95)}
+  .callgridtip{display:none;font-size:12.5px;color:var(--mist);margin-top:8px}
+  #v-call.grp .callgridtip{display:block}
   .callpill{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:6px 14px 6px 10px;border-radius:999px;
     font-size:13.5px;font-weight:650;background:var(--card);border:1px solid var(--line);color:var(--ink);transition:background .2s ease,color .2s ease,border-color .2s ease}
   .callpill .msr{font-size:17px;color:var(--who)}
@@ -1362,10 +1387,12 @@ div.vpick{justify-content:center}
     <div class="calltop"><span class="callhead">Voice call</span><span style="display:flex;align-items:center;gap:14px"><span class="calltime" id="call-time">00:00</span><button id="call-min" title="Keep the call going and go back to the app" aria-label="Minimise call"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button></span></div>
     <div class="callstage">
       <div class="callorb"><i class="halo"></i><i class="arc"></i><div class="callav" id="call-av"></div></div>
+      <div class="callgrid" id="call-grid"></div>
       <div class="callname" id="call-name"></div>
       <div class="callpill" id="call-pill"><span class="msr" id="call-pill-ic">call</span><span id="call-pill-tx">Connecting</span></div>
       <div class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i></div>
       <div class="callstat" id="call-status"></div>
+      <div class="callgridtip">Tap someone to hear from them next</div>
     </div>
     <div class="callcap" id="call-cap"></div>
     <div class="calllat" id="call-lat"></div>
@@ -1381,7 +1408,7 @@ div.vpick{justify-content:center}
       <div class="cbwrap"><button class="cbtn" id="call-mute" title="Mute">
         <span class="msr">mic</span><svg class="pz" viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button><small id="call-mute-tx">Mute</small></div>
       <div class="cbwrap"><button class="cbtn" id="call-listen-btn" title="Listen mode"><span class="msr">mic</span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4.6" height="7.5" rx="2.2" fill="currentColor" stroke="none"/><rect x="16.4" y="13" width="4.6" height="7.5" rx="2.2" fill="currentColor" stroke="none"/></svg></button><small id="call-listen-tx">Listen</small></div>
-      <div class="cbwrap"><button class="cbtn" id="call-add" title="Add to call"><span class="msr">person_add</span></button><small>Add</small></div>
+      <div class="cbwrap"><button class="cbtn" id="call-add" title="Add to call"><span class="msr">group</span></button><small>Add</small></div>
       <div class="cbwrap"><button class="cbtn" id="call-voice-btn" title="Voice">
         <span class="msr">settings</span></button><small>Voice</small></div>
       <div class="cbwrap"><button class="cbtn end" id="call-end" title="End call">
@@ -10749,7 +10776,7 @@ function worldPersonHTML(c){
 function openWorldPerson(c){
   var sh = $("asheet");
   sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc(c.name) + '</div><div class="wpbox">' + worldPersonHTML(c) + '</div>' +
-    ((c.events || []).length ? '<button class="as-btn" id="wp-cal"><span class="msr">event</span>Refresh calendar places<span class="hint">keeps home and usual places</span></button>' : '') +
+    ((c.events || []).length ? '<button class="as-btn" id="wp-cal"><span class="msr">calendar_month</span>Refresh calendar places<span class="hint">keeps home and usual places</span></button>' : '') +
     '<button class="as-btn" id="wp-redo"><span class="msr">refresh</span>Work out their places again<span class="hint">new home and places</span></button>';
   sh.style.maxHeight = "86%"; sh.style.overflowY = "auto";
   if (sh.querySelector("#wp-cal")) sh.querySelector("#wp-cal").onclick = function(){
@@ -12270,6 +12297,13 @@ function callMic(c, f){
   c.mfloor += (db - c.mfloor) * (db < c.mfloor ? 0.3 : 0.004);
   c.micLvl = Math.max(0, Math.min(1, (db + 55) / 40));
   if (db > Math.max(c.mfloor + 12, -45)) c.talkAt = Date.now();
+  /* the user's own speaking level, so a steady room noise well below it does not count as them still talking */
+  if (!c.muted && !callSpeaking() && !(c.srcs && c.srcs.length)) {
+    var dt = f.length / (c.ctx ? c.ctx.sampleRate : 48000);
+    if (c.vpk == null) c.vpk = -35;
+    if (db > c.vpk) c.vpk += (db - c.vpk) * 0.3; else c.vpk = Math.max(c.mfloor + 10, -60, c.vpk - 1.5 * dt);
+    if (db > Math.max(c.vpk - 11, c.mfloor + 8, -52)) c.voxAt = Date.now();
+  }
 }
 function callState(c){
   if (c.bad && !c.live) return "problem";
@@ -12311,6 +12345,7 @@ function callViz(){
     var h = st === "speaking" || st === "hearing" ? 6 + c.vizLvl * 34 * shape[k] * (0.72 + 0.28 * Math.sin(t * 9 + k * 1.7)) : 6;
     bars[k].style.height = h.toFixed(1) + "px";
   }
+  callGridTick(c, st);
   requestAnimationFrame(callViz);
 }
 /* The call has its own prompt rather than the texting one with a note on
@@ -13124,27 +13159,42 @@ function callNamed(c){
 /* who answers first */
 function callPick(c){
   var act = callActive(c); if (act.length < 2) return act[0] || null;
-  if (c.listen) { var i = act.indexOf(c.lastSpk); return act[(i + 1) % act.length]; }
-  var named = callNamed(c); if (named.length) return named[0];
+  var q = c.queue = (c.queue || []).filter(function(m){ return !m.gone; });
+  if (c.listen) { if (q.length) return q.shift(); var i = act.indexOf(c.lastSpk); return act[(i + 1) % act.length]; }
+  var named = callNamed(c); if (named.length) { var nk = q.indexOf(named[0]); if (nk >= 0) q.splice(nk, 1); return named[0]; }
+  if (q.length) return q.shift();
   return c.lastSpk && !c.lastSpk.gone ? c.lastSpk : act[0];
 }
 /* how many more may speak after the first, this round */
-function callChainLen(c){ var n = callNamed(c).length; return n > 1 ? Math.min(2, n - 1) : 1; }
+function callChainLen(c){ return Math.min(3, Math.max(2, callNamed(c).length)); }
+/* the others whom a speaker's last line spoke to by name */
+function callAddressed(c, sp){
+  var last = c.hist[c.hist.length - 1], said = last && last.role === "assistant" && last.by === sp.ch.id ? String(last.content || "") : "";
+  if (!said) return [];
+  return callActive(c).filter(function(m){ var f = m.ch.name.split(/\s+/)[0]; return m !== sp && f.length > 1 && new RegExp("\\b" + reEsc(f) + "\\b", "i").test(said); });
+}
 /* who, if anyone, answers next: someone the user also named, someone because nobody
    answered, or now and then someone who just has something to add */
 function callPickNext(c, sp, spoke){
-  var done = c.turnSpk || [], left = callActive(c).filter(function(m){ return m !== sp && done.indexOf(m) < 0; });
-  if (!left.length) return null;
+  var done = c.turnSpk || [], oth = callActive(c).filter(function(m){ return m !== sp; });
+  var left = oth.filter(function(m){ return done.indexOf(m) < 0; });
+  if (!oth.length) return null;
   var named = callNamed(c).filter(function(m){ return left.indexOf(m) >= 0; });
   if (named.length) return named[0];
-  if (!spoke) return left[0];
-  return Math.random() < 0.65 ? left[Math.floor(Math.random() * left.length)] : null;
+  if (!spoke) return left[0] || null;
+  /* spoken to by name: they answer, even if they already had a turn */
+  var to = callAddressed(c, sp); if (to.length) return to[0];
+  if (left.length) return Math.random() < 0.8 ? left[Math.floor(Math.random() * left.length)] : null;
+  /* everyone has had a say: now and then one answers back, more often after a question */
+  var last = c.hist[c.hist.length - 1], q = last && /\?["'\u201d\u2019)]*\s*$/.test(String(last.content || ""));
+  return Math.random() < (q ? 0.55 : 0.3) ? oth[Math.floor(Math.random() * oth.length)] : null;
 }
 function callChimeNote(c, prev, nx, spoke){
   var u = userName(), p = prev.ch.name.split(/\s+/)[0];
   if (!spoke) return "[" + u + " is waiting for an answer: reply to what they just said.]";
   if (callNamed(c).indexOf(nx) >= 0) return "[" + u + " was talking to you as well just now. " + p + " has answered; now it is your turn to answer them.]";
-  return "[" + p + " just said that. If you would naturally jump in here — a reaction, your own take, a joke, a question to " + p + " or to " + u + " — do it in a few words. If it is not your moment, answer only [quiet].]";
+  if (callAddressed(c, prev).indexOf(nx) >= 0) return "[" + p + " just said that to you. Answer " + p + " the way you would on a group call — a sentence or two.]";
+  return "[" + p + " just said that. Jump in the way you naturally would on a group call: react to " + p + ", agree or push back, tease, add your own take, or ask " + p + " or " + u + " something — a sentence or two, talking to " + p + " directly when it fits. Only if you would genuinely have nothing to add, answer [quiet].]";
 }
 function callGroupNote(c, sp){
   var u = userName(), oth = callActive(c).filter(function(m){ return m !== sp; });
@@ -13156,7 +13206,8 @@ function callGroupNote(c, sp){
     p += "- " + o.name + (o.rel ? ": " + u + "'s " + o.rel : o.tag ? ": " + fill(o.tag, o) : "") + (r ? "; to you, your " + relWord(r.type, o) : "") + "\n";
   });
   return p + "In the conversation, " + u + "'s lines and everyone else's are marked with the speaker's name; your own lines are unmarked. Speak only as yourself: never write anyone else's lines, never put your name in front of what you say, and never describe what the others are doing.\n" +
-    "Make it a real group conversation: talk to " + u + " and to the others, by name when it fits; react to what they say, tease, agree or disagree, ask them things. Keep your turns short — a sentence or two — since the line is shared.\n" +
+    "Make it a real group conversation: talk to " + u + " and to the others, by name when it fits; react to what they say, tease, agree or disagree, ask them things. " +
+    "Talk with the others, not only to " + u + ": it is natural for a few lines to go back and forth between you and them before " + u + " says anything. Keep your turns short — a sentence or two — since the line is shared.\n" +
     "When something was plainly meant for someone else, leave it to them and answer only [quiet]. If you have to go, say a quick goodbye and put [hangup] at the very end: you drop off the call and the others stay on.";
 }
 function callJoinNote(c, m){
@@ -13166,7 +13217,58 @@ function callJoinNote(c, m){
 }
 function callCastPaint(c){
   if (CALL !== c) return;
-  $("call-name").textContent = callNames(callActive(c).map(function(m){ return m.ch; })) || c.ch.name;
+  var act = callActive(c), on = callGroup(c) && act.length > 1, g = $("call-grid");
+  $("call-name").textContent = callNames(act.map(function(m){ return m.ch; })) || c.ch.name;
+  c.queue = (c.queue || []).filter(function(m){ return !m.gone; });
+  $("v-call").classList.toggle("grp", on);
+  if (!on) { g.innerHTML = ""; return; }
+  g.style.setProperty("--cg", (act.length < 3 ? 104 : act.length < 4 ? 88 : 72) + "px");
+  g.innerHTML = act.map(function(m){
+    return '<button class="cgt" data-id="' + esc(m.ch.id) + '" aria-label="' + esc(m.ch.name) + '"><span class="cgav"><i class="glow"></i><i class="arc"></i>' +
+      avatarEl(m.ch) + '<span class="qn"></span></span><small>' + esc(m.ch.name.split(/\s+/)[0]) + '</small></button>';
+  }).join("");
+  g.querySelectorAll(".cgt").forEach(function(b){ b.onclick = function(){ callTap(b.dataset.id); }; });
+}
+/* each frame: who is talking (lifted, glowing with their voice), who is thinking, and the queue */
+function callGridTick(c, st){
+  var g = $("call-grid"); if (!g || !g.firstChild || !callGroup(c)) return;
+  var talk = st === "speaking" ? c.shown || c.cast[0] : null;
+  var think = c.busy && c.thinkSp && c.thinkSp !== talk ? c.thinkSp : null, q = c.queue || [];
+  for (var b = g.firstChild; b; b = b.nextSibling) {
+    var m = callMember(c, b.dataset.id); if (!m) continue;
+    var on = m === talk, k = q.indexOf(m);
+    if (b.classList.contains("on") !== on) b.classList.toggle("on", on);
+    if (b.classList.contains("think") !== (m === think)) b.classList.toggle("think", m === think);
+    if (b.classList.contains("q") !== (k >= 0)) b.classList.toggle("q", k >= 0);
+    if (k >= 0 && b.qk !== k) { b.qk = k; b.querySelector(".qn").textContent = String(k + 1); }
+    if (on) b.style.setProperty("--l", (c.vizLvl || 0).toFixed(3)); else if (b.style.getPropertyValue("--l") !== "0") b.style.setProperty("--l", "0");
+  }
+  /* someone waiting in the queue speaks once the line is free */
+  if (q.length && callLineFree(c) && Date.now() - (c.qTry || 0) > 300) { c.qTry = Date.now(); callServe(c, q.shift(), null, true); }
+}
+function callLineFree(c){ return c.live && c.el && !c.busy && !c.listen && !callSpeaking() && !c.srcs.length && !c.userLine && !c.hangT; }
+/* a tap on someone's picture: they speak next, or join the queue; a second tap takes them out of it */
+function callTap(id){
+  var c = CALL; if (!c || !c.live || !c.el) return;
+  var m = callMember(c, id); if (!m || m.gone) return;
+  var q = c.queue = c.queue || [], k = q.indexOf(m);
+  if (k >= 0) { q.splice(k, 1); L("call", m.ch.name + " taken out of the queue"); return; }
+  if (!c.listen && !q.length && callLineFree(c)) { callServe(c, m, null, true); return; }
+  q.push(m);
+  L("call", m.ch.name + " queued to speak (" + q.length + " waiting)");
+  if (c.listen) toast(m.ch.name.split(/\s+/)[0] + " goes next");
+}
+/* the user asked to hear from them: a fresh round, so the others may react after */
+function callServe(c, m, prev, fresh){
+  if (!m || m.gone) return;
+  if (fresh) c.turnSpk = [];
+  var u = userName(), last = null;
+  for (var i = c.hist.length - 1; i >= 0; i--) if (!c.hist[i].ev && c.hist[i].content !== "[quiet]") { last = c.hist[i]; break; }
+  var who = !last ? "" : last.role === "user" ? u : ((getChar(last.by) || c.ch).name.split(/\s+/)[0]);
+  L("call", "you asked to hear from " + m.ch.name);
+  ecallReply("[" + u + " wants to hear from you now. " + (who && last.by !== m.ch.id ? who + " spoke last. " : "") +
+    "Jump in the way you would on a group call: react to what was just said, give your own take, or ask one of them something — a sentence or two. Do not mention being asked.]",
+    m, (c.queue || []).length ? 0 : 1, true);
 }
 /* bring a character onto the call */
 function callJoin(c, ch){
@@ -13257,6 +13359,7 @@ function ecallReply(note, sp, chain, chime){
   /* a turn of the user's (or a nudge) starts a fresh round: who answers, and how many may chime in after */
   if (chain === undefined) { chain = grp && !c.listen ? callChainLen(c) : 0; c.turnSpk = []; }
   (c.turnSpk = c.turnSpk || []).push(sp);
+  c.thinkSp = sp;
   var host = !c.cast || sp === c.cast[0];
   var my = ++c.gen, convo = getConvo(c.id), spConvo = host ? convo : (getConvo(sp.id) || convo);
   c.askAt = Date.now(); c.heard = true; c.replyLine = null; c.replyHist = null; c.said = []; c.midResp = false; c.prevSaid = "";
@@ -13305,6 +13408,8 @@ function ecallReply(note, sp, chain, chime){
   function finish(){
     if (my !== c.gen || CALL !== c) return;
     c.busy = false; c.turns++; c.userLine = null; c.userHeld = "";
+    /* the words answered early are done with: the listener's next words in the same stretch are new */
+    if (c.early) { c.segSkip = (c.segSkip || 0) + c.early.words; c.early = null; }
     var raw = st.raw.replace(/\[quiet\]/gi, "").trim(), hang = /\[hang\s*up\]|\[hangup\]/i.test(raw);
     raw = raw.replace(/\[hang\s*up\]|\[hangup\]/gi, "").trim();
     if (selfRe) raw = raw.replace(selfRe, "").replace(selfMid, "$1").trim();
@@ -13319,8 +13424,9 @@ function ecallReply(note, sp, chain, chime){
       c.hangT = setInterval(function(){ if (CALL !== c) { clearInterval(c.hangT); return; } if (!callSpeaking()) { clearInterval(c.hangT); callStatus(sp.ch.name + " hung up"); endCall(); } }, 200);
       return;
     }
-    /* someone else on the line may answer too, or answer instead */
-    if (grp && !c.listen && chain > 0) {
+    /* someone the user tapped speaks first; otherwise someone else on the line may answer too, or answer instead */
+    if (grp && !c.listen && (c.queue || []).length) callServe(c, c.queue.shift());
+    else if (grp && !c.listen && chain > 0) {
       var nx = callPickNext(c, sp, spoke);
       if (nx) ecallReply(callChimeNote(c, sp, nx, spoke), nx, chain - 1, true);
     }
@@ -13465,12 +13571,71 @@ function ecallOpenEnded(t){
   var w = t.replace(/[.\s]+$/, "").split(/\s+/).pop().replace(/[^a-z']/g, "");
   return /^(and|but|or|so|because|cause|cuz|if|when|while|then|that|which|who|the|a|an|to|of|for|with|in|on|at|my|your|i|we|is|was|are|like|um|uh|er|hmm|well|also|plus|though|although|until|unless|about|from|into|i'm|it's|its|just)$/.test(w);
 }
+/* Knowing when they have finished. The listener only closes a turn after a stretch of silence,
+   and a TV or a busy room can keep that silence from ever arriving. So the app also watches
+   for itself: once the words have stopped changing and their voice has dropped away, it
+   answers without waiting. If they turn out to be carrying on, the early answer is dropped
+   and the turn goes on. */
+function callWords(t){ return String(t || "").trim().split(/\s+/).filter(function(w){ return /[\p{L}\p{N}]/u.test(w); }); }
+function callSkipWords(t, n){
+  if (!n) return String(t || "").trim();
+  var parts = String(t || "").trim().split(/\s+/), i = 0;
+  while (i < parts.length && n > 0) { if (/[\p{L}\p{N}]/u.test(parts[i])) n--; i++; }
+  return parts.slice(i).join(" ");
+}
+function callEndWatch(c){
+  clearTimeout(c.endT);
+  if (c.listen || !c.live) return;
+  c.endT = setTimeout(function tick(){
+    if (CALL !== c || !c.userLine || c.early || c.busy || c.muted || c.listen) return;
+    var open = ecallOpenEnded(c.userLine.text || "");
+    var settle = {patient: 1300, normal: 850, eager: 600}[agEager()] + (open ? 700 : 0);
+    if (Date.now() - (c.partAt || 0) >= settle && Date.now() - (c.voxAt || 0) >= 350) callEarlyCommit(c, Date.now() - (c.partAt || 0));
+    else c.endT = setTimeout(tick, 120);
+  }, 200);
+}
+function callEarlyCommit(c, ms){
+  var seg = (c.partSeg || "").trim();
+  if (!seg || c.early || c.busy || callIsEcho(c, seg) || callWords(seg).length < 1) return;
+  var lastH = c.hist[c.hist.length - 1], h, base = "";
+  if (lastH && lastH.role === "user" && !lastH.ev) { base = lastH.content; lastH.content += " " + seg; h = lastH; }
+  else c.hist.push(h = {role: "user", content: seg});
+  c.early = {words: callWords(seg).length, h: h, base: base};
+  c.earlyN = (c.earlyN || 0) + 1;
+  L("call", "you sounded finished (" + (ms / 1000).toFixed(1) + " s with no new words) — answering without waiting for the listener");
+  clearTimeout(c.holdT);
+  ecallReply();
+  ecallTidy(c, h, h.content);
+}
+/* they went on talking after an early answer began */
+function callEarlyUndo(c){
+  var e = c.early; c.early = null; if (!e) return;
+  ecallInterrupt();
+  var k = c.hist.indexOf(e.h);
+  if (k === c.hist.length - 1) {
+    /* nothing of the answer was heard: it is still the one turn they are speaking */
+    if (e.base) e.h.content = e.base; else c.hist.splice(k, 1);
+  } else {
+    /* some of it was heard: what they say now is a turn of its own */
+    c.segSkip = (c.segSkip || 0) + e.words; c.userLine = null; c.userHeld = "";
+  }
+  c.earlyUndone = (c.earlyUndone || 0) + 1;
+  L("call", "you were still talking — the early answer was dropped");
+}
 function ecallEvent(ev){
   var c = CALL; if (!c) return;
   var t = String(ev.message_type || ev.type || ""), text = String(ev.text || ev.transcript || "").trim();
   if (t === "session_started") { ecallLive(); }
   else if (t === "partial_transcript") {
     if (text.length < 3 || callIsEcho(c, text)) return;
+    text = callSkipWords(text, c.segSkip || 0); if (!text) return;
+    if (c.early) {
+      /* the same words again, or one more: the answer already on its way stands */
+      if (callWords(text).length <= c.early.words + 1) return;
+      var full = ev.text || ev.transcript || "";
+      callEarlyUndo(c);
+      text = callSkipWords(String(full).trim(), c.segSkip || 0); if (!text) return;
+    }
     /* mid-sentence, a sound only dips the voice; it takes real words to stop it */
     if (callSpeaking() && !ecallReal(c, text)) { ecallDuck(c); return; }
     c.nudged = false; c.quietAt = 0;
@@ -13478,10 +13643,22 @@ function ecallEvent(ev){
     ecallInterrupt();
     if (!c.userLine) { c.userLine = {who: "me", id: "u" + Date.now(), text: ""}; c.lines.push(c.userLine); }
     c.userLine.text = ((c.userHeld ? c.userHeld + " " : "") + text).trim(); callCaption(); callStatus("Listening");
+    if (c.partSeg !== text) { c.partSeg = text; c.partAt = Date.now(); }
+    callEndWatch(c);
   }
   else if (/^committed_transcript/.test(t)) {
     if (!text || (c.lastCommit === text && Date.now() - c.lastCommitAt < 1500)) return;   // both the plain and the timestamped form may arrive
     c.lastCommit = text; c.lastCommitAt = Date.now();
+    clearTimeout(c.endT); c.partSeg = "";
+    var skip = c.segSkip || 0; c.segSkip = 0;
+    text = callSkipWords(text, skip);
+    if (c.early) {
+      /* the pause only confirmed what is already being answered */
+      if (callWords(text).length <= c.early.words + 1) { c.early = null; return; }
+      callEarlyUndo(c);
+      text = callSkipWords(text, c.segSkip || 0); c.segSkip = 0;
+    }
+    if (!text) return;
     if (callIsEcho(c, text)) { c.echoes = (c.echoes || 0) + 1; L("call", "ignored their own voice coming back: “" + clip(text, 60) + "”"); return; }
     if (callSpeaking() && !ecallReal(c, text)) {
       /* a stray word or the room: carry on with the thought */
@@ -13837,7 +14014,7 @@ function callGate(c, f){
   if (callSpeaking()) thr += 4;                       // cutting in takes a real voice, not a cough across the room
   var loud = db > thr, out = [];
   if (loud) {
-    g.hold = 1.0;                                     // whole phrases stay intact: quiet syllables and pauses ride through
+    g.hold = 0.7;                                     // whole phrases stay intact: quiet syllables and short pauses ride through
     if (g.voice == null) g.voice = db; else g.voice += (db - g.voice) * (db > g.voice ? 0.3 : 0.02);
   } else {
     g.hold -= dt;
@@ -13856,6 +14033,7 @@ function agEager(){ var e = xai().agEager; return e === "patient" || e === "eage
 function callScreen(ch){
   var hd = document.querySelector("#v-call .callhead");
   if (hd) hd.textContent = "Voice call";
+  $("v-call").classList.remove("grp"); $("call-grid").innerHTML = "";
   $("v-call").dataset.state = "connecting"; $("call-pill-ic").textContent = "call"; $("call-pill-tx").textContent = "Connecting";
   $("call-mute-tx").textContent = "Mute";
   setAvatar($("call-av"), ch);
@@ -13909,7 +14087,7 @@ function endCall(keepOpen){
   L("call", "call with " + (callGroup(c) ? callNames(c.cast.map(function(m){ return m.ch; })) + " (group)" : c.ch.name) + ": " + Math.floor(secsOn / 60) + "m" + ("0" + secsOn % 60).slice(-2) + ", " + c.turns + " replies" +
     (lat.length ? ", replies started in " + (med / 1000).toFixed(1) + " s typically (slowest " + (lat[lat.length - 1] / 1000).toFixed(1) + " s)" : "") +
     ", interrupted " + c.cuts + " time" + (c.cuts === 1 ? "" : "s") + ", audio ran dry " + (c.gaps || 0) + "x" + (xai().callHQ ? ", headphones sound" : "") + callEchoText(c) +
-    (c.echoes ? ", ignored their own words coming back " + c.echoes + "x" : "") + (c.el ? " — talked through " + (c.passed || 0) + " stray sound(s), dipped " + (c.ducks || 0) + " time(s)" : "") +
+    (c.echoes ? ", ignored their own words coming back " + c.echoes + "x" : "") + (c.el ? " — talked through " + (c.passed || 0) + " stray sound(s), dipped " + (c.ducks || 0) + " time(s), answered before the listener's pause " + (c.earlyN || 0) + "x (" + (c.earlyUndone || 0) + " dropped: you were still talking)" : "") +
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
     (" — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3, 44.1 kHz)" : " (raw, " + (c.pcmRate || 24000) + " Hz)") + (xai().elMatch != null ? ", match set to " + elMatch() : ", the voice’s own saved settings") + (voiceSteady(c.ch) && !EL_NOVS ? ", steady accent (stability " + elStab(EL_MODEL) + ")" : "") + ", " + c.chars + " characters spoken" +
         ", " + (c.cues || 0) + " delivery cues written" + (elTagsOK() ? "" : " — but this voice model can’t act them (only v3 models do), so they were dropped") +
