@@ -1,6 +1,6 @@
 {
-  "versionCode": 332,
-  "versionName": "1.0.17",
+  "versionCode": 333,
+  "versionName": "1.0.18",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Accents stay put on calls: a new Accent & tone setting on each character's voice keeps the voice steady line to line, on by default for voices described with an accent. Switch it to Natural for a more expressive voice."
+  "notes": "Group calls: add more characters to a call with the Add button, and they all hear and can answer. Natural call mode is gone; every call uses the regular voice pipeline. A character's calendar and daily routine now agree, so a day off or a trip replaces work or school. New optional Venice pictures: add a Venice key under Settings, Change model, Images · Venice to try it instead of Grok."
 }
