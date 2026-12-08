@@ -3197,62 +3197,65 @@ function veniceGenerate(body){
       return imgs.map(function(b){ return /^data:/.test(b) ? b : "data:image/jpeg;base64," + b; });
     });
 }
-/* Venice's edit model takes a short prompt, so a picture whose full prompt
-   (the one Grok gets) runs over the model's limit is asked for in fewer words.
-   What matters most goes first and is cut last: who is who in the reference
-   photos, the scene and pose, and what they have on; then the place; the
-   camera and style lines are shortened; the weather goes first. Only if the
-   scene itself is still too long is it cut, at a word, and what they wear
-   is kept whole. */
-function veniceShortWear(t){
-  return String(t || "")
-    .replace(/\s*The reference pictures show who they are[^.]*?:\s*dress them in this outfit, not the clothes from the references\./, " Dress them in this, not the clothes in the references.")
-    .replace(/\s*Their clothes are exactly as described here, not the ones in the reference pictures\./, " Clothes as described, not the ones in the references.");
-}
-function veniceCompact(o, limit){
-  var ch = o.ch, mate = o.mate, plan = o.plan, drawn = o.drawn, note = o.styleNote;
-  var cn = String(ch.name || "").split(/\s+/)[0], mn = mate ? String(mate.name || "").split(/\s+/)[0] : "";
-  var span = function(a, b){ return a === b ? "Reference photo " + a : "Reference photos " + a + "–" + b; };
-  var same = drawn ? "character, drawn in the same art style" : "person";
-  var head = "";
-  if (plan.nMine && plan.nTheirs)
-    head = span(1, plan.nMine) + ": " + cn + (o.isSelfie ? ", taking the selfie" : "") + ". " +
-      span(plan.nMine + 1, plan.nMine + plan.nTheirs) + ": " + mn + ". Each keeps their own face, hair, skin tone and build; don't blend or swap them. ";
-  else if (plan.nTheirs)
-    head = span(1, plan.nTheirs) + ": " + mn + ", the same " + same + ". ";
-  else if (plan.faces)
-    head = "The same " + same + " as in " + span(1, plan.faces).toLowerCase() + ". ";
-  if (mate && !plan.nTheirs) { var lk = lookOf(mate); head += mn + " is in the picture too" + (lk ? ": " + clip(lk, 180) : "") + ". "; }
+/* Venice gets a prompt of its own, written short: its edit model refuses
+   anything over 1500 characters, and it works from the reference images, so
+   the words only need to say who is in which image and what is happening.
+   People are named by their image, not described again. Kept whole: who is
+   who, the scene and pose, what each person wears, and their age. Only if the
+   result is still over the limit do the weather, the style words and the
+   place line shrink, and as a last resort the scene is cut at a word, with
+   the outfit and age kept. Grok's own, longer prompt is untouched. */
+var VEN_WEAR_TAIL = /\s*The reference pictures show who they are[^.]*?:\s*dress them in this outfit, not the clothes from the references\./;
+var VEN_OWN_CLOTHES = /\s*Their clothes are exactly as described here, not the ones in the reference pictures\./;
+function veniceBrief(o, limit){
+  var ch = o.ch, mate = o.mate, plan = o.plan || {nMine: 0, nTheirs: 0, faces: 0, locs: []}, drawn = o.drawn, note = o.styleNote;
+  var cn = String(ch.name || "").split(/\s+/)[0] || "They", mn = mate ? String(mate.name || "").split(/\s+/)[0] : "";
+  var img = function(a, b){ return a === b ? "image " + a : "images " + a + "–" + b; };
+  var nl = (plan.locs || []).length, at = plan.faces + 1;
+  /* who is in which image */
+  var roles = "";
+  if (plan.nMine) roles += cn + " is in " + img(1, plan.nMine) + ". ";
+  if (plan.nTheirs) roles += mn + " is in " + img(plan.nMine + 1, plan.nMine + plan.nTheirs) + ". ";
+  if (plan.nMine && plan.nTheirs) roles += "Keep each one's own face, hair and build; don't blend them. ";
+  else if (plan.faces) roles += "Keep that exact " + (drawn ? "character" : "face, hair and build") + ". ";
+  if (mate && !plan.nTheirs) { var lk = lookOf(mate); roles += mn + " is in the picture too" + (lk ? ": " + clip(lk, 160) : "") + ". "; }
+  /* the shot */
+  var cam = o.isSelfie && !o.mirror ? "Front-camera selfie at arm's length, " + cn + " looking into the lens, no phone in view. "
+    : o.isFront ? "Casual front-camera shot. " : "";
+  var look = drawn ? "Drawn like the reference images, not a photo: " + clip(styleWords(note), 120) + ". " : "";
+  var lookShort = drawn ? "Drawn like the reference images, not a photo. " : "";
+  /* what happens, and what they wear */
+  var sc = String(o.desc || ""), own = VEN_OWN_CLOTHES.test(sc), wear = "", w = sc.indexOf(WEAR_MARK);
+  sc = sc.replace(VEN_WEAR_TAIL, "").replace(VEN_OWN_CLOTHES, "");
+  if (w >= 0) { wear = sc.slice(w + WEAR_MARK.length).trim(); sc = sc.slice(0, w); }
+  sc = endStop(sc.trim()); sc = sc.charAt(0).toUpperCase() + sc.slice(1);
+  if (wear) wear = cn + " wears " + endStop(wear.replace(/[.\s]+$/, "")).replace(/\.$/, "") + (plan.nMine ? ", not the clothes in the images. " : ". ");
+  else if (own) wear = "Clothes exactly as described" + (plan.faces ? ", not the ones in the images. " : ". ");
   var mo = null;
-  try { mo = mate && !clothesIn(o.desc) && !showsNudity(o.desc) ? currentOutfit(mate) : null; } catch (e) { mo = null; }
-  var mateWear = mo ? mn + " is wearing " + endStop(clip(mo.desc, 200)) + " " : "";
-  var cam = o.isSelfie && !o.mirror ? "A phone selfie from the front camera at arm's length, looking into the lens; no phone in the picture. "
-    : o.isFront ? "Casual front-camera framing. " : "";
-  var look = note ? (drawn ? "Drawn in this style, like the references, not a photo: " + clip(styleWords(note), 160) + ". "
-    : "Same photographic look as their other photos. ") : "";
-  var lookShort = note && drawn ? "Drawn in the references' art style, not a photo. " : "";
-  var nl = plan.locs.length;
-  var place = nl ? (nl > 1 ? "The last " + nl + " reference photos show" : "The last reference photo shows") + " the place, " + clip(o.locName, 80) +
-    ": set the picture there from a new angle, without the people in it. " : "";
-  var placeShort = nl ? "Background: the place in the last reference photo" + (nl > 1 ? "s" : "") + ". " : "";
-  var wx = o.wx ? String(o.wx).trim() + " " : "";
-  /* the scene, split into what happens and what they wear */
-  var sc = veniceShortWear(o.scene), wear = "", at = sc.indexOf(WEAR_MARK);
-  if (at >= 0) { wear = sc.slice(at).trim(); sc = sc.slice(0, at); }
-  sc = endStop(sc.trim()) + " ";
-  wear = wear ? endStop(wear) + " " : "";
-  var build = function(c, l, p, w){ return (head + c + l + "Scene: " + sc + wear + mateWear + p + w).replace(/\s+/g, " ").trim(); };
-  var steps = [[cam, look, place, wx], [cam, look, place, ""], [cam, lookShort, place, ""], [cam, lookShort, placeShort, ""],
-               ["", lookShort, placeShort, ""]];
+  try { mo = mate && !o.overridden && !clothesIn(o.desc) && !showsNudity(o.desc) ? currentOutfit(mate) : null; } catch (e) { mo = null; }
+  if (mo) wear += mn + " wears " + endStop(clip(mo.desc, 160));
+  var ages = "";
+  if (o.isMature) {
+    var ag = function(c){ var a = parseInt((c && c.age) || "", 10); return a >= 18 && a < 120 ? a : 0; };
+    var a1 = ag(ch), a2 = mate ? ag(mate) : 0;
+    ages = (a1 ? cn + " is " + a1 : "") + (mate && a2 ? (a1 ? ", " : "") + mn + " is " + a2 : "");
+    ages = ages ? ages + "; everyone shown is clearly an adult. " : "Everyone shown is clearly an adult in their mid-twenties or older. ";
+  }
+  var place = nl ? "Set it at the place in " + img(at, at + nl - 1) + (o.locName ? " (" + clip(o.locName, 60) + ")" : "") +
+    ", from a new angle, without the people in " + (nl > 1 ? "them" : "it") + ". " : "";
+  var placeShort = nl ? "Background: the place in " + img(at, at + nl - 1) + ". " : "";
+  var wm = /conditions outside at this moment:\s*([^.]+)\./i.exec(String(o.wx || ""));
+  var wx = wm ? "Outside: " + wm[1].trim() + ". " : "";
+  var build = function(l, p, x, scene){ return (roles + cam + l + scene + " " + wear + " " + ages + p + x).replace(/\s+/g, " ").trim(); };
+  var steps = [[look, place, wx], [look, place, ""], [lookShort, place, ""], [lookShort, placeShort, ""]];
   for (var i = 0; i < steps.length; i++) {
-    var t = build.apply(null, steps[i]);
+    var t = build(steps[i][0], steps[i][1], steps[i][2], sc);
     if (t.length <= limit) return t;
   }
-  /* still too long: cut the scene itself, at a word, keeping the rest */
-  var rest = build("", lookShort, placeShort, "").length - sc.length;
-  var room = limit - rest - 2;
-  if (room > 80) { sc = sc.slice(0, room).replace(/\s+\S*$/, "") + "… "; return build("", lookShort, placeShort, ""); }
-  return build("", lookShort, placeShort, "").slice(0, limit);
+  /* last resort: cut the scene at a word; who, the clothes and the ages stay */
+  var room = limit - build(lookShort, placeShort, "", "").length - 2;
+  if (room > 80) return build(lookShort, placeShort, "", sc.slice(0, room).replace(/\s+\S*$/, "") + "…");
+  return build(lookShort, placeShort, "", sc).slice(0, limit);
 }
 function veniceImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
@@ -3279,15 +3282,13 @@ function veniceImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverr
         var model = refs.length ? veniceEModel() : veniceGModel(), limit = venicePromptLimit(model);
         var prompt = refs.length ? plan.text
           : scene + (mate && lookOf(mate) ? " " + mate.name.split(/\s+/)[0] + " is in the picture too: " + lookOf(mate) : "");
-        if (prompt.length > limit) {
-          var full = prompt.length;
-          prompt = promptOverride != null ? prompt.slice(0, limit).replace(/\s+\S*$/, "")
-            : veniceCompact({ch: ch, mate: mate, plan: plan, drawn: drawn, styleNote: styleNote, isSelfie: isSelfie, isFront: isFront,
-                mirror: isSelfie && /\bmirror\b|\breflection\b/i.test(desc), desc: desc, locName: locName, wx: wxForPhoto(ch),
-                scene: isSelfie ? endStop(isMature ? adultDesc(selfieDesc(desc).text, ch) : selfieDesc(desc).text)
-                  : endStop(isMature ? adultDesc(desc, ch) : desc)}, limit);
-          L("img", "prompt shortened for " + model + ": " + full + " → " + prompt.length + " characters (its limit is " +
-            (VENICE_PLIM[model] || VENICE_PLIM_DEFAULT) + ")", true);
+        if (promptOverride == null)
+          prompt = veniceBrief({ch: ch, mate: mate, plan: plan, drawn: drawn, styleNote: styleNote, isSelfie: isSelfie, isFront: isFront,
+            isMature: isMature, mirror: isSelfie && /\bmirror\b|\breflection\b/i.test(desc),
+            desc: isSelfie ? selfieDesc(desc).text : desc, locName: locName, wx: wxForPhoto(ch)}, limit);
+        else if (prompt.length > limit) {
+          L("img", "edited prompt cut to " + model + "'s limit: " + prompt.length + " → " + limit + " characters", true);
+          prompt = prompt.slice(0, limit).replace(/\s+\S*$/, "");
         }
         var hit = minorHit(prompt) || minorHit(desc);
         if (hit) { stop(hit); return; }
