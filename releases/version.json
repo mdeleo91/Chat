@@ -1,6 +1,6 @@
 {
-  "versionCode": 339,
-  "versionName": "1.0.24",
+  "versionCode": 340,
+  "versionName": "1.0.25",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "When a picture would be nude, the character now wears a micro bikini instead of a string bikini. Pictures are still Grok only."
+  "notes": "In a group chat, tapping Send with nothing typed now opens a cleaner \"Who speaks next?\" list with each person's picture, name and online status, plus an Anyone option."
 }
