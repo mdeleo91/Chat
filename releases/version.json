@@ -1,6 +1,6 @@
 {
-  "versionCode": 335,
-  "versionName": "1.0.20",
+  "versionCode": 336,
+  "versionName": "1.0.21",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "The Venice picture setting is saved now, so the app keeps using Venice after it restarts. Paste your Venice key and tick Use Venice for pictures once more after updating."
+  "notes": "Venice pictures keep the art style now: Venice gets the full art style first and again at the end, and drawn characters use all 3 reference pictures for themselves, with the place described in words."
 }
