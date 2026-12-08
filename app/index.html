@@ -3222,8 +3222,14 @@ function veniceBrief(o, limit){
   /* the shot */
   var cam = o.isSelfie && !o.mirror ? "Front-camera selfie at arm's length, " + cn + " looking into the lens, no phone in view. "
     : o.isFront ? "Casual front-camera shot. " : "";
-  var look = drawn ? "Drawn like the reference images, not a photo: " + clip(styleWords(note), 120) + ". " : "";
-  var lookShort = drawn ? "Drawn like the reference images, not a photo. " : "";
+  /* the art style goes first and in full, as Grok gets it: an edit model weighs the opening most */
+  var faceImgs = plan.faces ? img(1, plan.faces) : "the reference images";
+  var styleFull = function(n){ return drawn
+    ? "ART STYLE: " + clip(styleWords(note), n) + ". Draw the whole picture, background included, exactly in the art style of " + faceImgs + ". Not a photograph, no photorealism. "
+    : note ? "Same photographic look as " + faceImgs + ": " + clip(styleWords(note), Math.min(n, 200)) + ". " : ""; };
+  var look = styleFull(420), lookMid = styleFull(200);
+  var lookShort = drawn ? "Drawn exactly in the art style of " + faceImgs + ", not a photo. " : "";
+  var tail = drawn ? " Keep that drawn art style everywhere." : "";
   /* what happens, and what they wear */
   var sc = String(o.desc || ""), own = VEN_OWN_CLOTHES.test(sc), wear = "", w = sc.indexOf(WEAR_MARK);
   sc = sc.replace(VEN_WEAR_TAIL, "").replace(VEN_OWN_CLOTHES, "");
@@ -3242,19 +3248,24 @@ function veniceBrief(o, limit){
     ages = ages ? ages + "; everyone shown is clearly an adult. " : "Everyone shown is clearly an adult in their mid-twenties or older. ";
   }
   var place = nl ? "Set it at the place in " + img(at, at + nl - 1) + (o.locName ? " (" + clip(o.locName, 60) + ")" : "") +
-    ", from a new angle, without the people in " + (nl > 1 ? "them" : "it") + ". " : "";
-  var placeShort = nl ? "Background: the place in " + img(at, at + nl - 1) + ". " : "";
+    ", from a new angle, without the people in " + (nl > 1 ? "them" : "it") + (drawn ? ", redrawn in the art style, not copied as a photo" : "") + ". "
+    : o.locName ? "Set it at " + clip(o.locName, 60) + ". " : "";
+  var placeShort = nl ? "Background: the place in " + img(at, at + nl - 1) + (drawn ? ", redrawn in the art style" : "") + ". "
+    : o.locName ? "At " + clip(o.locName, 40) + ". " : "";
   var wm = /conditions outside at this moment:\s*([^.]+)\./i.exec(String(o.wx || ""));
   var wx = wm ? "Outside: " + wm[1].trim() + ". " : "";
-  var build = function(l, p, x, scene){ return (roles + cam + l + scene + " " + wear + " " + ages + p + x).replace(/\s+/g, " ").trim(); };
-  var steps = [[look, place, wx], [look, place, ""], [lookShort, place, ""], [lookShort, placeShort, ""]];
+  var build = function(l, p, x, scene){ return (l + roles + cam + scene + " " + wear + " " + ages + p + x + tail).replace(/\s+/g, " ").trim(); };
+  /* when it runs long the weather and the place go first, then the scene is cut; the style is shortened last */
+  var steps = [[look, place, wx], [look, place, ""], [look, placeShort, ""]];
   for (var i = 0; i < steps.length; i++) {
     var t = build(steps[i][0], steps[i][1], steps[i][2], sc);
     if (t.length <= limit) return t;
   }
-  /* last resort: cut the scene at a word; who, the clothes and the ages stay */
-  var room = limit - build(lookShort, placeShort, "", "").length - 2;
-  if (room > 80) return build(lookShort, placeShort, "", sc.slice(0, room).replace(/\s+\S*$/, "") + "…");
+  var looks = [look, lookMid, lookShort];
+  for (var j = 0; j < looks.length; j++) {
+    var room = limit - build(looks[j], placeShort, "", "").length - 2;
+    if (room > 160 || j === looks.length - 1 && room > 80) return build(looks[j], placeShort, "", sc.length <= room ? sc : sc.slice(0, room).replace(/\s+\S*$/, "") + "…");
+  }
   return build(lookShort, placeShort, "", sc).slice(0, limit);
 }
 function veniceImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
@@ -3276,7 +3287,7 @@ function veniceImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverr
       veniceMaxImages(veniceEModel()).then(function(cap){
         var drawn = styleDrawn(styleNote);
         var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, styleNote, isSelfie);
-        var plan = photoRefPlan({ch: ch, mate: mate, mine: mine, theirs: theirs, locs: pics.slice(0, 2), locName: locName,
+        var plan = photoRefPlan({ch: ch, mate: mate, mine: mine, theirs: theirs, locs: drawn ? [] : pics.slice(0, 2), locName: locName,
           scene: scene, drawn: drawn, isSelfie: isSelfie, overridden: promptOverride != null, cap: cap});
         var refs = plan.refs, nl = plan.locs.length;
         var model = refs.length ? veniceEModel() : veniceGModel(), limit = venicePromptLimit(model);
