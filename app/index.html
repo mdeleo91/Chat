@@ -665,6 +665,12 @@
   .dchips{display:flex;justify-content:space-between;gap:4px}
   .dchip{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--card);
     color:var(--mist);font-size:12.5px;font-weight:700;cursor:pointer;padding:0;font-family:inherit}
+  .ochips{display:flex;flex-wrap:wrap;gap:6px}
+  .ochip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  .ochip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .lrow.wd .lm b{white-space:normal;font-weight:500;font-size:13.5px;line-height:1.35}
+  .lrow.wdh{cursor:pointer}
+  .lrow.wdh .lm b{font-weight:700}
   .dchip.on{background:var(--acc);border-color:var(--acc);color:#fff}
   /* insert bar that rides above the keyboard while a profile field has focus */
   .macrobar{position:absolute;left:0;right:0;bottom:0;display:none;gap:8px;align-items:center;
@@ -1271,6 +1277,15 @@ div.vpick{justify-content:center}
         <div class="phint">One picture per slot, of {{char}} alone. These decide how they look in every picture; the two face slots matter most and are the only ones used when they appear in someone else's photo. A whole character sheet works poorly here — crop single poses out of it. Fictional or AI-generated only — never a real person.</div>
         <div class="refrow" id="nc-refs"></div></div>
       <input type="file" accept="image/*" id="nc-ref-file" style="display:none">
+      <div class="field lfield"><label>STYLE &amp; WARDROBE</label>
+        <div class="phint">How {{char}} dresses. Their wardrobe is written from this and the outfit in their reference pictures, and what they wear follows their day: sleepwear at night and first thing, clothes that fit what they're doing, a change for a night out. An outfit stays on until it's time to change; ask for a different one in chat and they'll change.</div>
+        <textarea id="nc-fashion" rows="2" placeholder="e.g. Thrifted and comfy: baggy jeans, band tees, chunky sneakers. All black when she dresses up."></textarea>
+        <div class="llist" id="wd-rows"></div>
+        <div class="lswrow"><span>Dress by the wardrobe</span><input type="checkbox" class="sw" id="wd-on"></div>
+        <div class="lacts">
+          <button class="lact" id="wd-add"><span class="msr">add</span>Add</button>
+          <button class="lact" id="wd-ai"><span class="msr">auto_awesome</span>Write with AI</button>
+        </div></div>
       <div class="field"><label>GREETING <span style="font-weight:400;text-transform:none">— optional, written by you</span></label>
         <textarea id="nc-greet" rows="4" placeholder="Their opening message. Third person works best; set the scene, include a line of their dialogue, end on something {{user}} can answer. Leave blank and one gets written from the profile."></textarea></div>
       <div class="field"><label>EXAMPLE CONVERSATION <span style="font-weight:400;text-transform:none">— optional</span></label>
@@ -2887,6 +2902,9 @@ function photoRefPlan(o){
         : "It is this exact " + (drawn ? "character, drawn in the same art style" : "person") + ": the same face, hair, skin tone, build and glasses or other marks as in the reference. ")
       : mn + " is in the picture too" + (look ? ": " + look : "") + ". ";
     if (nTheirs && look) who += mn + ", in words: " + look + " ";
+    /* what they have on right now, unless the picture's own words already say what anyone wears */
+    var mo = null; try { mo = !o.overridden && !clothesIn(scene) && !showsNudity(scene) ? currentOutfit(mate) : null; } catch (e) { mo = null; }
+    if (mo) who += mn + " is wearing " + endStop(mo.desc) + (nTheirs ? " Not the clothes from " + mn + "’s reference pictures. " : " ");
     L("img", "also in the picture: " + mate.name + (nTheirs ? " — " + nTheirs + " of their pictures sent as reference" : " — no pictures of them to go on, described in words"), true);
   }
   var locNote = locs.length ? " The last " + (locs.length > 1 ? locs.length + " reference photos show" : "reference photo shows") +
@@ -3866,6 +3884,7 @@ function sysPrompt(ch, convo){
   if (me.name) part("you", "The user's name is " + me.name + ".\n");
   if (me.desc && me.on !== false) part("you", "About the user: " + me.desc + "\n");
   part("routine", routineBlock(ch, convo));
+  part("wearing", wearingBlock(ch));
   if (!(convo && effectiveMode(convo, ch) === "person")) part("place", placeBlock(ch));
   part("life", lifeBlock(ch));
   var scn = S.scenes[convo ? convo.id : ch.id];
@@ -5179,6 +5198,247 @@ function presence(ch){
   return {cls: r.state === "busy" ? "busy" : "on", word: r.state === "busy" ? "busy" : "online",
           what: r.doing + (mate ? " · with " + mate.name : wh && wh.kind === "place" ? " · " + wh.place.name : "")};
 }
+/* ================= what they're wearing =================
+   A character can have a wardrobe: a long list of whole outfits, each tagged
+   with the occasions it suits, how warm it is, and a few situation words.
+   It is written by the model from their style and the outfit in their
+   reference pictures, which is always its first entry (writeWardrobe).
+   What they wear follows what they're doing — routineNow, the one answer the
+   rest of the app uses for "what are they doing now" — through occasionNow.
+   An outfit is put on when the occasion changes and then held (keepOutfit):
+   every text and every picture in the meantime finds them in the same
+   clothes until it's time to change — bed, getting dressed for the day, the
+   gym, a night out, a new day. An outfit a picture's own description gives
+   them (because they were asked, or chose to change) is held the same way. */
+var OCCASIONS = [["sleep", "Sleepwear"], ["lounge", "At home"], ["casual", "Everyday"], ["work", "Work / school"],
+  ["active", "Active"], ["swim", "Swim"], ["out", "Going out"], ["formal", "Dressy"]];
+var OCC_LABEL = {}; OCCASIONS.forEach(function(o){ OCC_LABEL[o[0]] = o[1]; });
+var OCC_WHY = {sleep: "for bed", lounge: "for being at home", casual: "for the day", work: "for work or school",
+  active: "to work out", swim: "to swim", out: "to go out", formal: "for something dressy"};
+/* where an occasion borrows from when the wardrobe has nothing for it */
+var OCC_FALL = {sleep: ["lounge"], lounge: ["sleep", "casual"], casual: ["work", "lounge"], work: ["casual"],
+  active: ["casual"], swim: ["casual"], out: ["casual", "formal"], formal: ["out", "casual"]};
+var OCC_SLEEP_RE = /\b(sleep\w*|asleep|bed|bedtime|nap\w*|waking up|wakes? up|getting up|lie[- ]in|in bed)\b/i;
+var OCC_SWIM_RE = /\b(swim\w*|pool|beach|surf\w*|sunbath\w*|hot tub|jacuzzi|snorkel\w*|water ?park)\b/i;
+var OCC_ACTIVE_RE = /\b(gym|work(?:ing)?[- ]?out|exercis\w*|run|runs|running|jog\w*|yoga|pilates|hik\w*|climb\w*|cycl\w*|bike ride|spin class|training|practi[cs]e|soccer|football|basketball|tennis|volleyball|dance class|crossfit|lifting|boxing|martial arts|karate|marathon)\b/i;
+var OCC_FORMAL_RE = /\b(wedding|gala|funeral|formal|ball|prom|opera|ceremony|graduation|black[- ]tie|job interview|interview|awards?|banquet|recital)\b/i;
+var OCC_OUT_RE = /\b(party|parties|club|clubbing|nightclub|bar|bars|pub|drinks|date|date night|out (?:to|for) (?:dinner|drinks)|dinner (?:out|with|at|date)|night out|concert|gig|theat(?:re|er)|restaurant|going out|dancing|cocktails?|karaoke|festival|brunch|movies? with|cinema)\b/i;
+var OCC_HOME_RE = /\b(at home|home|lazy|relax\w*|chill\w*|netflix|tv|telly|wind(?:ing)? down|skincare|shower\w*|bath|sick|resting|night in|cozy|cosy|gaming)\b/i;
+var OCC_WORK_RE = /\b(work|working|at work|shift|office|job|class|classes|lecture\w*|school|college|uni|university|campus|meetings?|studio|clinic|hospital|lab|seminar|tutor\w*|teach\w*|stud(?:y|ying)|library)\b/i;
+function wardOn(ch){ return !!(ch && ch.wardOn !== false && ch.wardrobe && ch.wardrobe.length); }
+function charLocal(ch, t){ return new Date(t + tzShift(ch, t)); }
+/* their day runs until 5 in the morning: a night out past midnight is still that night */
+function outfitDay(ch, t){ var d = charLocal(ch, t - 5 * 36e5); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
+/* the kind of clothes this moment calls for, from what they're doing and where */
+function occasionNow(ch, t){
+  t = t === undefined ? storyNow() : t;
+  var r = routineNow(ch, t), doing = String(r.doing || ""), hr = charLocal(ch, t).getHours();
+  var w = null; try { w = whereAt(ch, t); } catch (e) {}
+  var home = w ? w.kind === "home" : r.state !== "busy";
+  if (r.state === "asleep" || r.late) return "sleep";
+  if (OCC_SLEEP_RE.test(doing) && !OCC_WORK_RE.test(doing)) return "sleep";
+  if (OCC_SWIM_RE.test(doing)) return "swim";
+  if (OCC_ACTIVE_RE.test(doing)) return "active";
+  if (OCC_FORMAL_RE.test(doing)) return "formal";
+  if (OCC_OUT_RE.test(doing) && !(/\b(at home|home)\b/i.test(doing) && !/\bpart(y|ies)\b/i.test(doing))) return "out";
+  if (r.because) return hr < 11 ? "sleep" : "lounge";                 // home sick: they never got dressed
+  if (OCC_WORK_RE.test(doing) && !/\b(from home|day off|no work|no school|off work)\b/i.test(doing)) return "work";
+  if (home && (hr < 8 || (hr < 10 && r.state === "free" && !doing))) return "sleep";   // first thing, not dressed yet
+  if (home && (hr >= 21 || OCC_HOME_RE.test(doing))) return "lounge";
+  if (OCC_HOME_RE.test(doing) && hr >= 18) return "lounge";
+  return "casual";
+}
+/* is what they have on still right for now? */
+function keepOutfit(ch, o, occ, t, home, doing){
+  if (!o || !o.desc) return false;
+  if (o.id && !(ch.wardrobe || []).some(function(x){ return x.id === o.id; })) return false;   // the wardrobe was rewritten
+  /* a night's sleepwear lasts the night and the slow start of the morning after */
+  if (o.occ === "sleep" && (occ === "sleep" || occ === "lounge") && t - o.at < 16 * 36e5 && t >= o.at) return true;
+  if (o.day !== outfitDay(ch, t) || t < o.at) return false;
+  if (o.occ === occ) return true;
+  /* still out in what they wore to work or to dinner; changing happens at home */
+  if (occ === "casual" && !home && (o.occ === "work" || o.occ === "out" || o.occ === "formal")) return true;
+  /* a gap in their week says nothing about clothes: whatever they're dressed in for the day stays on */
+  if (occ === "casual" && !doing && o.occ !== "sleep" && o.occ !== "swim") return true;
+  /* the dressy outfit does for the party after the ceremony */
+  if (occ === "out" && o.occ === "formal") return true;
+  return false;
+}
+function outfitWords(t){
+  return String(t || "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/)
+    .filter(function(x){ return x.length > 3 && !/^(with|from|that|this|their|they|them|about|some|into|over|under|very|just)$/.test(x); });
+}
+/* the outfit from their wardrobe that suits the moment: right for the
+   occasion, right for the weather, words that match what they're doing, and
+   not what they wore the last few times */
+function pickOutfit(ch, occ, t){
+  var all = (ch.wardrobe || []).filter(function(x){ return x && x.desc; });
+  if (!all.length) return null;
+  var cands = all.filter(function(x){ return (x.occ || []).indexOf(occ) >= 0; });
+  (OCC_FALL[occ] || []).forEach(function(f){ if (!cands.length) cands = all.filter(function(x){ return (x.occ || []).indexOf(f) >= 0; }); });
+  if (!cands.length) cands = all;
+  var r = routineNow(ch, t), w = null; try { w = whereAt(ch, t); } catch (e) {}
+  var ctx = outfitWords(r.doing + " " + (w && w.label || "")), want = null;
+  if (occ !== "sleep" && occ !== "lounge") {
+    var at = ch.home || (typeof areaOf === "function" ? areaOf(ch) : null), c = null;
+    try { c = at ? wxAt(at.lat, at.lon) : null; } catch (e) {}
+    if (c && typeof c.feel === "number") want = c.feel < 8 ? "warm" : c.feel < 21 ? "mid" : "light";
+  }
+  var worn = ch.worn || [];
+  var best = null, bestS = -1e9;
+  cands.forEach(function(x){
+    var s = Math.random() * 1.5;
+    if (want && x.warm) s += x.warm === want ? 2 : (x.warm !== "mid" && want !== "mid") ? -2.5 : -0.5;
+    var words = outfitWords((x.tags || []).join(" ") + " " + x.desc), hits = 0;
+    ctx.forEach(function(k){ if (words.indexOf(k) >= 0) hits++; });
+    s += Math.min(3, hits * 1.5);
+    var k = worn.lastIndexOf(x.id);
+    if (k >= 0) s -= 2 + (k - worn.length + 8) * 0.4;      // the more recent, the less likely
+    if (s > bestS) { bestS = s; best = x; }
+  });
+  return best;
+}
+/* what they have on right now: {desc, occ, at, day, id?, manual?} or null
+   when the character has no wardrobe. Changes clothes when it's time to. */
+function currentOutfit(ch, t){
+  if (!wardOn(ch)) return null;
+  t = t === undefined ? storyNow() : t;
+  var occ = occasionNow(ch, t), w = null, r = routineNow(ch, t); try { w = whereAt(ch, t); } catch (e) {}
+  /* no home set: only words like "at home" say they're there */
+  var home = w ? w.kind === "home" : OCC_HOME_RE.test(r.doing || "") || r.state === "asleep";
+  if (keepOutfit(ch, ch.outfit, occ, t, home, r.doing)) return ch.outfit;
+  var x = pickOutfit(ch, occ, t);
+  if (!x) return null;
+  ch.outfit = {id: x.id, desc: x.desc, occ: occ, at: t, day: outfitDay(ch, t)};
+  ch.worn = (ch.worn || []).filter(function(i){ return i !== x.id; }).concat([x.id]).slice(-10);
+  save();
+  L("gen", ch.name + " changed " + OCC_WHY[occ] + ": " + x.desc, true);
+  return ch.outfit;
+}
+/* told to the character with every reply, so what they say and what their pictures show agree */
+function wearingBlock(ch){
+  var o = null; try { o = currentOutfit(ch); } catch (e) { o = null; }
+  if (!o) return "";
+  return "What you're wearing right now: " + o.desc + ". It stays on until there's a reason to change — bed, getting " +
+    "dressed for the day, the gym, going out — and it is what you have on in any picture of yourself. Mention it only when " +
+    "it fits. If the conversation has you change (you're asked to, or you get ready for something), go along with it " +
+    "naturally and describe the new outfit in your next selfie; from then on that is what you're wearing.\n";
+}
+/* a picture's own description saying what they wear */
+var CLOTHES_RE = /\b(wearing|dressed|outfit|clothes|naked|nude|topless|undress\w*|dress|dresses|gown|skirt|jeans|trousers|pants|shorts|leggings|shirt|t-shirt|tee|tank top|top|crop top|blouse|hoodie|sweater|jumper|cardigan|jacket|coat|blazer|suit|uniform|scrubs|pajamas|pyjamas|pjs|nightgown|nightie|robe|bathrobe|towel|lingerie|bra|panties|underwear|boxers|bikini|swimsuit|one-piece|sports bra|onesie|kimono|corset|stockings|socks|boots|heels|sneakers)s?\b/i;
+var WEAR_MARK = " Wearing: ";
+function clothesIn(desc){ return CLOTHES_RE.test(String(desc || "").split(WEAR_MARK)[0]); }
+var WEAR_NOUNS = "dress|gown|skirt|jeans|trousers|pants|shorts|leggings|shirt|t-shirt|tee|top|blouse|hoodie|sweater|jumper|cardigan|jacket|coat|blazer|suit|uniform|scrubs|pajamas|pyjamas|pjs|nightgown|nightie|robe|bathrobe|lingerie|bikini|swimsuit|one-piece|onesie|kimono|outfit|set|sweats|sweatpants";
+function wearPhrase(desc){
+  var d = String(desc || "");
+  var m = /\b(?:wearing|dressed (?:up )?in|changed into|has on|have on|got on|now in)\s+([^.;!?\n]{3,200})/i.exec(d) ||
+    new RegExp("\\bin\\s+((?:a|an|the|her|his|my|their|just|only|some|nothing but)\\b[^.;!?\\n,]{0,60}?\\b(?:" + WEAR_NOUNS + ")\\b[^.;!?\\n]{0,80})", "i").exec(d);
+  if (!m) return "";
+  var p = m[1].split(/,\s*(?:and\s+)?(?=(?:smil|look|sit|stand|ly|lean|pos|hold|laugh|grinn|wink|stretch|reach|tilt|glanc|biting|pout|twirl|wav|kneel|crouch|sprawl|walk|danc|curl|peek|blow|sipp|drink|eat|hug|cuddl|rest|relax|giggl|blush|smirk|wav)\w*\b)|\s+[—–-]\s+|,\s*(?:with )?(?:her|his|my|their) (?:hair|eyes|head|face|hands?)\b|\s+(?:at|on|in) (?:the|a|her|his|my) (?:kitchen|bed|couch|sofa|desk|room|bathroom|mirror|street|car|office|park|beach|bar|cafe)\b/i)[0];
+  return clip(p.replace(/\s+/g, " ").replace(/[\s,]+$/, "").replace(/^(?:(?:her|his|my|their|the|just|only)\s+)+/i, "").trim(), 200);
+}
+/* A picture of themselves is dressed in what they have on. When the
+   description already says what they wear — they were asked to change, or
+   the moment called for it — it stands, and becomes what they have on. */
+function dressPhoto(ch, desc, isSelfie, isFront){
+  if (!(isSelfie || isFront) || !wardOn(ch) || showsNudity(desc)) return desc;
+  var t = storyNow();
+  if (clothesIn(desc)) {
+    var p = wearPhrase(desc), o = ch.outfit;
+    if (p && isSelfie) {
+      var a = outfitWords(p), b = o ? outfitWords(o.desc) : [], same = a.filter(function(x){ return b.indexOf(x) >= 0; }).length;
+      if (!o || same < Math.max(2, Math.ceil(a.length * 0.7))) {
+        ch.outfit = {desc: p, occ: occasionNow(ch, t), at: t, day: outfitDay(ch, t), manual: true};
+        save();
+        L("gen", ch.name + " is now wearing what their picture says: " + p, true);
+      }
+    }
+    return endStop(desc) + " Their clothes are exactly as described here, not the ones in the reference pictures.";
+  }
+  var cur = currentOutfit(ch, t);
+  if (!cur) return desc;
+  L("img", ch.name + " is wearing " + cur.desc + (cur.manual ? " (changed into it in the conversation)" : " (" + OCC_LABEL[cur.occ] + ")"), true);
+  return isSelfie
+    ? endStop(desc) + WEAR_MARK + cur.desc + ". The reference pictures show who they are — face, hair, body — not what they have on today: dress them in this outfit, not the clothes from the references."
+    : endStop(desc) + WEAR_MARK + "if any of their clothes show at all, " + cur.desc + ".";
+}
+/* ---- writing the wardrobe ----
+   The outfit in their reference pictures is read first (Grok's eyes), then
+   the model writes the rest around it from who they are and their style. */
+var WEAR_SEE = "Describe only the outfit the person in these pictures is wearing, as one line someone could dress a character " +
+  "from: each garment with its colour, fabric or cut, the shoes if visible, and any accessories. If the pictures show different " +
+  "outfits, describe the one in the first picture. Nothing about the face, hair, body, pose or background. Reply with the outfit " +
+  "only, under 45 words, or NONE if no clothes can be seen.";
+function writeWardrobe(p, refs, cb){
+  function go(refOutfit){
+    var who = "Name: " + p.name + "\n" +
+      (p.tag ? "Role: " + fill(p.tag, p) + "\n" : "") + (p.age ? "Age: " + p.age + "\n" : "") +
+      (p.pers ? "Personality: " + fill(p.pers, p) + "\n" : "") + (p.back ? "Description: " + fill(p.back, p) + "\n" : "") +
+      (p.ints ? "Interests: " + fill(p.ints, p) + "\n" : "") + (p.scene ? "Scenario: " + fill(p.scene, p) + "\n" : "") +
+      (p.routine ? "Their week:\n" + String(p.routine).slice(0, 900) + "\n" : "") +
+      (p.fashion ? "Their style, in the user's words: " + fill(p.fashion, p) + "\n" : "");
+    completeOnce(REMOTE, [{role: "user", content:
+      "Write a large, varied wardrobe for this character: the real clothes they own and wear, as complete outfits.\n\n" + who +
+      (world().lat ? "They live in or around " + world().name + "; dress them for its climate and seasons.\n" : "") +
+      (refOutfit ? "In their pictures they are wearing: " + refOutfit + "\nThat is line 1, word for word, tagged with what it suits.\n" : "") +
+      "\nOne outfit per line, exactly in this form:\n" +
+      "casual,out | mid | faded black band tee tucked into high-waisted light-wash jeans, white canvas sneakers, silver hoops | concert, friends\n" +
+      "First: what it suits, one or more of sleep, lounge, casual, work, active, swim, out, formal (comma list). sleep is what they " +
+      "sleep in and wear first thing; lounge is comfy clothes at home; work is for their job or school, whatever that is; out is a night " +
+      "out, a date, drinks, a party; formal is weddings, galas, interviews.\n" +
+      "Second: light, mid or warm — how warm it is to wear.\n" +
+      "Third: the whole outfit as worn, 10 to 28 words — every garment with colours and fabrics, shoes, an accessory — in their style.\n" +
+      "Fourth: one to four plain words for the situations it fits (date, club, office, rainy, beach, gym, brunch…).\n" +
+      "About 60 lines: at least 8 sleep, 6 lounge, 14 casual, 8 work, 4 active, 3 swim, 10 out, 4 formal, across warm and cold " +
+      "weather. Ordinary real clothes that fit who they are — no costumes unless that's them. Reply with the lines only."}], 5000,
+      function(err, text){
+        if (err) { cb(err); return; }
+        var items = [];
+        String(text || "").split("\n").forEach(function(l){
+          var f = l.replace(/^[\s\-*•\d.)]+/, "").split("|").map(function(s){ return s.trim(); });
+          if (f.length < 3) return;
+          var occ = f[0].toLowerCase().split(/[,\s/]+/).filter(function(o){ return OCC_LABEL[o]; });
+          var warm = /warm/i.test(f[1]) ? "warm" : /light/i.test(f[1]) ? "light" : "mid";
+          var desc = clip(String(f[2] || "").replace(/^["“]|["”]$/g, ""), 220);
+          if (!occ.length || desc.length < 8) return;
+          items.push({id: "w" + Date.now().toString(36) + items.length, occ: occ, warm: warm, desc: desc,
+            tags: String(f[3] || "").split(/[,;]+/).map(function(s){ return s.trim().toLowerCase(); }).filter(Boolean).slice(0, 4)});
+        });
+        if (items.length < 10) { cb(new Error("unreadable reply: " + String(text || "").slice(0, 120))); return; }
+        if (refOutfit) {
+          var a = outfitWords(refOutfit), b = outfitWords(items[0].desc), same = a.filter(function(x){ return b.indexOf(x) >= 0; }).length;
+          if (same >= a.length / 2) items[0].desc = clip(refOutfit, 220);
+          else items.unshift({id: "w" + Date.now().toString(36) + "r", occ: ["casual"], warm: "mid", desc: clip(refOutfit, 220), tags: []});
+          items[0].ref = true;
+        }
+        cb(null, items.slice(0, 90));
+      });
+  }
+  if (refs && refs.length && xaiReady())
+    grokSee(refs.slice(0, 3), WEAR_SEE, 200, function(t){
+      var o = t && !/^\s*NONE\b/i.test(t) ? String(t).replace(/\s+/g, " ").replace(/^["“]|["”]$/g, "").trim().slice(0, 300) : "";
+      L("gen", o ? "outfit in " + p.name + "’s pictures: " + o : "couldn’t read an outfit from " + p.name + "’s pictures", true);
+      go(o);
+    });
+  else go("");
+}
+var WARDBUSY = {}, WARDFAIL = {};
+/* written once, the first time a character with pictures is needed */
+function ensureWardrobe(ch){
+  if (!ch || (ch.wardrobe && ch.wardrobe.length) || ch.wardOn === false || WARDBUSY[ch.id] || !useLLM() || !xaiReady()) return;
+  if (WARDFAIL[ch.id] && Date.now() - WARDFAIL[ch.id] < 20 * 6e4) return;
+  var refs = charRefs(ch, 3);
+  if (!refs.length) return;
+  WARDBUSY[ch.id] = true;
+  /* in the background, not in the reply queue: a long list must never hold up a text */
+  writeWardrobe(ch, refs, function(err, items){
+    WARDBUSY[ch.id] = false;
+    if (err) { WARDFAIL[ch.id] = Date.now(); L("gen", "couldn't write " + ch.name + "'s wardrobe: " + (err.message || err), true); return; }
+    if (ch.wardrobe && ch.wardrobe.length) return;          // written by hand in the meantime
+    ch.wardrobe = items; delete ch.outfit; save();
+    L("gen", "wrote " + ch.name + "'s wardrobe (" + items.length + " outfits)", true);
+  });
+}
 /* told to the character with every text reply */
 function routineBlock(ch, convo){
   if (!ch || (convo && effectiveMode(convo, ch) === "person")) return "";
@@ -5451,6 +5711,7 @@ async function runGeneration(convo, ch, nudge, done){
   if (texting) markRead(convo);
   ensureRoutine(ch);
   ensureCalendar(ch);
+  ensureWardrobe(ch);
   rollLife(ch);
   /* answering in the middle of their night costs them sleep: a lot if the
      two of you were already deep in it, a little if the text woke them */
@@ -5756,6 +6017,8 @@ function deliverPhoto(convo, ch, desc, isSelfie, isFront, isMature){
   L("img", (ch.name || "character") + " asked for a " +
     (isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo") +
     (isMature ? " (18+)" : "") + ": “" + desc + "”", true, 1500);
+  /* what they have on goes with the picture, and stays with it: a retry repaints the same clothes */
+  try { desc = dressPhoto(ch, desc, isSelfie, isFront); } catch (e) { L("img", "couldn't dress the picture: " + (e.message || e), true); }
   var ty = $("ty");
   if (cur === convo.id && ty){ ty.classList.add("on"); $("stream").scrollTop = 1e9; }
   var t0 = Date.now();
@@ -7035,7 +7298,7 @@ function openChat(id, hideImages){
   setStaged(null);
   renderStream(); scenePill(); modePill(); descBtn(); show("v-chat"); updateChatStat();
   if (c.grp) (c.members || []).forEach(function(m){ ensureRoutine(getChar(m)); ensureCalendar(getChar(m)); rollLife(getChar(m)); });
-  else { ensureRoutine(c); ensureCalendar(c); rollLife(c); decideFree(c); }
+  else { ensureRoutine(c); ensureCalendar(c); ensureWardrobe(c); rollLife(c); decideFree(c); }
   if (!(S.msgs[id] && S.msgs[id].length) && !c.duo) {
     if (c.grp) seedGroupChat(c);
     else setTimeout(function(){ deliver(c, greetingOf(c)); }, 600);
@@ -8924,7 +9187,9 @@ function openProfile(id){
   var g = galOf(id);
   try { var nb = callBlocks(profId).length; $("pf-callcount").textContent = nb ? String(nb) : ""; } catch (e) {}
   $("pf-galcount").textContent = g.length ? g.length + (g.length === 1 ? " photo" : " photos") : "";
-  var about = [["Description", fill(ch.back, ch)], ["Personality", fill(ch.pers, ch)], ["Interests", fill(ch.ints, ch)]]
+  var wearing = null; try { wearing = currentOutfit(ch); } catch (e) {}
+  var about = [["Description", fill(ch.back, ch)], ["Personality", fill(ch.pers, ch)], ["Interests", fill(ch.ints, ch)],
+    ["Style", fill(ch.fashion, ch)], ["Wearing now", wearing ? wearing.desc : ""]]
     .filter(function(x){ return x[1] && String(x[1]).trim(); });
   $("pf-about").innerHTML = about.length ? about.map(function(x){
       return '<div class="pf-ab"><b>' + x[0] + '</b><p>' + esc(x[1]) + '</p></div>'; }).join("")
@@ -11700,7 +11965,7 @@ function showMacroBar(on){
   if (rows) rows.classList.toggle("macropad", !!on);
 }
 function wireMacroChips(){
-  var fields = ["nc-name","nc-back","nc-pers","nc-style","nc-int","nc-tag","nc-status","nc-scene","nc-family","nc-rel","nc-age","nc-kin","nc-greet","nc-ex"];
+  var fields = ["nc-name","nc-back","nc-pers","nc-style","nc-fashion","nc-int","nc-tag","nc-status","nc-scene","nc-family","nc-rel","nc-age","nc-kin","nc-greet","nc-ex"];
   fields.forEach(function(id){
     var el = $(id);
     if (!el || el._macroWired) return;
@@ -11789,6 +12054,10 @@ function openCharForm(id){
   $("nc-ex").value     = ch ? (ch.example||"") : "";
   editRefs = ch ? (ch.refimgs || []).slice() : [];
   renderRefRow();
+  $("nc-fashion").value = ch ? (ch.fashion || "") : "";
+  editWard = ch ? JSON.parse(JSON.stringify(ch.wardrobe || [])) : [];
+  $("wd-on").checked = !ch || ch.wardOn !== false;
+  wdOpen = {}; renderWardRows();
   lastField = null;
   initNewChar(); wireMacroChips(); updateMacroHint(); showMacroBar(false); show("v-new");
 }
@@ -11820,6 +12089,14 @@ function saveChar(){
     ch.greeting=greet; ch.example=example;
     if (refsPacked().length) ch.refimgs = refsPacked(); else delete ch.refimgs;
     if (pickedPhoto) ch.photo = pickedPhoto; else delete ch.photo;
+    var wv = wardEditorValues();
+    ch.fashion = wv.fashion; ch.wardOn = wv.on;
+    if (JSON.stringify(ch.wardrobe || []) !== JSON.stringify(wv.items)) {
+      if (wv.items.length) ch.wardrobe = wv.items; else delete ch.wardrobe;
+      /* an outfit that was edited away comes off; one still in the wardrobe is refreshed to its new words */
+      var still = ch.outfit && ch.outfit.id && wv.items.filter(function(x){ return x.id === ch.outfit.id; })[0];
+      if (still) ch.outfit.desc = still.desc; else if (ch.outfit && !ch.outfit.manual) delete ch.outfit;
+    }
     ch.edited = true;               // the profile now drives replies, and survives updates
     save(); hide("v-new"); openProfile(editId); renderHome(); renderContacts();
     toast("Saved — " + name + " will talk like this now");
@@ -11833,6 +12110,8 @@ function saveChar(){
     calWritten: editCalWritten || undefined,
     family:family, rel:rel, age:age, kin:kin,
     refimgs: refsPacked().length ? refsPacked() : undefined,
+    fashion: wardEditorValues().fashion, wardOn: wardEditorValues().on,
+    wardrobe: wardEditorValues().items.length ? wardEditorValues().items : undefined,
     greeting:greet, example:example,
     created:Date.now(),
     topics: [],   // used only to score group responders
@@ -12007,7 +12286,7 @@ function callPrompt(ch, convo, el, hist){
   if (me.desc && me.on !== false) part("About them: " + me.desc + "\n");
   try {
     now(function(){
-      part(routineBlock(ch, convo)); part(placeBlock(ch)); part(lifeBlock(ch));
+      part(routineBlock(ch, convo)); part(wearingBlock(ch)); part(placeBlock(ch)); part(lifeBlock(ch));
       var scn = S.scenes[convo ? convo.id : ch.id];
       if (scn) part("Current scene, set by " + u + ": " + fill(scn, ch) + "\nThe call happens inside this setting.\n");
     });
@@ -15049,6 +15328,98 @@ function loadLifeEditors(ch){
   $("lf-on").checked = !ch || ch.lifeOn !== false;
   renderEventRows(); renderLifeRows();
 }
+/* ---- the wardrobe editor ----
+   Works on a copy like the routine and calendar: grouped by what each outfit
+   is mainly for, each group folded until tapped. */
+var editWard = [], wdOpen = {};
+function wardEditorValues(){
+  return {fashion: $("nc-fashion").value.trim().slice(0, 600), on: $("wd-on").checked,
+    items: editWard.filter(function(x){ return x && (x.desc || "").trim() && (x.occ || []).length; })};
+}
+function renderWardRows(){
+  var box = $("wd-rows"); box.innerHTML = "";
+  if (!editWard.length) { emptyRow(box, "No wardrobe yet — let AI write one from their style and pictures, or add outfits."); return; }
+  OCCASIONS.forEach(function(o){
+    var idx = [];
+    editWard.forEach(function(x, i){ if ((x.occ || [])[0] === o[0]) idx.push(i); });
+    if (!idx.length) return;
+    var h = document.createElement("div"); h.className = "lrow wdh";
+    h.innerHTML = '<div class="lm"><b></b><span></span></div><span class="msr" style="color:var(--mist)">' + (wdOpen[o[0]] ? "expand_less" : "expand_more") + '</span>';
+    h.querySelector(".lm b").textContent = o[1] + " · " + idx.length;
+    h.querySelector(".lm span").textContent = wdOpen[o[0]] ? "Tap an outfit to change it" : editWard[idx[0]].desc;
+    h.onclick = function(){ wdOpen[o[0]] = !wdOpen[o[0]]; renderWardRows(); };
+    box.appendChild(h);
+    if (!wdOpen[o[0]]) return;
+    idx.forEach(function(i){
+      var x = editWard[i], row = document.createElement("div"); row.className = "lrow wd";
+      row.innerHTML = '<div class="lm"><b></b><span></span></div>';
+      row.querySelector(".lm b").textContent = x.desc;
+      row.querySelector(".lm span").textContent = x.occ.map(function(k){ return OCC_LABEL[k]; }).join(", ") +
+        " · " + (x.warm || "mid") + (x.ref ? " · from their pictures" : "") + ((x.tags || []).length ? " · " + x.tags.join(", ") : "");
+      row.onclick = function(){ openWardSheet(i); };
+      box.appendChild(row);
+    });
+  });
+}
+function openWardSheet(i){
+  var isNew = i == null;
+  var d = isNew ? {id: "w" + Date.now().toString(36), occ: ["casual"], warm: "mid", desc: "", tags: []}
+                : JSON.parse(JSON.stringify(editWard[i]));
+  eshOpen('<div class="esh-t">' + (isNew ? "New outfit" : "Outfit") + '</div>' +
+    '<div class="esh-l">THE OUTFIT</div>' +
+      '<textarea class="esh-in" id="esh-wd" rows="3" maxlength="220" placeholder="e.g. oversized grey hoodie, black bike shorts, white socks"></textarea>' +
+    '<div class="esh-l">GOOD FOR</div><div class="ochips">' + OCCASIONS.map(function(o){
+      return '<button type="button" class="ochip' + (d.occ.indexOf(o[0]) >= 0 ? " on" : "") + '" data-o="' + o[0] + '">' + o[1] + '</button>';
+    }).join("") + '</div>' +
+    '<div class="esh-l">WARMTH</div>' + segHTML("esh-wm", [["light", "Light"], ["mid", "In between"], ["warm", "Warm"]], d.warm || "mid") +
+    '<div class="esh-l">SITUATIONS <span style="font-weight:500;letter-spacing:0">— optional</span></div>' +
+      '<input class="esh-in" id="esh-wt" maxlength="80" placeholder="e.g. date, rainy, brunch">' +
+    footHTML(isNew), function(sh){
+    sh.querySelector("#esh-wd").value = d.desc;
+    sh.querySelector("#esh-wt").value = (d.tags || []).join(", ");
+    sh.querySelectorAll(".ochip").forEach(function(c){
+      c.onclick = function(){
+        var k = c.dataset.o, at = d.occ.indexOf(k);
+        if (at >= 0) d.occ.splice(at, 1); else d.occ.push(k);
+        c.classList.toggle("on", at < 0);
+      };
+    });
+    wireSeg(sh, "esh-wm", function(v){ d.warm = v; });
+    var del = sh.querySelector("#esh-del"), cancel = sh.querySelector("#esh-cancel");
+    if (del) del.onclick = function(){ editWard.splice(i, 1); closeSheet(); renderWardRows(); };
+    if (cancel) cancel.onclick = closeSheet;
+    sh.querySelector("#esh-done").onclick = function(){
+      d.desc = sh.querySelector("#esh-wd").value.replace(/\s+/g, " ").trim();
+      d.tags = sh.querySelector("#esh-wt").value.split(/[,;]+/).map(function(t){ return t.trim().toLowerCase(); }).filter(Boolean).slice(0, 4);
+      if (!d.desc) { sh.querySelector("#esh-wd").focus(); toast("Describe the outfit"); return; }
+      if (!d.occ.length) { toast("Pick at least one thing it's good for"); return; }
+      /* keep the order of the occasions list, so the group it shows in is the first one ticked there */
+      d.occ = OCCASIONS.map(function(o){ return o[0]; }).filter(function(k){ return d.occ.indexOf(k) >= 0; });
+      if (isNew) editWard.push(d); else editWard[i] = d;
+      wdOpen[d.occ[0]] = true;
+      closeSheet(); renderWardRows();
+    };
+    if (isNew) setTimeout(function(){ sh.querySelector("#esh-wd").focus(); }, 260);
+  });
+}
+$("wd-add").onclick = function(){ openWardSheet(null); };
+$("wd-ai").onclick = function(){
+  var b = $("wd-ai"), p = formProfile();
+  if (!p.name) { toast("Give them a name first"); return; }
+  if (!useLLM()) { toast("Add your Z.ai key in Settings first"); return; }
+  if (editWard.length && !confirm("Write a new wardrobe? This replaces the outfits listed here.")) return;
+  var refs = refsPacked().filter(Boolean);
+  if (!refs.length && editId) refs = charRefs(getChar(editId), 3);
+  var label = b.innerHTML;
+  b.disabled = true; b.textContent = refs.length && xaiReady() ? "Looking at their pictures…" : "Writing wardrobe…";
+  var tick = setTimeout(function(){ b.textContent = "Writing wardrobe…"; }, 9000);
+  writeWardrobe(p, refs, function(err, items){
+    clearTimeout(tick); b.disabled = false; b.innerHTML = label;
+    if (err) { toast("Couldn't write a wardrobe — try again"); L("gen", "wardrobe button: " + (err.message || err), true); return; }
+    editWard = items; wdOpen = {}; renderWardRows();
+    toast(items.length + " outfits written — edit them, then Save");
+  });
+};
 /* what goes onto the character when the form is saved */
 function lifeEditorValues(){
   return {
@@ -15243,7 +15614,7 @@ function formProfile(){
   return {name: $("nc-name").value.trim(), tag: $("nc-tag").value.trim(), age: $("nc-age").value.trim(),
           rel: $("nc-rel").value.trim(), pers: $("nc-pers").value.trim(), back: $("nc-back").value.trim(),
           ints: $("nc-int").value.trim(), scene: $("nc-scene").value.trim(), kin: $("nc-kin").value.trim(),
-          routine: $("nc-routine").value};
+          routine: $("nc-routine").value, fashion: $("nc-fashion").value.trim()};
 }
 /* AI-written events replace the AI-written ones already there; anything
    the user added by hand stays */
