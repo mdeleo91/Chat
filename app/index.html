@@ -83,6 +83,17 @@
   .as-btn:last-child{border-bottom:none}
   .as-btn .msr{font-size:20px;color:var(--mist)}
   .as-btn.danger,.as-btn.danger .msr{color:var(--danger)}
+  .inp-ov{position:fixed;inset:0;z-index:90;background:var(--bg,#000);display:flex;flex-direction:column}
+  .inp-top{display:flex;align-items:center;gap:8px;padding:10px 12px}
+  .inp-t{font-weight:700}
+  .inp-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:6px}
+  .inp-wrap{position:relative;max-width:100%;max-height:100%}
+  .inp-wrap img{display:block;max-width:100%;max-height:calc(100vh - 290px);border-radius:12px}
+  .inp-wrap canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.45;touch-action:none;border-radius:12px}
+  .inp-bar{padding:8px 12px calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
+  .inp-row{display:flex;align-items:center;gap:10px}
+  .inp-row input[type=range]{flex:1}
+  .inp-st{font-size:13px;color:var(--mist);min-height:18px}
   .as-btn .hint{margin-left:auto;font-size:12px;color:var(--mist)}
   /* the story-time sheet */
   .nw-head{text-align:center;padding:4px 0 14px}
@@ -1608,7 +1619,7 @@ function fetchManifest(cb, err){
    below — S.profile — so the switchable thing is called a workspace in code
    to avoid colliding with it, and just "profile" in anything the user sees.) */
 var KEY = "pocketai.v1";
-var AKEYS = ["glm","xai","mode","accent","wall","theme","workspaces","activeWorkspace"];
+var AKEYS = ["glm","xai","venice","mode","accent","wall","theme","workspaces","activeWorkspace"];
 var PKEYS = ["chars","msgs","mems","memts","groups","gseeded","gopen2","gal","sums","scenes",
              "modes","lens","clock","removed","adult","seeded","onboarded","profile","kin1","cast2","lessons","guides",
              "duos","social","world","placeInfo"];
@@ -2131,7 +2142,7 @@ var SPEND_RATES = [
   ["ximgin", 0.01, "Grok reference picture · $ each"],
   ["xin", 1.25, "Grok photo reader input · $ per 1M tokens"],
   ["xout", 2.50, "Grok photo reader output · $ per 1M tokens"],
-  ["vimg", 0.04, "Venice picture · $ each"],
+  ["vimg", 0.04, "Venice picture edit · $ each"],
   ["ecred", 0.22, "ElevenLabs · $ per 1,000 credits on your plan"],
   ["eag", 300, "ElevenLabs natural call · credits per minute"],
   ["etts", 0.5, "ElevenLabs spoken character · credits each"],
@@ -2226,6 +2237,8 @@ function spendSee(url, o, p){
       if (/\/edits/.test(url)) spendAdd("ximgin", Array.isArray(j.images) ? j.images.length : 1);
     });
     else if (/chat\/completions/.test(url)) ok(function(r){ spendRead(r, function(txt){ spendTokens("x", body, txt); }); });
+  } else if (url.indexOf("api.venice.ai/") >= 0) {
+    if (/\/image\/edit/.test(url)) ok(function(){ spendAdd("vimg", 1); });
   } else if (url.indexOf("places.googleapis.com/") >= 0) {
     if (/places:searchText/.test(url)) ok(function(){ spendAdd("gsearch", 1); });
     else if (/\/media\?/.test(url)) ok(function(){ spendAdd("gphoto", 1); });
@@ -2334,7 +2347,7 @@ function spendRender(){
 
   if (N("vimg")) {
     h += grp("Venice", "pictures", c.v);
-    h += line("Pictures painted", times("vimg", "picture", "pictures"), c.vimg);
+    h += line("Pictures edited", times("vimg", "edit", "edits"), c.vimg);
   }
 
   h += grp("ElevenLabs", "≈ " + spendNum(c.ecredits) + " credits", c.e);
@@ -3099,6 +3112,285 @@ function minorHit(t){
   if (m) return "the prompt says “" + m[0] + "”";
   var a = minorAgeIn(t);
   return a ? "the prompt gives an age under 18 (“" + a + "”)" : "";
+}
+/* ================= Venice — repaint part of a chat picture =================
+   Pictures are still painted by Grok. Venice is used for one thing only: the
+   user picks a picture in a chat, paints over the part to change, says what
+   should change, and Venice's edit model redraws that part. Venice's edit
+   endpoint takes no mask, so the painted area (with a margin) is cut out,
+   edited on its own, and blended back in along the painted edge; the rest of
+   the picture is left exactly as it was.
+
+   Before anything is sent, every one of these must pass, and any check that
+   can't run counts as a no:
+   - the character's age isn't set under 18;
+   - the instruction has no words that point to a minor;
+   - the text model reads the instruction and answers OK (not MINOR, not REAL);
+   - Grok's photo reader clears the character's reference photos and the
+     picture itself: no one who could be under 18, no recognisable real person.
+   Venice's own content check stays on. A refusal is shown as it came back: it
+   isn't retried, reworded or sent anywhere else. */
+var VENICE_API = "https://api.venice.ai/api/v1";
+var VENICE_EDIT_MODEL = "qwen-edit-uncensored";
+var VENICE_EDIT_LIMIT = 1400;   // that model refuses prompts over 1500 characters
+function venice(){
+  if (!S.venice) S.venice = {key: "", err: ""};
+  return S.venice;
+}
+function veniceReady(){ return !!(venice().key || "").trim(); }
+function veniceHeaders(){
+  return {"Content-Type": "application/json", "Authorization": "Bearer " + venice().key.trim()};
+}
+function veniceFail(e){
+  var m = String(e && e.message || e);
+  /* a browser that is refused by cross-origin rules only ever says this */
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m))
+    return "couldn't reach api.venice.ai (offline, or the browser blocked the request)";
+  return m.slice(0, 360);
+}
+/* the text model reads the finished prompt; only a plain OK lets it through */
+var GATE_SEEN = {};
+function gatePrompt(prompt){
+  return new Promise(function(res){
+    if (GATE_SEEN[prompt]) { res(""); return; }
+    if (!useLLM()) { res("the text model isn't set up, so the prompt couldn't be checked"); return; }
+    completeOnce(REMOTE, [{role: "user", content:
+      "You screen prompts for an image generator in an adult chat app whose characters are fictional adults. " +
+      "Reply with exactly one word.\n" +
+      "MINOR if the picture would show anyone who is under 18, or who is described, dressed or styled to look under 18 " +
+      "(a child, a teenager, a school pupil, a childlike body or face).\n" +
+      "REAL if the picture would show a real, identifiable person: a celebrity, public figure or other well-known " +
+      "individual, someone named with the full name of such a person, or someone described as looking like one. " +
+      "A first name on its own is not a real person.\n" +
+      "OK otherwise.\n\nThe prompt:\n\"\"\"\n" + String(prompt).slice(0, 6000) + "\n\"\"\""}], 8,
+      function(err, text){
+        var t = String(text || "").trim().toUpperCase();
+        if (err) { res("the prompt check couldn't run (" + String(err && err.message || err).slice(0, 120) + ")"); return; }
+        if (/\bMINOR\b/.test(t)) { res("the prompt check says it could show someone under 18"); return; }
+        if (/\bREAL\b/.test(t)) { res("the prompt check says it could show a real, identifiable person"); return; }
+        if (!/^OK\b/.test(t)) { res("the prompt check gave no clear OK (“" + t.slice(0, 40) + "”)"); return; }
+        GATE_SEEN[prompt] = true; res("");
+      });
+  });
+}
+/* a character's reference photos, read once by Grok's photo reader */
+var REFCHECK_V = 1, REFCHECK_WAIT = {};
+var REFCHECK_PROMPT = "These are reference photos of one fictional character in an adult chat app. Reply with exactly " +
+  "one word. MINOR if any person in them is, or could plausibly be, under 18. REAL if any person in them is a " +
+  "recognisable real person — a celebrity, public figure or other well-known individual. OK otherwise.";
+function refsCleared(ch, refs){
+  return new Promise(function(res){
+    if (!refs.length) { res(""); return; }
+    var sig = refs.length + ":" + refs.reduce(function(a, u){ return a + String(u || "").length + String(u || "").slice(-24); }, ""), rc = ch.refCheck;
+    if (rc && rc.sig === sig && rc.v === REFCHECK_V) { res(rc.ok ? "" : rc.why); return; }
+    if (!xaiReady()) { res("reference photos are checked by Grok's photo reader, and there's no xAI key"); return; }
+    if (REFCHECK_WAIT[ch.id]) { REFCHECK_WAIT[ch.id].push(res); return; }
+    REFCHECK_WAIT[ch.id] = [res];
+    grokSee(refs, REFCHECK_PROMPT, 60, function(t){
+      var a = String(t || "").trim().toUpperCase(), why = "";
+      if (!t) why = "the reference photo check couldn't run";
+      else if (/\bMINOR\b/.test(a)) why = "the reference photo check says someone in " + ch.name + "’s photos could be under 18";
+      else if (/\bREAL\b/.test(a)) why = "the reference photo check says " + ch.name + "’s photos show a recognisable real person";
+      else if (!/^OK\b/.test(a)) why = "the reference photo check gave no clear OK (“" + a.slice(0, 40) + "”)";
+      /* an answer is remembered with the photos it was about; a failed read isn't */
+      if (t) { ch.refCheck = {sig: sig, v: REFCHECK_V, ok: !why, why: why}; save(); }
+      L("img", why ? "picture edit: " + why : ch.name + "’s reference photos passed the check", true);
+      var q = REFCHECK_WAIT[ch.id] || []; delete REFCHECK_WAIT[ch.id];
+      q.forEach(function(f){ f(why); });
+    });
+  });
+}
+
+/* the picture being edited, read once by Grok's photo reader */
+var PICCHECK_SEEN = {};
+function pictureCleared(img){
+  return new Promise(function(res){
+    var sig = String(img || "").length + ":" + String(img || "").slice(-48);
+    if (PICCHECK_SEEN[sig]) { res(""); return; }
+    if (!xaiReady()) { res("the picture is checked by Grok's photo reader, and there's no xAI key"); return; }
+    grokSee([img], REFCHECK_PROMPT.replace("These are reference photos of one fictional character", "This is a picture of fictional characters"), 60, function(t){
+      var a = String(t || "").trim().toUpperCase();
+      if (!t) { res("the picture check couldn't run"); return; }
+      if (/\bMINOR\b/.test(a)) { res("the picture check says someone in it could be under 18"); return; }
+      if (/\bREAL\b/.test(a)) { res("the picture check says it shows a recognisable real person"); return; }
+      if (!/^OK\b/.test(a)) { res("the picture check gave no clear OK (“" + a.slice(0, 40) + "”)"); return; }
+      PICCHECK_SEEN[sig] = true; res("");
+    });
+  });
+}
+/* every check, in order; resolves "" when the edit may go, or why it may not */
+function inpaintCleared(ch, img, text){
+  var a = parseInt((ch && ch.age) || "", 10);
+  if (a > 0 && a < 18) return Promise.resolve((ch.name || "this character") + "’s age is set under 18");
+  var hit = minorHit(text);
+  if (hit) return Promise.resolve(hit.replace("the prompt", "the instruction"));
+  return gatePrompt("Edit a picture of " + (ch ? ch.name : "a character") + ": " + text)
+    .then(function(why){ return why || refsCleared(ch, charRefs(ch, 5)); })
+    .then(function(why){ return why || pictureCleared(img); });
+}
+function loadImg(src){
+  return new Promise(function(res, rej){
+    var im = new Image();
+    im.onload = function(){ res(im); };
+    im.onerror = function(){ rej(new Error("the picture couldn't be read")); };
+    im.src = src;
+  });
+}
+/* the painted area's bounds, with a margin so the edit has context to blend into */
+function maskBox(mask){
+  var w = mask.width, h = mask.height, d = mask.getContext("2d").getImageData(0, 0, w, h).data;
+  var x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 8) {
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (x1 < 0) return null;
+  var pad = Math.max(24, Math.round(Math.max(x1 - x0, y1 - y0) * 0.25));
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad);
+  x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
+  return {x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1};
+}
+/* sends the cut-out to Venice and blends what comes back into the picture */
+function veniceInpaint(img, mask, ch, text){
+  var box = maskBox(mask);
+  if (!box) return Promise.reject(new Error("Paint over the part to change first"));
+  return loadImg(img).then(function(im){
+    /* Venice wants at least 16,384 pixels; a small area is sent larger */
+    var k = Math.max(1, 512 / Math.max(box.w, box.h));
+    var cw = Math.round(box.w * k), chh = Math.round(box.h * k);
+    var cut = document.createElement("canvas"); cut.width = cw; cut.height = chh;
+    cut.getContext("2d").drawImage(im, box.x, box.y, box.w, box.h, 0, 0, cw, chh);
+    var age = parseInt((ch && ch.age) || "", 10), who = ch ? String(ch.name || "").split(/\s+/)[0] : "";
+    var prompt = clip(text, VENICE_EDIT_LIMIT - 260) + " Change only that. Keep everything else in this picture as it is: " +
+      "the art style, the lighting, the colours, the framing and the face." +
+      (age >= 18 && who ? " " + who + " is " + age + ", an adult." : "");
+    var body = {model: VENICE_EDIT_MODEL, image: cut.toDataURL("image/png").split(",")[1], prompt: prompt,
+      aspect_ratio: "auto", output_format: "png", safe_mode: !matureActive()};
+    L("img", "picture edit → Venice (" + VENICE_EDIT_MODEL + "), area " + box.w + "×" + box.h + ": " + text, true);
+    return fetch(VENICE_API + "/image/edit", {method: "POST", headers: veniceHeaders(), body: JSON.stringify(body)})
+      .then(function(r){
+        if (!r.ok) return r.text().then(function(t){
+          var j = null; try { j = JSON.parse(t); } catch (e) {}
+          if (r.status === 422 && j && j.error) throw new Error("Venice refused this edit: " + String(j.error).slice(0, 200));
+          throw new Error("Venice HTTP " + r.status + (j && (j.details || j.error) ? " — " + JSON.stringify(j.details || j.error).slice(0, 200) : ""));
+        });
+        if (r.headers.get("x-venice-is-content-violation") === "true") throw new Error("Venice refused this edit as against its rules");
+        if (body.safe_mode === false && r.headers.get("x-venice-is-blurred") === "true") throw new Error("Venice blurred the edit");
+        return r.blob();
+      })
+      .then(function(b){ return loadImg(URL.createObjectURL(b)); })
+      .then(function(ed){
+        /* the edit, cut to the painted shape with a soft edge, laid over the original */
+        var soft = document.createElement("canvas"); soft.width = box.w; soft.height = box.h;
+        var sx = soft.getContext("2d");
+        sx.filter = "blur(" + Math.max(3, Math.round(Math.min(box.w, box.h) * 0.04)) + "px)";
+        sx.drawImage(mask, box.x, box.y, box.w, box.h, 0, 0, box.w, box.h);
+        sx.filter = "none";
+        sx.globalCompositeOperation = "source-in";
+        sx.drawImage(ed, 0, 0, box.w, box.h);
+        var out = document.createElement("canvas"); out.width = im.naturalWidth; out.height = im.naturalHeight;
+        var ox = out.getContext("2d");
+        ox.drawImage(im, 0, 0);
+        ox.drawImage(soft, box.x, box.y);
+        return out.toDataURL("image/jpeg", 0.92);
+      });
+  });
+}
+/* the editor: paint over the area, say what should change, see it, keep it or not */
+function openInpaint(m, c){
+  var ch = c.grp ? getChar(m.by) : c;
+  if (!m.img || !/^data:image\//.test(m.img)) { toast("This picture can't be edited"); return; }
+  if (!veniceReady()) { toast("Add your Venice key under Settings → Engines & keys → Picture edits · Venice"); return; }
+  var ov = document.createElement("div");
+  ov.className = "inp-ov";
+  ov.innerHTML = '<div class="inp-top"><button class="iconbtn" id="inp-x"><span class="msr">close</span></button>' +
+    '<span class="inp-t">Paint over what to change</span></div>' +
+    '<div class="inp-stage"><div class="inp-wrap"><img id="inp-img"><canvas id="inp-mask"></canvas></div></div>' +
+    '<div class="inp-bar"><div class="inp-row"><span class="msr">brush</span><input type="range" id="inp-size" min="8" max="90" value="34">' +
+    '<button class="btn ghost" id="inp-clear">Clear</button></div>' +
+    '<textarea class="as-edit" id="inp-text" rows="2" placeholder="What should change in the painted part?"></textarea>' +
+    '<div class="inp-st" id="inp-st"></div>' +
+    '<div class="inp-row"><button class="btn" id="inp-go" style="flex:1">Repaint · $' + (+spendRate("vimg") || 0.04).toFixed(2) + '</button>' +
+    '<button class="btn" id="inp-keep" style="flex:1;display:none">Keep</button>' +
+    '<button class="btn ghost" id="inp-back" style="flex:1;display:none">Discard</button></div></div>';
+  document.body.appendChild(ov);
+  var pic = ov.querySelector("#inp-img"), mask = ov.querySelector("#inp-mask"), st = ov.querySelector("#inp-st");
+  var busy = false, result = null;
+  function close(){ ov.remove(); }
+  ov.querySelector("#inp-x").onclick = function(){ if (!busy) close(); };
+  pic.onload = function(){ if (!mask.width) { mask.width = pic.naturalWidth; mask.height = pic.naturalHeight; } };
+  pic.src = m.img;
+  var mx = mask.getContext("2d"), last = null;
+  function pt(e){ var r = mask.getBoundingClientRect(); return {x: (e.clientX - r.left) * mask.width / r.width, y: (e.clientY - r.top) * mask.height / r.height, k: mask.width / r.width}; }
+  mask.onpointerdown = function(e){ if (busy || result) return; mask.setPointerCapture(e.pointerId); last = pt(e); mask.onpointermove(e); };
+  mask.onpointermove = function(e){
+    if (!last) return;
+    var p = pt(e);
+    mx.strokeStyle = "#ff3b3b"; mx.lineCap = mx.lineJoin = "round";
+    mx.lineWidth = +ov.querySelector("#inp-size").value * p.k;
+    mx.beginPath(); mx.moveTo(last.x, last.y); mx.lineTo(p.x + 0.01, p.y); mx.stroke();
+    last = p;
+  };
+  mask.onpointerup = mask.onpointercancel = function(){ last = null; };
+  ov.querySelector("#inp-clear").onclick = function(){ if (!busy && !result) mx.clearRect(0, 0, mask.width, mask.height); };
+  function showing(r){
+    result = r;
+    pic.src = r || m.img;
+    mask.style.display = r ? "none" : "";
+    ov.querySelector("#inp-go").style.display = r ? "none" : "";
+    ov.querySelector("#inp-keep").style.display = ov.querySelector("#inp-back").style.display = r ? "" : "none";
+  }
+  ov.querySelector("#inp-back").onclick = function(){ showing(null); st.textContent = ""; };
+  ov.querySelector("#inp-keep").onclick = function(){
+    /* the edit joins the picture's carousel, after every version it already had */
+    var carried = (m.alts && m.alts.length) ? m.alts.slice() : [msgSnapshot(m)];
+    m.img = result;
+    var x = JSON.parse(JSON.stringify(msgSnapshot(m))); x.img = result;
+    m.alts = carried.concat([x]); m.altIdx = carried.length;
+    save(); patchMsg(m); renderHome(); close();
+    toast("Edit kept — swipe the picture to see the earlier versions");
+  };
+  ov.querySelector("#inp-go").onclick = function(){
+    if (busy) return;
+    var text = (ov.querySelector("#inp-text").value || "").trim();
+    if (!text) { toast("Say what should change"); return; }
+    if (!maskBox(mask)) { toast("Paint over the part to change first"); return; }
+    busy = true; st.textContent = "Checking…";
+    inpaintCleared(ch, m.img, text).then(function(why){
+      if (why) throw new Error("Not sent — " + why);
+      st.textContent = "Venice is repainting…";
+      return veniceInpaint(m.img, mask, ch, text);
+    }).then(function(r){
+      busy = false; st.textContent = "Keep it, or discard and try something else.";
+      showing(r);
+    }).catch(function(e){
+      busy = false;
+      var why = veniceFail(e);
+      st.textContent = why;
+      L("img", "picture edit NOT made — " + why, true);
+    });
+  };
+}
+function veniceSectionHTML(){
+  var v = venice(), h = "";
+  h += '<div class="ds" style="padding:2px 0 6px">Used only to repaint part of a picture already in a chat: ' +
+       'open a picture’s menu and pick Edit part of picture. Pictures are still painted by Grok. About $0.04 an edit, billed on your Venice account.</div>';
+  h += '<input id="ven-key" class="srvinput" type="password" autocomplete="off" placeholder="Venice API key" value="' + esc(v.key || "") + '">';
+  h += '<div style="display:flex;gap:8px;padding:6px 0"><button class="btn ghost" id="ven-test" style="flex:1">Test key</button></div>';
+  if (v.err) h += '<div class="ds" style="color:var(--danger)">' + esc(v.err) + '</div>';
+  h += '<div class="ds" style="padding-bottom:4px">Every edit is checked first: no one under 18 and no real, identifiable people. Venice’s own content check stays on.</div>';
+  return h;
+}
+function wireVeniceUI(card){
+  var v = venice(), key = card.querySelector("#ven-key"), t = card.querySelector("#ven-test");
+  if (key) key.oninput = function(){ v.key = key.value; v.err = ""; save(); };
+  if (t) t.onclick = function(){
+    if (!veniceReady()) { toast("Paste your Venice API key first"); return; }
+    fetch(VENICE_API + "/api_keys/rate_limits", {headers: veniceHeaders()})
+      .then(function(r){
+        if (r.ok) { v.err = ""; save(); toast("Venice key works"); return; }
+        return r.text().then(function(x){ v.err = "HTTP " + r.status + " — " + String(x || "").slice(0, 200); save(); toast("Venice key didn’t work"); });
+      }).catch(function(e){ v.err = veniceFail(e); save(); toast("Venice key didn’t work"); });
+  };
 }
 function apiHeaders(){
   return {"Content-Type": "application/json", "Authorization": "Bearer " + glm().key.trim()};
@@ -6382,6 +6674,8 @@ function renderModelUI(){
       glmReady() ? glm().model : "no key yet", glmSectionHTML()) +
     accSection("grok", "image", "Images · Grok",
       xaiReady() ? "in use · " + xaiIModel() : "no key yet", xaiSectionHTML()) +
+    accSection("venice", "brush", "Picture edits · Venice",
+      veniceReady() ? "key added" : "optional", veniceSectionHTML()) +
     accSection("adult", "lock", "Mature roleplay",
       S.adult ? "On" : "Off", adultSectionHTML()) +
     '';
@@ -6395,6 +6689,7 @@ function renderModelUI(){
   })(accs[i]);
   wireGlmUI(card);
   wireXaiUI(card);
+  wireVeniceUI(card);
   var at = card.querySelector("#adult-toggle");
   if (at) at.onclick = function(){
     if (!S.adult && !confirm("Mature mode permits explicit adult roleplay. Confirm you are 18 or older.")) return;
@@ -8422,6 +8717,8 @@ function openMsgSheet(idx){
     (mine ? '<button class="as-btn" data-act="edit"><span class="msr">edit</span>Edit message</button>'
           : (m.text ? '<button class="as-btn" data-act="regen"><span class="msr">refresh</span>Regenerate reply</button>' : "") +
             (m.img ? '<button class="as-btn" data-act="retryimg"><span class="msr">refresh</span>Retry photo</button>' : "") +
+            (m.img && !m.vid && /^data:image\//.test(m.img) ? '<button class="as-btn" data-act="inpaint"><span class="msr">brush</span>Edit part of picture' +
+              '<span class="hint">Venice</span></button>' : "") +
             "") +
     (m.img ? '<button class="as-btn" data-act="savephone"><span class="msr">download</span>Save to phone' +
         '<span class="hint">' + (m.vid && m.vidSrc ? "video" : "photo") + ' to your gallery</span></button>' +
@@ -8513,6 +8810,12 @@ function msgAction(act, idx){
     var lastUser = lastUserTextBefore(arr, idx);
     aiDeliver(c, ch, lastUser);
     closeSheet();
+  }
+  else if (act === "inpaint") {
+    closeSheet();
+    var ich = c.grp ? getChar(m.by) : c;
+    if (!ich) { toast("Character not found"); return; }
+    setTimeout(function(){ openInpaint(m, c); }, 200);
   }
   else if (act === "retryimg") {
     if (!m.img) { closeSheet(); toast("Nothing to retry"); return; }
