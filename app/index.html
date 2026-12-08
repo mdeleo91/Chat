@@ -4451,6 +4451,18 @@ function routineNow(ch, t){
   var key = start.getFullYear() + "-" + (start.getMonth() + 1) + "-" + start.getDate() + "@" + hit.from;
   var out = {doing: hit.doing, state: hit.state, pace: ROUTINE_PACE[hit.state] || 1,
              until: hit.to, key: key, usual: hit.doing, mood: "", withId: null, sh: sh};
+  /* the morning after a late night: they sleep through the start of the
+     day (see noteLateNight). Whatever comes next still happens; they're
+     just late to it, and the stretch they wake into is decided knowing why */
+  var late = ch && ch.late;
+  if (late && hit.state !== "asleep" && t0 >= late.from && t0 < late.until) {
+    var lu = new Date(late.until + sh);
+    out.doing = "sleeping in"; out.state = "asleep"; out.pace = ROUTINE_PACE.asleep;
+    out.until = lu.getHours() * 60 + lu.getMinutes(); out.key = "late:" + late.from;
+    out.fixed = true; out.because = "short on sleep after a late night";
+    out.skipped = hit.state !== "free"; out.late = true;
+    return out;
+  }
   /* sick (or anything else that keeps them home) stands in for whatever
      they'd be up and doing — never for sleep */
   var home = activeLife(ch, t0).filter(function(e){ return e.replace; })[0];
@@ -4500,14 +4512,111 @@ function nextRoutineBlock(ch, t){
    decides what really happens in it:
    - free time is always filled in — a particular game, a friend, an errand,
      chosen from who they are, the day, and what they did the last few times;
-   - work, school and sleep usually go as planned, but now and then
-     (SKIP_CHANCE of stretches) the model is asked whether today is the
-     exception — skipped class, called out sick, left early — and decides
-     only if it fits them and what's going on in their life.
+   - work, school and sleep usually go as planned. The model is asked
+     whether today is the exception — skipped the gym, called out, late to
+     class, out all night — whenever something real might change it (see
+     dayReasons: the weather, a late night, how they feel, a plan that came
+     up), and otherwise only now and then (SKIP_BASE of stretches). It
+     decides only if it fits them, and at most SKIPS_PER_DAY a day.
    The decision is kept for the whole stretch, so every text in it finds
    them at the same thing. Sometimes it's with someone else in the app;
    then both of them are at it, and both can say so. */
-var FREEWAIT = {}, SKIP_CHANCE = 0.15;
+var FREEWAIT = {}, SKIP_BASE = 0.05, SKIPS_PER_DAY = 2;
+/* ---- why a day might not go to plan ----
+   Plain lines for the deciding prompt, plus `why`: the reasons strong
+   enough that a work, school or sleep stretch is always put to the model.
+   Each reason is tagged with what it can bear on: sleep stretches only
+   listen to plans ("out late tonight"); everything listens to the rest. */
+var WX_BAD_CODES = {55: 1, 57: 1, 65: 1, 67: 1, 75: 1, 82: 1, 86: 1, 95: 1, 96: 1, 99: 1};
+var PLAN_WORDS = /\b(today|tonight|tomorrow|this (morning|afternoon|evening)|later|let'?s|meet( up)?|grab|come (over|by)|see you|pick (you|me) up)\b/i;
+function wxRough(c){
+  if (!c) return false;
+  return !!WX_BAD_CODES[c.code] || (c.code >= 61 && c.code <= 86 && c.code !== 80 && c.code !== 71) ||
+    c.feel <= -10 || c.feel >= 36 || c.wind >= 45;
+}
+function charClock(ch, t){ var d = new Date(t + tzShift(ch, t)); return minsClock(d.getHours() * 60 + d.getMinutes()); }
+function dayReasons(ch, r, now){
+  var lines = [], why = [];
+  /* the weather where they'd be setting out from */
+  var at = ch.home || areaOf(ch), c = at ? wxAt(at.lat, at.lon) : null;
+  var out = r.usual ? (ch.placeFor || {})[reachKey(r.usual)] : undefined;
+  var goesOut = out !== undefined ? out !== "home" : r.state !== "asleep";
+  if (c) {
+    lines.push("Weather right now: " + wxWords(c) + ".");
+    if (wxRough(c) && goesOut) why.push({k: "day", t: "the weather"});
+  }
+  /* last night */
+  var lt = ch.late;
+  if (lt && now >= lt.bed && now < lt.until + 8 * 36e5) {
+    lines.push("They were up late last night (until about " + charClock(ch, lt.bed) + ") and are short on sleep" +
+      (now < lt.until ? "" : " — they slept in until about " + charClock(ch, lt.until)) + ".");
+    why.push({k: "day", t: "a late night"});
+  }
+  /* how they're doing */
+  var life = activeLife(ch, now).filter(function(e){ return !e.replace; });
+  if (life.length) {
+    lines.push("Going on with them: " + life.map(function(e){ return e.text + (e.feel ? " (" + e.feel + ")" : ""); }).join("; ") + ".");
+    why.push({k: "day", t: "how they feel"});
+  }
+  /* plans: today's dates without a time, and open threads from the last day and a half */
+  var dc = new Date(now + tzShift(ch, now));
+  var today = (ch.events || []).filter(function(ev){ return !ev.theirs && evOnDay(ev, dc) && evFrom(ev) === null; })
+    .map(function(ev){ return ev.title; });
+  var todo = (S.mems[ch.id] || []).filter(function(m){ return m.k === "todo" && now - (m.st || m.ts || 0) < 36 * 36e5; })
+    .slice(-4).map(function(m){ return m.text; });
+  if (today.length) lines.push("Planned for today, no set time: " + today.join("; ") + ".");
+  if (todo.length) lines.push("Loose plans and things they mean to do: " + todo.join("; ") + ".");
+  if (today.length || todo.length) why.push({k: "plan", t: "a plan"});
+  /* what was said lately with the user: where a coffee place or a "see you tonight" turns up */
+  var convo = getConvo(ch.id), arr = convo ? (S.msgs[convo.id] || []) : [], said = [];
+  for (var i = arr.length - 1; i >= 0 && said.length < 8; i--) {
+    var m = arr[i];
+    if (now - msgStory(m) > 24 * 36e5) break;
+    if ((m.who !== "me" && m.who !== "them") || !m.text) continue;
+    said.unshift(m);
+  }
+  if (said.length) {
+    lines.push("Their latest texts with " + userName() + " (most recent last):\n" + said.map(function(m){
+      return "  " + (m.who === "me" ? userName() : ch.name) + ": " + String(m.text).replace(/\s+/g, " ").slice(0, 160);
+    }).join("\n"));
+    if (said.some(function(m){ return now - msgStory(m) < 12 * 36e5 && PLAN_WORDS.test(m.text); }))
+      why.push({k: "plan", t: "something said in chat"});
+  }
+  return {lines: lines, why: why};
+}
+/* skipped stretches already on the books for their day */
+function skipsToday(ch, now){
+  var day = ymd(new Date(now + tzShift(ch, now)));
+  return (ch.fpast || []).filter(function(p){ return p.skip && p.st && ymd(new Date(p.st + tzShift(ch, p.st))) === day; }).length;
+}
+/* ---- the morning after ----
+   Up past bedtime texting (or out all night) costs sleep, and the cost is
+   paid at the start of the next day: they sleep through the first part of
+   it (routineNow shows "sleeping in"), then pick their day up late.
+   ch.late = {bed: when they were last up, from: when they'd normally have
+   woken, until: when they actually do}. Only ever grows for the same night. */
+var LATE_MAX = 120;
+function sleepLost(r, now, awake){
+  var left = minsUntilBlockEnd(r, now) || 0, from = +String(r.key).split("@")[1] || 0;
+  var len = ((r.until - from) + 1440) % 1440 || 1440, into = Math.max(0, len - left);
+  return awake ? Math.min(LATE_MAX, 30 + into * 0.6) : Math.min(30, 10 + into * 0.1);
+}
+function noteLateNight(ch, r, lost, now, allNight){
+  if (!ch || !r || r.late || r.event || !r.key || String(r.key).indexOf("@") < 0) return;
+  var left = minsUntilBlockEnd(r, now); if (left === null) return;
+  var wake = Math.floor(now / 6e4) * 6e4 + left * 6e4;
+  lost = Math.max(10, Math.min(LATE_MAX, Math.round(lost)));
+  var bed = allNight ? Math.max(now, wake - 3 * 36e5) : now;      // out all night: in bed only a few hours before morning
+  var L0 = ch.late && Math.abs(ch.late.from - wake) < 2 * 36e5 ? ch.late : null;
+  if (L0) {
+    L0.bed = Math.max(L0.bed || 0, bed);
+    if (L0.until - L0.from < lost * 6e4) L0.until = L0.from + lost * 6e4;
+    save(); return;
+  }
+  ch.late = {bed: bed, from: wake, until: wake + lost * 6e4};
+  save();
+  L("routine", ch.name + " is up late — will sleep in about " + lost + " minutes past " + charClock(ch, wake), true);
+}
 var ROUTINE_SOON_MINS = 20;   // inside this window, nudge toward actually leaving/wrapping up
 function freeCandidates(ch, t){
   return S.chars.filter(function(o){
@@ -4524,16 +4633,26 @@ function recordStretch(ch, plan){
   ch.fpast = (ch.fpast || []).filter(function(p){ return p.key !== plan.key; })
     .concat([{key: plan.key, doing: plan.doing, with: plan.with, st: plan.st, skip: !!plan.skip}]).slice(-8);
 }
-function decideFree(ch, cb){
+function decideFree(ch, cb, waited){
   cb = cb || function(){};
   if (!ch || !useLLM()) { cb(); return; }
-  var r = routineNow(ch);
+  var r = routineNow(ch), now = storyNow();
   /* a calendar event or a sick day already says what this stretch is */
   if (!r.key || r.fixed || (ch.fp && ch.fp.key === r.key)) { cb(); return; }
+  /* the weather is looked up on first use: give it a moment, once, so a
+     rainy morning isn't decided as if it were dry */
+  var at = ch.home || areaOf(ch);
+  if (!waited && at && clockLive() && !wxAt(at.lat, at.lon)) {
+    setTimeout(function(){ decideFree(ch, cb, true); }, 2500); return;
+  }
   var routineState = r.state;                 // before any decision, this is the plan
+  var ctx = dayReasons(ch, r, now);
+  var why = ctx.why.filter(function(x){ return routineState !== "asleep" || x.k === "plan"; });
   /* work, school and sleep: most stretches just happen as planned, and
-     deciding that costs nothing */
-  if (routineState !== "free" && Math.random() >= SKIP_CHANCE) {
+     deciding that costs nothing. Something real that might change it is
+     always put to the model; otherwise only now and then. */
+  if (routineState !== "free" &&
+      (skipsToday(ch, now) >= SKIPS_PER_DAY || (!why.length && Math.random() >= SKIP_BASE))) {
     recordStretch(ch, {key: r.key, keep: true}); save(); cb(); return;
   }
   if (FREEWAIT[ch.id]) { FREEWAIT[ch.id].push(cb); return; }
@@ -4568,15 +4687,23 @@ function decideFree(ch, cb){
       "unless it's a habit:\n" + past + "\n" : "") +
     (candTxt ? "\nPeople who are free right now (only spend it with one of them if it's genuinely " +
       "likely — most of the time is spent alone):\n" + candTxt + "\n" : "") +
+    (ctx.lines.length ? "\nHow today is going:\n" + ctx.lines.join("\n") + "\n" : "") +
     (free
       ? "\nPick something specific and true to them — a particular game, show, errand, friend, " +
-        "place — that fits the day and the hour.\n\n" +
+        "place — that fits the day, the hour and how today is going: the weather, how they slept, " +
+        "how they feel. If a plan or a place came up in their texts or plans and this is when it " +
+        "would happen, that's what they're doing — and if a particular place was named, name it " +
+        "exactly as it was written (\"coffee at Kahwa on 2nd Ave\").\n\n" +
         "Reply with one line in exactly this form:\n" +
         "activity in a few plain words, third person, no name | with: a name from the list, or none | relaxed or absorbed\n" +
         "relaxed = easy to text; absorbed = into it, half paying attention."
       : "\nMost of the time people do what their routine says. Only break it if there's a reason " +
         "that fits who they are or what's going on — skipping class, calling out sick, leaving early, " +
-        "staying up all night. If they stick to it, reply with the single word: keep\n" +
+        "staying up all night. How today is going can be that reason, but only when it would really " +
+        "change this for someone like them: rain or a storm can cancel a run, a game in the park or a " +
+        "trip to the gym, not an office shift; a short night makes them late or drags them through it " +
+        "more often than it keeps them home; a plan made in their texts can pull them out late. " +
+        "If they stick to it, reply with the single word: keep\n" +
         "Otherwise reply with one line in exactly this form:\n" +
         "what they're doing instead, in a few plain words, third person, no name — say what they " +
         "skipped (e.g. skipped class, at the arcade) | with: a name from the list, or none | relaxed, absorbed or busy");
@@ -4603,6 +4730,8 @@ function decideFree(ch, cb){
     })[0] || null;
     var st = storyNow();
     recordStretch(ch, {key: r.key, doing: doing, with: mate ? mate.id : null, mood: mood, st: st, skip: !free});
+    /* a night spent out or up instead of asleep is paid for in the morning */
+    if (routineState === "asleep") noteLateNight(ch, r, 75 + Math.random() * 45, st, true);
     if (mate) {
       var mr = routineNow(mate);
       recordStretch(mate, {key: mr.key, doing: doing, with: ch.id, mood: mood, st: st});
@@ -4646,7 +4775,7 @@ function presence(ch){
   var r = routineNow(ch);
   if (lingerOver(ch, r, storyNow())) return {cls: "off", word: "away", what: ch.linger.doing + " \u00b7 running late"};
   if (!r.doing) return {cls: "on", word: "online", what: fill(ch.status, ch)};
-  if (r.state === "asleep" && stayingUp(ch, convo)) return {cls: "on", word: "online", what: "still up"};
+  if (r.state === "asleep" && stayingUp(ch, convo)) return {cls: "on", word: "online", what: r.late ? "just woke up" : "still up"};
   if (r.state === "asleep") return {cls: "off", word: "asleep", what: ""};
   var mate = r.withId && getChar(r.withId), wh = whereAt(ch);
   if (r.state === "busy" && lingering(ch))
@@ -4661,7 +4790,7 @@ function routineBlock(ch, convo){
   if (!ch || (convo && effectiveMode(convo, ch) === "person")) return "";
   var r = routineNow(ch);
   if (!r.doing) return "";
-  if (r.state === "asleep" && !r.mood && stayingUp(ch, convo))
+  if (r.state === "asleep" && !r.mood && !r.late && stayingUp(ch, convo))
     return "By your usual week you'd be asleep by now (" + r.usual + "), but you're still up " +
       "texting " + ((S.profile && S.profile.name) || "the user") + " — a little tired, and you might say so or say you should sleep. " +
       "Never recite your schedule.\n";
@@ -4911,6 +5040,13 @@ async function runGeneration(convo, ch, nudge, done){
   ensureRoutine(ch);
   ensureCalendar(ch);
   rollLife(ch);
+  /* answering in the middle of their night costs them sleep: a lot if the
+     two of you were already deep in it, a little if the text woke them */
+  try {
+    var nr = routineNow(ch), nt = storyNow();
+    if (nr.state === "asleep" && !nr.skipped && !nr.late)
+      noteLateNight(ch, nr, sleepLost(nr, nt, !texting || stayingUp(ch, convo)), nt);
+  } catch (e) {}
   function ensureLive(){
     if (liveEl || cur !== convo.id) return;
     var st = $("stream"), ty = $("ty");
