@@ -1,6 +1,6 @@
 {
-  "versionCode": 338,
-  "versionName": "1.0.23",
+  "versionCode": 339,
+  "versionName": "1.0.24",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Pictures are Grok only again: Venice is gone from Settings. When a picture would be nude, the character wears a string bikini instead. Wardrobe rows show a proper arrow, wardrobes keep their clothes, and the wardrobe editor is clearer."
+  "notes": "When a picture would be nude, the character now wears a micro bikini instead of a string bikini. Pictures are still Grok only."
 }
