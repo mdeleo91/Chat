@@ -1,6 +1,6 @@
 {
-  "versionCode": 334,
-  "versionName": "1.0.19",
+  "versionCode": 335,
+  "versionName": "1.0.20",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Character wardrobes: a Style section on each character, a generated wardrobe, and outfits that follow the day, so pictures show what they have on now. Venice pictures work now: Venice gets its own short prompt that fits its limit, naming each person by their reference picture. Censor bars are gone from 18+ pictures; the age and real-person checks stay."
+  "notes": "The Venice picture setting is saved now, so the app keeps using Venice after it restarts. Paste your Venice key and tick Use Venice for pictures once more after updating."
 }
