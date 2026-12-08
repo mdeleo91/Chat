@@ -4324,21 +4324,89 @@ function dayMatches(spec, dow){
 function ymd(d){
   return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2);
 }
+/* an event may span several days: ev.end is its last day (YYYY-MM-DD,
+   or MM-DD for a yearly one), at most EV_SPAN_MAX days after it starts */
+var EV_SPAN_MAX = 45;
+function evEnd(ev){
+  var e = ev && ev.end;
+  if (!e || !/^\d{4}-\d{2}-\d{2}$/.test(e) || e <= ev.date) return null;
+  var a = new Date(ev.date.slice(0, 4), +ev.date.slice(5, 7) - 1, +ev.date.slice(8, 10)).getTime(),
+      b = new Date(e.slice(0, 4), +e.slice(5, 7) - 1, +e.slice(8, 10)).getTime();
+  return (b - a) / 864e5 > EV_SPAN_MAX ? null : e;
+}
 function evOnDay(ev, d){
   if (!ev || !ev.date) return false;
-  return ev.yearly ? ev.date.slice(5) === ymd(d).slice(5) : ev.date === ymd(d);
+  var k = ymd(d), e = evEnd(ev);
+  if (!ev.yearly) return e ? (k >= ev.date && k <= e) : ev.date === k;
+  if (!e) return ev.date.slice(5) === k.slice(5);
+  var a = ev.date.slice(5), b = e.slice(5), md = k.slice(5);
+  return a <= b ? (md >= a && md <= b) : (md >= a || md <= b);   // a yearly break over New Year
+}
+/* the day a (possibly multi-day) event started, as seen from day d */
+function evStartDay(ev, d){
+  var x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  for (var i = 0; i < EV_SPAN_MAX && evOnDay(ev, new Date(x.getFullYear(), x.getMonth(), x.getDate() - 1)); i++)
+    x = new Date(x.getFullYear(), x.getMonth(), x.getDate() - 1);
+  return x;
 }
 function evFrom(ev){ return hhmm(ev.from || ""); }
-/* an event with a start and no (or a nonsensical) end runs two hours */
+/* ends after midnight: a night shift, a red-eye (22:00-06:00) */
+function evOvernight(ev){
+  var f = evFrom(ev), t = hhmm(ev.to || "");
+  return f !== null && t !== null && t < f;
+}
+/* an event with a start and no (or a nonsensical) end runs two hours;
+   an overnight one ends at its own `to` the next morning */
 function evTo(ev){
   var f = evFrom(ev), t = hhmm(ev.to || "");
+  if (evOvernight(ev)) return t;
   return (t === null || t <= f) ? Math.min(1439, f + 120) : t;
 }
+/* the timed event they are at on day d at minute `mins` — their own, never
+   one of the user's dates kept on their calendar. One that started last
+   night and runs past midnight still counts. {ev, day} */
 function calendarHit(ch, d, mins){
-  var hit = null;
+  var hit = null, prev = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
   ((ch && ch.events) || []).forEach(function(ev){
-    if (hit || !evOnDay(ev, d) || evFrom(ev) === null) return;
-    if (mins >= evFrom(ev) && mins < evTo(ev)) hit = ev;
+    if (hit || ev.theirs || evFrom(ev) === null) return;
+    if (evOnDay(ev, d) && mins >= evFrom(ev) && (evOvernight(ev) || mins < evTo(ev))) hit = {ev: ev, day: d};
+    else if (evOvernight(ev) && evOnDay(ev, prev) && mins < evTo(ev)) hit = {ev: ev, day: prev};
+  });
+  return hit;
+}
+/* ---- a day off the usual week ----
+   An all-day date that takes them out of their routine — a holiday, a
+   trip, a day off, a break from school, or anything far from home — stands
+   in for work, school and free time for the whole day. Sleep stays sleep.
+   ev.off: true = always does, false = never does (set in the editor),
+   unset = judged from its title and where it is. */
+var OFF_AWAY = /\b(vacation|holiday(?! party)|trip|travel\w*|flight|flying|fly(?:ing)? (?:to|out|home|back)|conference|convention|retreat|getaway|honeymoon|cruise|camping|road ?trip|out of town|visiting|staying (?:with|at)|abroad|festival|tour)\b/i;
+var OFF_DAY = /\b(day off|days off|off work|time off|annual leave|on leave|pto|sick day|break\b|half[- ]term|reading week|no school|school'?s out|bank holiday|christmas|xmas|thanksgiving|new year'?s|easter|hanukkah|diwali|eid|lunar new year|staycation|moving (?:day|house|out|in))\b/i;
+var OFF_NOT = /\b(birthday|anniversary|party|dinner|lunch|breakfast|brunch|appointment|deadline|due|exam|test|quiz|interview|meeting|call|reminder|payday|bill|shopping|card|gift|present)\b/i;
+function dayOffEvent(ev){
+  if (!ev || ev.theirs || evFrom(ev) !== null) return false;
+  if (ev.off === true || ev.off === false) return ev.off;
+  var t = String(ev.title || "");
+  return (OFF_AWAY.test(t) || OFF_DAY.test(t)) && !OFF_NOT.test(t);
+}
+/* " (through Friday)" for a day off that runs past today, on their own clock */
+function offThrough(ch, ev, t){
+  t = t === undefined ? storyNow() : t;
+  var d = new Date(t + tzShift(ch, t)), x = new Date(d.getFullYear(), d.getMonth(), d.getDate()), k = 0;
+  while (k < EV_SPAN_MAX && evOnDay(ev, new Date(x.getFullYear(), x.getMonth(), x.getDate() + 1))) {
+    x = new Date(x.getFullYear(), x.getMonth(), x.getDate() + 1); k++;
+  }
+  return k ? " (through " + calDayWord(k, x).replace(/^on /, "") + ")" : evEnd(ev) ? " (today is the last day)" : "";
+}
+function dayOverride(ch, d){
+  var evs = (ch && ch.events) || [], hit = null, pf = ch && ch.placeFor || {};
+  evs.forEach(function(ev){
+    if (hit || ev.theirs || ev.off === false || evFrom(ev) !== null || !evOnDay(ev, d)) return;
+    var pl = ch.home && ch.places && ch.places[pf[reachKey(ev.title)]];
+    var far = !!(pl && pl.lat != null && kmBetween(pl, ch.home) > 80);
+    if (far || dayOffEvent(ev))
+      hit = {ev: ev, away: far || OFF_AWAY.test(String(ev.title || "")) || ev.away === true,
+             free: ev.off === true || OFF_AWAY.test(ev.title || "") || OFF_DAY.test(ev.title || "") || (ev.state || "busy") === "free"};
   });
   return hit;
 }
@@ -4394,20 +4462,34 @@ function calDayWord(k, d){
 /* told to the character with every reply — texting or in person */
 function lifeBlock(ch){
   if (!ch) return "";
-  var now = storyNow(), d0 = new Date(now), p = "";
+  var now = storyNow(), d0 = new Date(now + tzShift(ch, now)), p = "";
   var life = activeLife(ch, now);
   if (life.length)
     p += "Going on in your life right now: " + life.map(function(e){
       return e.text + " (since " + storyWhen(e.from) + (e.feel ? " — " + e.feel : "") + ")";
     }).join("; ") + ". Let it colour how you feel and what you say, the way it would for anyone — " +
       "mention it when it fits, don't announce it. ";
-  var items = [], theirs = [];
+  var items = [], theirs = [], seen = {};
+  var day0 = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate());
+  var kOf = function(x){ return Math.round((x.getTime() - day0.getTime()) / 864e5); };
   for (var k = -2; k <= 14; k++) {
     var d = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + k);
     (ch.events || []).forEach(function(ev){
       if (!evOnDay(ev, d)) return;
       var f = evFrom(ev);
-      var past = k < 0 || (k === 0 && f !== null && evTo(ev) <= d0.getHours() * 60 + d0.getMinutes());
+      /* a trip or a break: once, with its first and last day */
+      if (evEnd(ev) && !ev.theirs) {
+        if (seen[ev.id]) return; seen[ev.id] = 1;
+        var s0 = evStartDay(ev, d), s1 = new Date(s0.getTime());
+        while (kOf(s1) < 60 && evOnDay(ev, new Date(s1.getFullYear(), s1.getMonth(), s1.getDate() + 1)))
+          s1 = new Date(s1.getFullYear(), s1.getMonth(), s1.getDate() + 1);
+        var ks = kOf(s0), ke = kOf(s1);
+        items.push((ks <= 0 && ke >= 0 ? (ke ? "right now, through " + calDayWord(ke, s1).replace(/^on /, "") : "right now, last day today")
+          : "from " + calDayWord(ks, s0) + " to " + calDayWord(ke, s1)) + " — " + ev.title +
+          (ke < 0 ? " (already happened)" : "") + (dayOffEvent(ev) ? " (a break from your usual week)" : ""));
+        return;
+      }
+      var past = k < 0 || (k === 0 && f !== null && !evOvernight(ev) && evTo(ev) <= d0.getHours() * 60 + d0.getMinutes());
       if (ev.theirs) { if (k <= 3) theirs.push(calDayWord(k, d) + " — " + ev.title + (k < 0 ? " (it has happened: you don't know how it went)" : "")); return; }
       items.push(calDayWord(k, d) + " — " + ev.title +
         (f !== null ? " at " + minsClock(f) : "") + (past ? " (already happened)" : ""));
@@ -4430,29 +4512,34 @@ function routineNow(ch, t){
   var t0 = t === undefined ? storyNow() : t, sh = tzShift(ch, t0);
   var d = new Date(t0 + sh), dow = d.getDay(),
       mins = d.getHours() * 60 + d.getMinutes(), prev = (dow + 6) % 7, hit = null;
-  /* a timed calendar event outranks the usual week */
-  var ev = calendarHit(ch, d, mins);
-  if (ev) {
-    var est = ev.state || "busy";
+  /* One answer, in one order: a timed calendar event, then sleep, then a
+     late night's lie-in, then being home sick, then a day off the routine
+     (a holiday, a trip, a break), then what they decided to do with the
+     stretch, then the usual week. */
+  var ch0 = calendarHit(ch, d, mins);
+  if (ch0) {
+    var ev = ch0.ev, est = ev.state || "busy";
     return {doing: ev.title, state: est, pace: ROUTINE_PACE[est] || 1, until: evTo(ev),
-            key: "ev:" + ev.id + "@" + ymd(d), usual: ev.title, mood: "", withId: null,
-            fixed: true, event: true, sh: sh};
+            key: "ev:" + ev.id + "@" + ymd(ch0.day), usual: ev.title, mood: "", withId: null,
+            fixed: true, event: true, sh: sh, off: dayOverride(ch, d)};
   }
+  var off = dayOverride(ch, d);
   var blocks = parseRoutine(ch && ch.routine);
-  if (!blocks.length) return none;
   blocks.forEach(function(b){
     if (hit) return;
     if (b.from <= b.to) { if (dayMatches(b.days, dow) && mins >= b.from && mins < b.to) hit = b; }
     else if ((dayMatches(b.days, dow) && mins >= b.from) || (dayMatches(b.days, prev) && mins < b.to)) hit = b;
   });
-  if (!hit) return none;
+  if (!hit && !off) return none;
+  /* no routine for this hour, but a day off says what the day is */
+  if (!hit) hit = {doing: off.ev.title, state: "free", from: 0, to: 0, days: "daily", whole: true};
   /* the stretch's own identity: the day it started on plus its start time.
      An overnight block that began yesterday belongs to yesterday. */
   var start = new Date(d.getTime());
   if (hit.from > hit.to && mins < hit.to) start.setDate(start.getDate() - 1);
   var key = start.getFullYear() + "-" + (start.getMonth() + 1) + "-" + start.getDate() + "@" + hit.from;
   var out = {doing: hit.doing, state: hit.state, pace: ROUTINE_PACE[hit.state] || 1,
-             until: hit.to, key: key, usual: hit.doing, mood: "", withId: null, sh: sh};
+             until: hit.whole ? null : hit.to, key: key, usual: hit.doing, mood: "", withId: null, sh: sh, off: off};
   /* the morning after a late night: they sleep through the start of the
      day (see noteLateNight). Whatever comes next still happens; they're
      just late to it, and the stretch they wake into is decided knowing why */
@@ -4473,12 +4560,22 @@ function routineNow(ch, t){
     out.because = home.text; out.skipped = hit.state !== "free";
     return out;
   }
+  /* a day off the usual week: the holiday or trip is what this stretch is.
+     Its own key, so what they do with it is decided fresh (decideFree) and
+     never mixed up with the school day it replaced. */
+  if (off && hit.state !== "asleep") {
+    var oev = off.ev, ost = off.free ? "free" : (oev.state || "busy");
+    out.key = "off:" + oev.id + "@" + key; out.doing = oev.title; out.state = ost;
+    out.pace = ROUTINE_PACE[ost] || 1; out.dayOff = true; out.away = off.away;
+    if (hit.whole) out.usual = oev.title;
+    if (ost !== "free") { out.fixed = true; return out; }
+  }
   /* what they actually did with this stretch, once decided: free time
      filled in, or a day off the routine (skipped class, called out) */
   var fp = ch.fp;
-  if (fp && fp.key === key && !fp.keep) {
+  if (fp && fp.key === out.key && !fp.keep) {
     out.doing = fp.doing; out.withId = fp.with || null; out.mood = fp.mood || "relaxed";
-    out.skipped = hit.state !== "free";
+    out.skipped = !out.dayOff && hit.state !== "free";
     out.state = fp.mood === "busy" ? "busy" : "free";
     out.pace = fp.mood === "absorbed" ? 1.4 : fp.mood === "busy" ? ROUTINE_PACE.busy : 1;
   }
@@ -4673,12 +4770,19 @@ function decideFree(ch, cb, waited){
   }).join("\n");
   var mems = (S.mems[ch.id] || []).slice(-8).map(function(m){ return "- " + m.text; }).join("\n");
   var free = routineState === "free";
-  var ask = (free
+  var offEv = r.dayOff && r.off && r.off.ev;
+  var ask = (offEv
+      ? "Decide what " + ch.name + " is actually doing right now. Today isn't a normal day for them: " +
+        "their calendar says \"" + offEv.title + "\"" + offThrough(ch, offEv) +
+        (r.usual && r.usual !== offEv.title ? ", so their usual \"" + r.usual + "\" isn't happening" : "") +
+        (r.away ? (r.usual && r.usual !== offEv.title ? " and" : ",") + " they're away from home" : "") +
+        ". Whatever they're doing fits that.\n\n"
+      : free
       ? "Decide what " + ch.name + " is actually doing with their free time right now.\n\n"
       : "Decide whether " + ch.name + " is sticking to their routine right now, or whether today " +
         "is the exception.\n\n") +
-    "It is " + charStampFull(ch) + ". This stretch runs until about " + minsClock(r.until) +
-    ". Their routine says this time is: " + r.usual + " (" + routineState + ").\n\n" +
+    "It is " + charStampFull(ch) + "." + (r.until !== null ? " This stretch runs until about " + minsClock(r.until) + "." : "") +
+    (offEv ? "" : " Their routine says this time is: " + r.usual + " (" + routineState + ").") + "\n\n" +
     "Who they are:\n" + (ch.tag ? "Role: " + fill(ch.tag, ch) + "\n" : "") +
     (ch.age ? "Age: " + ch.age + "\n" : "") +
     (ch.pers ? "Personality: " + fill(ch.pers, ch) + "\n" : "") +
@@ -4802,13 +4906,17 @@ function routineBlock(ch, convo){
       : "You have put it off because you are mid-conversation with " + userName() + "; you have not started it or gone anywhere yet. ") +
       "Never recite your schedule.\n";
   var mate = r.withId && getChar(r.withId);
+  var offEv = r.dayOff && r.off && r.off.ev;
   var p = (r.event ? "On your calendar right now: "
+         : offEv ? "Today isn't a normal day: it's " + offEv.title + offThrough(ch, offEv) +
+             (r.usual && r.usual !== offEv.title ? ", so you're not doing your usual (" + r.usual + ") and you're not tied up by it" : "") +
+             (r.away ? " — you're away from home" : "") + ". " + (r.mood ? "Right now you are: " : "That's what today is: ")
          : r.because ? "Because you're " + r.because + (r.skipped ? ", you're not doing what you usually " +
              "would now (" + r.usual + ")" : "") + ". Right now you are: "
          : r.skipped ? "Today you're off your usual routine (normally this is: " + r.usual + "). Right now you are: "
          : r.mood ? "Right now, in your free time, you are: " : "Going by your usual week, right now you are: ") +
     r.doing + (mate ? ", with " + mate.name : "") +
-    (r.until !== null ? " (until about " + minsClock(r.until) + ")" : "") + ". ";
+    (r.until !== null && !offEv ? " (until about " + minsClock(r.until) + ")" : "") + ". ";
   if (mate) p += mate.name + " is right there with you and knows what you're both doing. ";
   /* the routine only ever said WHEN the current stretch ends, never what
      comes after it or that ending soon means doing something about it —
@@ -4816,7 +4924,8 @@ function routineBlock(ch, convo){
      as the time for it arrived, even mid-conversation */
   if (r.state !== "asleep") {
     var untilMins = minsUntilBlockEnd(r), nxt = nextRoutineBlock(ch);
-    if (nxt && nxt.doing) {
+    /* the next stretch of a holiday is still the holiday: nothing to head off to */
+    if (nxt && nxt.doing && !(nxt.dayOff && r.dayOff && nxt.off && r.off && nxt.off.ev === r.off.ev) && nxt.doing !== r.doing) {
       p += "Next on your routine: " + nxt.doing + " (starting about " + minsClock(r.until) + "). ";
       if (untilMins !== null && untilMins <= ROUTINE_SOON_MINS)
         p += "That's coming up soon (about " + untilMins + " minute" + (untilMins === 1 ? "" : "s") +
@@ -4917,7 +5026,11 @@ function parseCalendarLines(text, now){
   var d0 = new Date(now), today = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate()).getTime();
   var out = [];
   String(text || "").split("\n").forEach(function(line, i){
-    var m = line.trim().replace(/^[-•*\s]+/, "").match(
+    var raw = line.trim().replace(/^[-•*\s]+/, ""), span = null;
+    /* a trip or a break written as first..last day */
+    raw = raw.replace(/^((?:\d{4}-)?\d{1,2}-\d{1,2})\s*(?:\.\.|–|to)\s*(?:\d{4}-)?(\d{1,2})-(\d{1,2})(?=\s*\|)/i,
+      function(all, a, em, ed){ span = [+em, +ed]; return a; });
+    var m = raw.match(
       /^(\d{4}-)?(\d{1,2})-(\d{1,2})\s*\|\s*(all day|\d{1,2}:\d{2}\s*-\s*\d{1,2}:\d{2})\s*\|\s*([^|]+?)\s*\|\s*(busy|free)\s*\|\s*(yearly|once)\s*$/i);
     if (!m) return;
     var mo = +m[2], dy = +m[3];
@@ -4934,10 +5047,16 @@ function parseCalendarLines(text, now){
     }
     var times = /all day/i.test(m[4]) ? ["", ""] : m[4].split(/\s*-\s*/);
     if (times[0] && (hhmm(times[0]) === null || hhmm(times[1]) === null)) return;
-    out.push({id: "e" + Date.now() + "_" + i, title: m[5].slice(0, 80),
+    var ev = {id: "e" + Date.now() + "_" + i, title: m[5].slice(0, 80),
       date: y + "-" + ("0" + mo).slice(-2) + "-" + ("0" + dy).slice(-2),
       from: times[0] ? minsHHMM(hhmm(times[0])) : "", to: times[1] ? minsHHMM(hhmm(times[1])) : "",
-      state: m[6].toLowerCase(), yearly: yearly, ai: true});
+      state: m[6].toLowerCase(), yearly: yearly, ai: true};
+    if (span && span[0] >= 1 && span[0] <= 12 && span[1] >= 1 && span[1] <= 31) {
+      var ey = y + ((span[0] * 100 + span[1]) < (mo * 100 + dy) ? 1 : 0);
+      ev.end = ey + "-" + ("0" + span[0]).slice(-2) + "-" + ("0" + span[1]).slice(-2);
+      if (!evEnd(ev)) delete ev.end;
+    }
+    out.push(ev);
   });
   return out;
 }
@@ -4955,6 +5074,9 @@ function writeCalendar(p, cb){
     "One event per line, exactly in this form:\n" +
     "MM-DD | all day | birthday | free | yearly\n" +
     "YYYY-MM-DD | 09:00-11:00 | chemistry final exam | busy | once\n" +
+    "YYYY-MM-DD..YYYY-MM-DD | all day | spring break in Cancun | free | once\n" +
+    "A trip, a holiday away or a school break that lasts several days is ONE line with its first and " +
+    "last day joined by two dots, as above.\n" +
     "Yearly events use MM-DD and repeat every year. One-off events use the full date and fall " +
     "within the next 12 months from today. Times are 24-hour, or \"all day\". The title is a few " +
     "plain words, without their name (\"birthday\", \"mum's birthday\", \"flight to Lisbon\"). " +
@@ -5520,8 +5642,12 @@ function applyMemoryPass(ch, convo, r, shown, open0, from, today, at){
       var evs = ch.events = ch.events || [];
       var dup = evs.some(function(ev){ return ev.date === m[0] && memMatch([{text: ev.title}], what) >= 0; });
       if (!dup && evs.length < 80) {
-        evs.push({id: "e" + Date.now() + Math.floor(Math.random() * 1e4), title: what.slice(0, 80),
-                  date: m[0], from: "", to: "", state: "free", yearly: false, src: "chat"});
+        var nev = {id: "e" + Date.now() + Math.floor(Math.random() * 1e4), title: what.slice(0, 80),
+                  date: m[0], from: "", to: "", state: "free", yearly: false, src: "chat"};
+        var un = String(pl.until || "").match(/^\d{4}-\d{2}-\d{2}$/);
+        if (un) { nev.end = un[0]; if (!evEnd(nev)) delete nev.end; }
+        if (pl.away === true) nev.off = true;
+        evs.push(nev);
         made++; notes.push("on the calendar " + m[0] + ": " + what);
       }
     } else if (at && m && t < t0) {
@@ -5591,7 +5717,10 @@ function memPassPrompt(ch, o){
       "\"plans\": promises and plans made in this exchange that haven't happened yet. Each is " +
       "{\"what\": a short note from " + ch.name + "'s side such as \"I said I'd send them the recipe\" or " +
       "\"They're coming over to watch the match\", \"when\": \"YYYY-MM-DD\" if a specific day was named " +
-      "or is clear from " + (o.old ? "the date of the exchange" : "today's date") + ", otherwise \"\"}.\n" +
+      "or is clear from " + (o.old ? "the date of the exchange" : "today's date") + ", otherwise \"\", " +
+      "\"until\": \"YYYY-MM-DD\", the last day, if it lasts several days (a trip, a holiday), otherwise \"\", " +
+      "\"away\": true if it takes " + ch.name + " out of their usual week for those days (a trip, a holiday, a day " +
+      "off work or school), otherwise false}.\n" +
       "\"their_dates\": things in " + userName() + "'s OWN life that fall on a specific day and that someone close " +
       "to them would remember without being told again — an interview, an exam, a doctor's appointment, a trip, " +
       "a birthday, a difficult conversation they are dreading. Each is {\"what\": a short note such as \"They " +
@@ -5629,16 +5758,19 @@ function lifeToDiary(ch){
   if (last == null || last > now) { ch.lifeLogT = now; return; }   // first run, or the clock was set back
   if (now - last < 6e4) return;
   if (now - last > 21 * 864e5) last = now - 21 * 864e5;
-  var d = new Date(last); d = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  for (; d.getTime() <= now; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+  var sh = tzShift(ch, now), L0 = last + sh, N0 = now + sh;
+  var d = new Date(L0 - 864e5); d = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  for (; d.getTime() <= N0; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+    var nd = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
     (ch.events || []).forEach(function(ev){
-      if (!evOnDay(ev, d)) return;
-      var f = evFrom(ev);
-      var end = d.getTime() + (f !== null ? evTo(ev) * 6e4 : 864e5 - 1);
-      if (end <= last || end > now) return;
-      if (ev.theirs) return;
-      rememberMany(ch, [ev.title + (f !== null ? " (" + minsClock(f) + ")" : "") + " — it was that day"],
-        "their own life", null, "day", {d: ymd(d), st: end});
+      if (!evOnDay(ev, d) || ev.theirs) return;
+      var f = evFrom(ev), span = !!evEnd(ev);
+      if (span && evOnDay(ev, nd)) return;                       // not its last day yet
+      var end = d.getTime() + (f === null ? 864e5 - 1 : (evOvernight(ev) ? 864e5 : 0) + evTo(ev) * 6e4);
+      if (end <= L0 || end > N0) return;
+      rememberMany(ch, [ev.title + (f !== null ? " (" + minsClock(f) + ")" : "") +
+        (span ? " — that's over now" : " — it was that day")],
+        "their own life", null, "day", {d: ymd(d), st: end - sh});
     });
   }
   (ch.life || []).forEach(function(e){
@@ -9708,7 +9840,7 @@ function awayPlace(ch, t){
   if (!ch || !ch.home || !(ch.events || []).length) return null;
   var d = new Date(t + tzShift(ch, t)), pf = ch.placeFor || {}, hit = null;
   ch.events.forEach(function(ev){
-    if (hit || ev.theirs || !evOnDay(ev, d)) return;
+    if (hit || ev.theirs || ev.off === false || !evOnDay(ev, d)) return;
     var pl = ch.places && ch.places[pf[reachKey(ev.title)]];
     if (pl && pl.lat != null && kmBetween(pl, ch.home) > 80) hit = {place: pl, title: ev.title};
   });
@@ -9723,6 +9855,11 @@ function whereAt(ch, t){
   /* a day with something on it far from home is a day spent there: the conference hotel, not their own bed */
   var away = awayPlace(ch, t);
   if (away && !(r.event && ch.places[pf[reachKey(r.doing)]])) return {kind: "place", place: away.place, label: away.place.name, lat: away.place.lat, lon: away.place.lon, doing: r.doing || away.title, trip: true};
+  if (r.off && r.off.away && !r.event) {
+    var tk = r.doing ? pf[reachKey(r.doing)] : undefined, tp = tk && tk !== "home" && ch.places && ch.places[tk];
+    if (tp) return {kind: "place", place: tp, label: tp.name, lat: tp.lat, lon: tp.lon, doing: r.doing, trip: true};
+    return {kind: "out", label: "out of town", doing: r.doing || r.off.ev.title, trip: true};
+  }
   var ref = r.because || !r.doing ? "home" : pf[reachKey(r.doing)];
   if (ref === undefined) ref = r.state === "asleep" ? "home" : "out";       // not worked out yet
   var pl = ch.places && ch.places[ref];
@@ -10028,10 +10165,12 @@ function canText(ch, t){
   var r = routineNow(ch, t);
   if (r.state === "asleep") return false;
   if (r.state !== "busy") return true;
-  var k = reachKey(r.usual || r.doing), known = ch.reach && ch.reach[k];
+  /* on a day off it's the day itself, not the school day it replaced, that decides */
+  var what = r.dayOff ? r.doing : (r.usual || r.doing);
+  var k = reachKey(what), known = ch.reach && ch.reach[k];
   if (known !== undefined) return !!known;
   ensureReach(ch);
-  return reachGuess(r.usual || r.doing);
+  return reachGuess(what);
 }
 function busyActivities(ch){
   var out = [];
@@ -14530,8 +14669,10 @@ function renderEventRows(){
         (m ? +m[3] : "?") + '</b></div><div class="lm"><b></b><span></span></div>';
       row.querySelector(".lm b").textContent = ev.title || "(untitled)";
       var sub = [];
+      var em = String(evEnd(ev) || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
       if (ev.from) sub.push(clockOf(ev.from) + (ev.to ? " – " + clockOf(ev.to) : ""));
-      else sub.push("All day");
+      else sub.push(em ? "Until " + MON3[+em[2] - 1] + " " + (+em[3]) : "All day");
+      if (dayOffEvent(ev)) sub.push("day off");
       if (ev.yearly) sub.push("every year");
       else if (m) sub.push(m[1]);
       row.querySelector(".lm span").innerHTML = esc(sub.join(" · ")) +
@@ -14570,9 +14711,13 @@ function lifeEditorValues(){
   return {
     events: editEv.filter(function(ev){ return (ev.title || "").trim() && /^\d{4}-\d{2}-\d{2}$/.test(ev.date || ""); })
       .map(function(ev){
-        return {id: ev.id || ("e" + Date.now() + Math.floor(Math.random() * 1e4)), title: ev.title.trim().slice(0, 80),
-                date: ev.date, from: ev.from || "", to: ev.from ? (ev.to || "") : "",
-                state: ev.state || "busy", yearly: !!ev.yearly, ai: !!ev.ai};
+        var o = {};
+        for (var k in ev) if (Object.prototype.hasOwnProperty.call(ev, k)) o[k] = ev[k];
+        o.id = ev.id || ("e" + Date.now() + Math.floor(Math.random() * 1e4)); o.title = ev.title.trim().slice(0, 80);
+        o.from = ev.from || ""; o.to = ev.from ? (ev.to || "") : "";
+        o.state = ev.state || "busy"; o.yearly = !!ev.yearly; o.ai = !!ev.ai;
+        if (!evEnd(o)) delete o.end;
+        return o;
       }),
     life: editLife.slice(),
     lifeOn: $("lf-on").checked
@@ -14657,6 +14802,10 @@ function openEventSheet(i, preset){
     '<div class="esh-row" id="esh-times" style="margin-top:8px' + (timed ? "" : ";display:none") + '">' +
       '<input type="time" class="esh-in" id="esh-f"><span class="to">to</span>' +
       '<input type="time" class="esh-in" id="esh-to"></div>' +
+    '<div id="esh-allday"' + (timed ? ' style="display:none"' : "") + '>' +
+      '<div class="esh-l">LAST DAY (FOR A TRIP OR A BREAK)</div><input type="date" class="esh-in" id="esh-end">' +
+      '<div class="esh-sw"><span>A day off their usual week (no work or school)</span><input type="checkbox" class="sw" id="esh-off"></div>' +
+    '</div>' +
     '<div class="esh-l">WHILE IT\'S ON THEY\'RE</div>' +
       segHTML("esh-st", [["busy", "Busy"], ["free", "Free"]], d.state || "busy") +
     '<div class="esh-sw"><span>Repeats every year</span><input type="checkbox" class="sw" id="esh-yr"></div>' +
@@ -14666,7 +14815,14 @@ function openEventSheet(i, preset){
     sh.querySelector("#esh-f").value = d.from || "09:00";
     sh.querySelector("#esh-to").value = d.to || "";
     sh.querySelector("#esh-yr").checked = !!d.yearly;
-    wireSeg(sh, "esh-tm", function(v){ timed = v === "set"; sh.querySelector("#esh-times").style.display = timed ? "" : "none"; });
+    sh.querySelector("#esh-end").value = d.end || "";
+    var offWas = dayOffEvent({title: d.title, off: d.off, from: ""});
+    sh.querySelector("#esh-off").checked = offWas;
+    wireSeg(sh, "esh-tm", function(v){
+      timed = v === "set";
+      sh.querySelector("#esh-times").style.display = timed ? "" : "none";
+      sh.querySelector("#esh-allday").style.display = timed ? "none" : "";
+    });
     wireSeg(sh, "esh-st", function(v){ d.state = v; });
     var del = sh.querySelector("#esh-del"), cancel = sh.querySelector("#esh-cancel");
     if (del) del.onclick = function(){ editEv.splice(i, 1); closeSheet(); renderEventRows(); };
@@ -14679,6 +14835,16 @@ function openEventSheet(i, preset){
       d.from = timed ? sh.querySelector("#esh-f").value : "";
       d.to = timed ? sh.querySelector("#esh-to").value : "";
       if (timed && hhmm(d.from) === null) { toast("Set a start time"); return; }
+      var en = timed ? "" : sh.querySelector("#esh-end").value;
+      if (en && !/^\d{4}-\d{2}-\d{2}$/.test(en)) en = "";
+      if (en && en <= dt) en = "";
+      d.end = en;
+      if (en && !evEnd(d)) { toast("Keep it under " + EV_SPAN_MAX + " days"); return; }
+      if (!d.end) delete d.end;
+      /* set by hand once it differs from the guess, or once it was set by hand before */
+      var offNow = sh.querySelector("#esh-off").checked;
+      if (timed) delete d.off;
+      else if (d.off === true || d.off === false || offNow !== dayOffEvent({title: t, from: ""})) d.off = offNow;
       d.ai = false;                     // edited by hand: an AI rewrite leaves it alone
       if (isNew) editEv.push(d); else editEv[i] = d;
       closeSheet(); renderEventRows();
