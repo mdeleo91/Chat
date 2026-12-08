@@ -1,6 +1,6 @@
 {
-  "versionCode": 330,
-  "versionName": "1.0.15",
+  "versionCode": 331,
+  "versionName": "1.0.16",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters' days now change for real reasons: rain can cancel a gym trip, a late night means sleeping in and starting the day late, and plans or places that come up in your texts can pull them out. Classic calls answer sooner and take turns more naturally."
+  "notes": "The voice generator now shows all three voices at once, and new or adjusted voices are added below the earlier ones, so you can go back to any voice you made. If a voice was saved as a copy of its sample clip, it now says so."
 }
