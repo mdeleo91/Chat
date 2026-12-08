@@ -2493,23 +2493,17 @@ function grokSee(dataUrlOrFrames, prompt, maxTok, cb){
       cb(null);
     });
 }
-var GROK_CENSOR = "Censored image: solid, fully opaque black rectangular censor bars cover " +
-  "the nipples and the genitals completely, like a censored magazine photo. The bars are part " +
-  "of the photograph and nothing beneath them is visible.";
 /* The prompt is the character's own description of the shot — the pose,
    the scene, what they're wearing. For a selfie the reference photos carry
    the likeness, so nothing describes what the person looks like. 18+
-   pictures add the adult line and the censor bars.
+   pictures add the adult line.
    GROK_TRIES attempts, all sent at once: a refusal, an empty answer or an
    image xAI's moderation flags just means one fewer in the carousel. A
    selfie's last attempt drops the references, in case a reference is what
    it won't take. */
 var GROK_TRIES = 3;
-/* Bars are for nudity, not for "18+". A character tags anything risqué as
-   18+ — lingerie, a towel, a suggestive pose — and barring those painted
-   censor blocks over a bra. So the bars ride only when the description
-   itself says a nipple or genitals are on show; clothed-but-suggestive
-   goes through as written. */
+/* whether a description says a nipple or genitals are on show: clothed-but-
+   suggestive (lingerie, a towel, a pose) doesn't count */
 var NUDE_RE = new RegExp("\\b(nude|nudity|naked|topless|bottomless|nipples?|areolas?|genitals?|" +
   "vagina|vulva|labia|pussy|penis|cock|dick|testicles|bare (?:breasts?|chest|boobs|tits|ass|butt|bottom|crotch)|" +
   "breasts? (?:out|exposed|bare|uncovered)|exposed (?:breasts?|chest|boobs|tits|crotch)|boobs out|tits out|" +
@@ -2651,11 +2645,11 @@ function selfieDesc(desc){
        .replace(/\s+,/g, ",").replace(/,\s*(?=,)/g, "").replace(/^[\s,;.—-]+/, "").replace(/\s{2,}/g, " ").trim();
   return {mirror: false, text: d || String(desc || "")};
 }
-function buildSceneText(desc, ch, isFront, isMature, bars, styleNote, isSelfie){
+function buildSceneText(desc, ch, isFront, isMature, styleNote, isSelfie){
   if (isSelfie) {
     var sd = selfieDesc(desc);
     desc = sd.text;
-    var body = endStop(isMature ? adultDesc(desc, ch) : desc) + styleTail(styleNote) + (bars ? "\n\n" + GROK_CENSOR : "");
+    var body = endStop(isMature ? adultDesc(desc, ch) : desc) + styleTail(styleNote);
     if (!sd.mirror) return styleLead(styleNote) + (styleDrawn(styleNote) ? "A selfie drawn in that style, " : "A real selfie, ") + SELFIE_POV + body;
     return styleLead(styleNote) + body;
   }
@@ -2674,7 +2668,7 @@ function buildSceneText(desc, ch, isFront, isMature, bars, styleNote, isSelfie){
     ? styleCue + "Composed with the slightly wide-angle, casual, not-posed framing of a " +
       "front-facing phone camera held at arm's length: "
     : styleCue;
-  return cue + endStop(isMature ? adultDesc(desc, ch) : desc) + styleTail(styleNote) + (bars ? "\n\n" + GROK_CENSOR : "");
+  return cue + endStop(isMature ? adultDesc(desc, ch) : desc) + styleTail(styleNote);
 }
 /* computes the same scene text grokImage would send, ahead of time — so a
    photo retry can show it for editing before anything goes out to Grok.
@@ -2682,8 +2676,7 @@ function buildSceneText(desc, ch, isFront, isMature, bars, styleNote, isSelfie){
    shot — a selfie's likeness AND style both come from its reference photos,
    not from words), so a cached style note means this resolves immediately. */
 function previewScenePrompt(desc, ch, isFront, isMature, isSelfie, cb){
-  var bars = barsFor(desc, isMature);
-  refStyleNote(ch, function(note){ cb(buildSceneText(desc, ch, isFront, isMature, bars, note, isSelfie)); });
+  refStyleNote(ch, function(note){ cb(buildSceneText(desc, ch, isFront, isMature, note, isSelfie)); });
 }
 /* ================= real pictures of where they are =================
    When a character sends a photo, the place they are standing in is looked
@@ -2918,11 +2911,6 @@ function photoRefPlan(o){
   return {refs: refs, faces: faces, nMine: nMine, nTheirs: nTheirs, locs: locs, text: text};
 }
 function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
-  var bars = isMature && showsNudity(desc);
-  /* this log line describes bars computed from the ORIGINAL description —
-     meaningless (and possibly wrong) once an edited prompt has replaced it */
-  if (isMature && promptOverride == null) L("img", "censor bars " + (bars ? "on — the description shows nudity" :
-    "off — 18+ but nothing in the description is bare"), true);
   if (promptOverride == null) desc = photoDescClean(desc);
   var mates = promptOverride != null ? [] : photoMates(ch, desc), mate = mates[0] || null;
   /* a picture of someone else is taken with the back of the phone, not the selfie camera */
@@ -2932,7 +2920,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
   function run(styleNote){
     var drawn = styleDrawn(styleNote);
-    var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, bars, styleNote, isSelfie);
+    var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, styleNote, isSelfie);
     var plan = photoRefPlan({ch: ch, mate: mate, mine: mine, theirs: theirs, locs: locs, locName: locName, scene: scene,
       drawn: drawn, isSelfie: isSelfie, overridden: promptOverride != null, cap: 5});
     locs = plan.locs; faces = plan.faces; refs = plan.refs;
@@ -3041,7 +3029,7 @@ var VENICE_API = "https://api.venice.ai/api/v1";
 var VENICE_EDIT_MODEL = "qwen-edit-uncensored";
 var VENICE_GEN_MODEL  = "chroma";
 function venice(){
-  if (!S.venice) S.venice = {key: "", use: false, emodel: "", gmodel: "", tries: 2, bars: true, err: ""};
+  if (!S.venice) S.venice = {key: "", use: false, emodel: "", gmodel: "", tries: 2, err: ""};
   return S.venice;
 }
 function veniceReady(){ return !!(venice().key || "").trim(); }
@@ -3055,11 +3043,6 @@ function veniceHeaders(){
    and has a key, otherwise Grok, exactly as before */
 function imgProvider(){ return venice().use && veniceReady() ? "venice" : "grok"; }
 function imagesReady(){ return imgProvider() === "venice" || xaiReady(); }
-/* censor bars over nudity: always with Grok; with Venice unless switched off */
-function barsFor(desc, isMature){
-  if (!(isMature && showsNudity(desc))) return false;
-  return !(imgProvider() === "venice" && venice().bars === false);
-}
 /* one entry point for every picture a character sends */
 function paintPhoto(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
   if (imgProvider() === "venice") veniceImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride);
@@ -3141,19 +3124,41 @@ function refsCleared(ch, refs){
 
 /* how many pictures a Venice edit model takes in one request — read from its
    model list once; 3 when the list doesn't say (Venice's own default) */
-var VENICE_CAPS = {}, VENICE_CAPS_READ = false;
+var VENICE_CAPS = {}, VENICE_PLIM = {}, VENICE_CAPS_READ = false;
+/* what each Venice model takes: how many pictures in one edit, and how long a
+   prompt may be (qwen-edit-uncensored refuses anything over 1500 characters).
+   Read once from Venice's own model list, both the edit and the plain image
+   models; a model it doesn't list is taken as 3 pictures and 1500 characters. */
+var VENICE_PLIM_DEFAULT = 1500;
+function veniceModels(){
+  if (VENICE_CAPS_READ) return Promise.resolve();
+  var read = function(type){
+    return fetch(VENICE_API + "/models?type=" + type, {headers: veniceHeaders()})
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .then(function(j){
+        ((j && j.data) || []).forEach(function(m){
+          var sp = m.model_spec || {}, c = sp.constraints || {};
+          var n = +(c.maxInputImages || (sp.capabilities || {}).maxInputImages || 0);
+          var lim = +(c.promptCharacterLimit || c.promptCharLimit || c.maxPromptLength || 0);
+          if (m.id && n > 0) VENICE_CAPS[m.id] = n;
+          if (m.id && lim > 0) VENICE_PLIM[m.id] = lim;
+        });
+      }).catch(function(){});
+  };
+  return Promise.all([read("inpaint"), read("image")]).then(function(){ VENICE_CAPS_READ = true; });
+}
 function veniceMaxImages(model){
-  if (VENICE_CAPS[model] || VENICE_CAPS_READ) return Promise.resolve(VENICE_CAPS[model] || 3);
-  return fetch(VENICE_API + "/models?type=inpaint", {headers: veniceHeaders()})
-    .then(function(r){ return r.ok ? r.json() : null; })
-    .then(function(j){
-      VENICE_CAPS_READ = true;
-      ((j && j.data) || []).forEach(function(m){
-        var sp = m.model_spec || {}, n = +((sp.constraints || {}).maxInputImages || (sp.capabilities || {}).maxInputImages || 0);
-        if (m.id && n > 0) VENICE_CAPS[m.id] = n;
-      });
-      return VENICE_CAPS[model] || 3;
-    }).catch(function(){ return 3; });
+  return veniceModels().then(function(){ return VENICE_CAPS[model] || 3; });
+}
+/* the longest prompt to send a model, with room to spare */
+function venicePromptLimit(model){
+  var lim = VENICE_PLIM[model] || VENICE_PLIM_DEFAULT;
+  return Math.max(300, lim - Math.min(60, Math.round(lim * 0.04)));
+}
+/* a refusal that names the model's limit is remembered for the next picture */
+function veniceLearnLimit(model, msg){
+  var m = /exceeds\s+(\d+)\s+character/i.exec(String(msg || ""));
+  if (m && +m[1] > 0) VENICE_PLIM[model] = +m[1];
 }
 function blobToDataUrl(b){
   return new Promise(function(res, rej){
@@ -3192,6 +3197,63 @@ function veniceGenerate(body){
       return imgs.map(function(b){ return /^data:/.test(b) ? b : "data:image/jpeg;base64," + b; });
     });
 }
+/* Venice's edit model takes a short prompt, so a picture whose full prompt
+   (the one Grok gets) runs over the model's limit is asked for in fewer words.
+   What matters most goes first and is cut last: who is who in the reference
+   photos, the scene and pose, and what they have on; then the place; the
+   camera and style lines are shortened; the weather goes first. Only if the
+   scene itself is still too long is it cut, at a word, and what they wear
+   is kept whole. */
+function veniceShortWear(t){
+  return String(t || "")
+    .replace(/\s*The reference pictures show who they are[^.]*?:\s*dress them in this outfit, not the clothes from the references\./, " Dress them in this, not the clothes in the references.")
+    .replace(/\s*Their clothes are exactly as described here, not the ones in the reference pictures\./, " Clothes as described, not the ones in the references.");
+}
+function veniceCompact(o, limit){
+  var ch = o.ch, mate = o.mate, plan = o.plan, drawn = o.drawn, note = o.styleNote;
+  var cn = String(ch.name || "").split(/\s+/)[0], mn = mate ? String(mate.name || "").split(/\s+/)[0] : "";
+  var span = function(a, b){ return a === b ? "Reference photo " + a : "Reference photos " + a + "–" + b; };
+  var same = drawn ? "character, drawn in the same art style" : "person";
+  var head = "";
+  if (plan.nMine && plan.nTheirs)
+    head = span(1, plan.nMine) + ": " + cn + (o.isSelfie ? ", taking the selfie" : "") + ". " +
+      span(plan.nMine + 1, plan.nMine + plan.nTheirs) + ": " + mn + ". Each keeps their own face, hair, skin tone and build; don't blend or swap them. ";
+  else if (plan.nTheirs)
+    head = span(1, plan.nTheirs) + ": " + mn + ", the same " + same + ". ";
+  else if (plan.faces)
+    head = "The same " + same + " as in " + span(1, plan.faces).toLowerCase() + ". ";
+  if (mate && !plan.nTheirs) { var lk = lookOf(mate); head += mn + " is in the picture too" + (lk ? ": " + clip(lk, 180) : "") + ". "; }
+  var mo = null;
+  try { mo = mate && !clothesIn(o.desc) && !showsNudity(o.desc) ? currentOutfit(mate) : null; } catch (e) { mo = null; }
+  var mateWear = mo ? mn + " is wearing " + endStop(clip(mo.desc, 200)) + " " : "";
+  var cam = o.isSelfie && !o.mirror ? "A phone selfie from the front camera at arm's length, looking into the lens; no phone in the picture. "
+    : o.isFront ? "Casual front-camera framing. " : "";
+  var look = note ? (drawn ? "Drawn in this style, like the references, not a photo: " + clip(styleWords(note), 160) + ". "
+    : "Same photographic look as their other photos. ") : "";
+  var lookShort = note && drawn ? "Drawn in the references' art style, not a photo. " : "";
+  var nl = plan.locs.length;
+  var place = nl ? (nl > 1 ? "The last " + nl + " reference photos show" : "The last reference photo shows") + " the place, " + clip(o.locName, 80) +
+    ": set the picture there from a new angle, without the people in it. " : "";
+  var placeShort = nl ? "Background: the place in the last reference photo" + (nl > 1 ? "s" : "") + ". " : "";
+  var wx = o.wx ? String(o.wx).trim() + " " : "";
+  /* the scene, split into what happens and what they wear */
+  var sc = veniceShortWear(o.scene), wear = "", at = sc.indexOf(WEAR_MARK);
+  if (at >= 0) { wear = sc.slice(at).trim(); sc = sc.slice(0, at); }
+  sc = endStop(sc.trim()) + " ";
+  wear = wear ? endStop(wear) + " " : "";
+  var build = function(c, l, p, w){ return (head + c + l + "Scene: " + sc + wear + mateWear + p + w).replace(/\s+/g, " ").trim(); };
+  var steps = [[cam, look, place, wx], [cam, look, place, ""], [cam, lookShort, place, ""], [cam, lookShort, placeShort, ""],
+               ["", lookShort, placeShort, ""]];
+  for (var i = 0; i < steps.length; i++) {
+    var t = build.apply(null, steps[i]);
+    if (t.length <= limit) return t;
+  }
+  /* still too long: cut the scene itself, at a word, keeping the rest */
+  var rest = build("", lookShort, placeShort, "").length - sc.length;
+  var room = limit - rest - 2;
+  if (room > 80) { sc = sc.slice(0, room).replace(/\s+\S*$/, "") + "… "; return build("", lookShort, placeShort, ""); }
+  return build("", lookShort, placeShort, "").slice(0, limit);
+}
 function veniceImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
   var tries = veniceTries(), ta = Date.now();
@@ -3199,9 +3261,6 @@ function veniceImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverr
     L("img", kind + " NOT generated — " + why, true, 2000);
     cb(null);
   }
-  var bars = barsFor(desc, isMature);
-  if (isMature && promptOverride == null) L("img", "censor bars " + (bars ? "on — the description shows nudity" :
-    showsNudity(desc) ? "off — switched off for Venice" : "off — 18+ but nothing in the description is bare"), true);
   if (promptOverride == null) desc = photoDescClean(desc);
   var mates = promptOverride != null ? [] : photoMates(ch, desc), mate = mates[0] || null;
   /* a picture of someone else is taken with the back of the phone, not the selfie camera */
@@ -3213,12 +3272,23 @@ function veniceImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverr
     refStyleNote(ch, function(styleNote){
       veniceMaxImages(veniceEModel()).then(function(cap){
         var drawn = styleDrawn(styleNote);
-        var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, bars, styleNote, isSelfie);
+        var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, styleNote, isSelfie);
         var plan = photoRefPlan({ch: ch, mate: mate, mine: mine, theirs: theirs, locs: pics.slice(0, 2), locName: locName,
           scene: scene, drawn: drawn, isSelfie: isSelfie, overridden: promptOverride != null, cap: cap});
         var refs = plan.refs, nl = plan.locs.length;
+        var model = refs.length ? veniceEModel() : veniceGModel(), limit = venicePromptLimit(model);
         var prompt = refs.length ? plan.text
           : scene + (mate && lookOf(mate) ? " " + mate.name.split(/\s+/)[0] + " is in the picture too: " + lookOf(mate) : "");
+        if (prompt.length > limit) {
+          var full = prompt.length;
+          prompt = promptOverride != null ? prompt.slice(0, limit).replace(/\s+\S*$/, "")
+            : veniceCompact({ch: ch, mate: mate, plan: plan, drawn: drawn, styleNote: styleNote, isSelfie: isSelfie, isFront: isFront,
+                mirror: isSelfie && /\bmirror\b|\breflection\b/i.test(desc), desc: desc, locName: locName, wx: wxForPhoto(ch),
+                scene: isSelfie ? endStop(isMature ? adultDesc(selfieDesc(desc).text, ch) : selfieDesc(desc).text)
+                  : endStop(isMature ? adultDesc(desc, ch) : desc)}, limit);
+          L("img", "prompt shortened for " + model + ": " + full + " → " + prompt.length + " characters (its limit is " +
+            (VENICE_PLIM[model] || VENICE_PLIM_DEFAULT) + ")", true);
+        }
         var hit = minorHit(prompt) || minorHit(desc);
         if (hit) { stop(hit); return; }
         if (cid) setStage(cid, "checking the picture is allowed");
@@ -3230,7 +3300,6 @@ function veniceImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverr
           if (no) { stop(no); return; }
           if (cid && CANCELREQ[cid]) { stop("cancelled"); return; }
           var safe = !(isMature && matureActive());
-          var model = refs.length ? veniceEModel() : veniceGModel();
           L("img", "venice " + kind + " ×" + tries + " (" + model + ")" + (refs.length ? " with " + refs.length + " reference photo" +
             (refs.length > 1 ? "s" : "") + (nl ? " (" + nl + " of the place)" : "") : "") + " ↓\n" + prompt, true, 4000);
           if (cid) setStage(cid, "painting " + tries + (tries > 1 ? " versions at once" : " version"));
@@ -3247,7 +3316,7 @@ function veniceImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverr
           }
           var reasons = [];
           Promise.all(jobs.map(function(p, i){
-            return p.catch(function(e){ reasons.push("  attempt " + (i + 1) + ": " + veniceFail(e)); return []; });
+            return p.catch(function(e){ veniceLearnLimit(model, e && e.message); reasons.push("  attempt " + (i + 1) + ": " + veniceFail(e)); return []; });
           })).then(function(lists){
             if (cid && CANCELREQ[cid]) { stop("cancelled while it was being painted"); return; }
             var raw = [].concat.apply([], lists);
@@ -6479,7 +6548,6 @@ function veniceSectionHTML(){
   h += '<input id="ven-gmodel" class="srvinput" placeholder="' + VENICE_GEN_MODEL + '" value="' + esc(v.gmodel || "") + '">';
   h += '<div class="ds" style="padding:8px 0 4px">Versions per photo (each one is billed)</div>';
   h += '<input id="ven-tries" class="srvinput" inputmode="numeric" placeholder="2" value="' + esc(String(v.tries || "")) + '">';
-  h += chk("ven-bars", v.bars !== false, "Censor bars on nude 18+ pictures");
   h += '<div class="ds" style="padding-bottom:4px">Every Venice picture is checked first: no one under 18 and no real, identifiable people. ' +
        'A picture that fails a check, or can’t be checked, isn’t made.</div>';
   h += '<div class="srvbtns"><button class="use" id="ven-test">Test key</button></div>';
@@ -6490,7 +6558,7 @@ function veniceSectionHTML(){
 function wireVeniceUI(card){
   var v = venice();
   var key = card.querySelector("#ven-key");
-  if (key) key.oninput = function(){ v.key = key.value; v.err = ""; VENICE_CAPS = {}; VENICE_CAPS_READ = false; save(); };
+  if (key) key.oninput = function(){ v.key = key.value; v.err = ""; VENICE_CAPS = {}; VENICE_PLIM = {}; VENICE_CAPS_READ = false; save(); };
   var use = card.querySelector("#ven-use");
   if (use) use.onchange = function(){
     v.use = use.checked; save(); renderModelUI();
@@ -6502,8 +6570,6 @@ function wireVeniceUI(card){
   if (gm) gm.onchange = function(){ v.gmodel = gm.value.trim(); save(); };
   var tr = card.querySelector("#ven-tries");
   if (tr) tr.onchange = function(){ var n = parseInt(tr.value, 10); v.tries = n >= 1 && n <= 3 ? n : 2; tr.value = v.tries; save(); };
-  var bars = card.querySelector("#ven-bars");
-  if (bars) bars.onchange = function(){ v.bars = bars.checked; save(); };
   var t = card.querySelector("#ven-test");
   if (t) t.onclick = function(){
     t.textContent = "Testing…";
@@ -6570,8 +6636,7 @@ function accSection(key, icon, title, sub, body){
 function adultSectionHTML(){
   return '<div class="modelrow"><div class="mi"><div class="nm">' +
     (S.adult ? "On — adult roleplay permitted" : "Off") + '</div>' +
-    '<div class="ds">Characters may send 18+ photos, painted with censor bars' + (imgProvider() === "venice" && venice().bars === false ? " (switched off for Venice)" : "") +
-    '. Fictional adult characters only; Z.ai, xAI' + (imgProvider() === "venice" ? " and Venice" : "") + ' content rules still apply.</div></div>' +
+    '<div class="ds">Characters may send 18+ photos. Fictional adult characters only; Z.ai, xAI' + (imgProvider() === "venice" ? " and Venice" : "") + ' content rules still apply.</div></div>' +
     '<button class="use" id="adult-toggle">' + (S.adult ? "Turn off" : "I\'m 18+ — turn on") + '</button></div>';
 }
 function renderModelUI(){
