@@ -1,6 +1,6 @@
 {
-  "versionCode": 329,
-  "versionName": "1.0.14",
+  "versionCode": 330,
+  "versionName": "1.0.15",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Classic calls answer sooner and take turns more naturally: a shorter wait after you stop, a moment more when your sentence trails off, and the first words spoken earlier. Reply timing (patient, normal, eager) now applies to classic calls too. The gallery scrolls."
+  "notes": "Characters' days now change for real reasons: rain can cancel a gym trip, a late night means sleeping in and starting the day late, and plans or places that come up in your texts can pull them out. Classic calls answer sooner and take turns more naturally."
 }
