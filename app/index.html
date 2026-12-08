@@ -11712,7 +11712,26 @@ var EL_NOVS = false;
 function elMatch(){ var v = +xai().elMatch; return v >= 0 && v <= 1 && xai().elMatch != null ? v : 0.9; }
 /* By default nothing is overridden: ElevenLabs then speaks with the settings saved on the voice itself
    (stability, similarity, style, speed), so it sounds the way it does there. */
-function elVoiceSet(body){ if (!EL_NOVS && xai().elMatch != null) body.voice_settings = {similarity_boost: elMatch()}; return body; }
+/* how steadily a character's voice keeps its accent and tone on calls. At their
+   default steadiness ElevenLabs' v3 models let a voice wander from line to line,
+   and an accent can slip toward a neutral American one or another accent
+   mid-call; "steady" asks for their most consistent setting, at some cost to
+   expressiveness. Unless chosen, it is on for voices described with an accent. */
+function voiceSteady(ch){
+  var v = ch && ch.vsteady;
+  if (v === "steady" || v === "natural") return v === "steady";
+  return /accent/i.test((ch && ch.voiceDesc) || "");
+}
+/* v3 models take only 0, 0.5 or 1 for stability (creative, natural, robust) */
+function elStab(model){ return /v[3-9]/i.test(model || "") ? 1 : 0.8; }
+function elVoiceSet(body, steady){
+  if (EL_NOVS) return body;
+  var vs = {};
+  if (xai().elMatch != null) vs.similarity_boost = elMatch();
+  if (steady) vs.stability = elStab(body.model_id);
+  if (Object.keys(vs).length) body.voice_settings = vs;
+  return body;
+}
 function elPickModel(){
   var forced = (xai().elModel || "").trim();
   if (forced) { EL_MODEL = forced; return Promise.resolve(forced); }
@@ -11836,10 +11855,10 @@ function elDropVoice(id){
     .catch(function(e){ L("call", "couldn’t remove draft voice " + id + ": " + (e && e.message || e)); });
 }
 /* one spoken line, as a file, for trying a voice out */
-function elSay(vid, text){
+function elSay(vid, text, steady){
   return elPickModel().then(function(model){
     return fetch(EL_API + "/v1/text-to-speech/" + encodeURIComponent(vid) + "?output_format=mp3_44100_128",
-      {method: "POST", headers: elHeaders(true), body: JSON.stringify(elVoiceSet({text: text, model_id: model}))});
+      {method: "POST", headers: elHeaders(true), body: JSON.stringify(elVoiceSet({text: text, model_id: model}, steady))});
   }).then(function(r){
     if (!r.ok) return r.text().then(function(t){ throw new Error(elWhy(r.status, t)); });
     return r.blob();
@@ -12213,14 +12232,14 @@ function ecallSpeak1(c, my, text, muf){
   function go(retry){
     if (!c.pcmRate) c.pcmRate = c.ctx.sampleRate >= 44100 ? 44100 : 24000;
     var mp3 = c.mp3, ctl = new AbortController(); c.aborts.push(ctl);
-    var body = elVoiceSet({text: send, model_id: EL_MODEL});
+    var body = elVoiceSet({text: send, model_id: EL_MODEL}, voiceSteady(c.ch));
     if (!elTagsOK() && c.prevSaid) body.previous_text = c.prevSaid.slice(-300);
     return fetch(EL_API + "/v1/text-to-speech/" + encodeURIComponent(c.voice) + "/stream?output_format=" + (mp3 ? "mp3_44100_128" : "pcm_" + c.pcmRate),
       {method: "POST", headers: elHeaders(true), body: JSON.stringify(body), signal: ctl.signal})
     .then(function(r){
       if (!r.ok) return r.text().then(function(tx){
         var e = new Error(elWhy(r.status, tx)); e.status = r.status;
-        if (!retry && !EL_NOVS && /voice_settings|similarity/i.test(tx)) { EL_NOVS = true; L("call", "the closer voice match was refused (" + clip(tx, 120) + ") — using ElevenLabs’ default", true); return go(true); }
+        if (!retry && !EL_NOVS && /voice_settings|similarity|stabil/i.test(tx)) { EL_NOVS = true; L("call", "the voice settings (closer match or steady accent) were refused (" + clip(tx, 120) + ") — using ElevenLabs’ default", true); return go(true); }
         /* two things an account may not have: raw audio output, and the expressive model */
         /* full-quality raw audio needs a higher plan: MP3 at the same quality is the next best, a little slower to start */
         if (!retry && !mp3 && /output_format|pcm|subscription|tier/i.test(tx)) { c.mp3 = true; L("call", "raw audio isn’t available on this plan — using MP3 (a little slower to start)", true); return go(true); }
@@ -12825,7 +12844,7 @@ function callGate(c, f){
    ("PocketAI calls") and gives it the character — prompt and voice — at the
    start of each call. If the account can't run agents, the call falls back
    to the classic listen / think / speak pipeline above. */
-var AG_VER = 8, AG_NAME = "PocketAI calls";
+var AG_VER = 9, AG_NAME = "PocketAI calls";
 /* who writes the character's words on a natural call: the app's own text
    model (the same one that texts, reached by ElevenLabs as a "custom LLM"), or
    a model ElevenLabs hosts. The own model needs its key stored as a secret in
@@ -12925,7 +12944,7 @@ function agWhy(c){
     .then(function(){ return probe("as ElevenLabs sends it now (limit 3000, reasoning_effort none)", {max_tokens: 3000, reasoning_effort: "none", elevenlabs_extra_body: {thinking: {type: "disabled"}}}); })
     .then(function(){ return probe("with thinking off, as texting does", {max_tokens: 400, thinking: {type: "disabled"}}); });
 }
-function agConfig(level, llm, ttsModel, own){
+function agConfig(level, llm, ttsModel, own, stab){
   var lang = callLang();
   var cfg = {
     name: AG_NAME,
@@ -12939,6 +12958,8 @@ function agConfig(level, llm, ttsModel, own){
       overrides: {conversation_config_override: {agent: {first_message: true, language: true, prompt: {prompt: true}}, tts: {voice_id: true}}}
     }
   };
+  /* lets each call ask for a steadier voice, for characters whose accent should hold */
+  if (stab) cfg.platform_settings.overrides.conversation_config_override.tts.stability = true;
   if (own) {
     var ap = cfg.conversation_config.agent.prompt;
     ap.llm = "custom-llm";
@@ -12991,9 +13012,10 @@ function agEnsure(ttsModel){
   if (st && st.id && st.sig === sig) return Promise.resolve(st);
   var hosted = [[3, agLLM()], [2, agLLM()], [1, agLLM()], [1, "gemini-2.5-flash"]];
   var top = agSpec() ? [5, 4] : [4];
+  var withStab = true;
   var tries = own ? top.concat([3, 2, 1]).map(function(l){ return [l, "own"]; }).concat(hosted) : top.map(function(l){ return [l, agLLM()]; }).concat(hosted), firstErr = null, secret = null, withRE = true;
   function body(t){
-    return agConfig(t[0], t[1], ttsModel, t[1] === "own" ? {url: agOwnUrl(), model: glm().model, secret: secret, re: withRE} : null);
+    return agConfig(t[0], t[1], ttsModel, t[1] === "own" ? {url: agOwnUrl(), model: glm().model, secret: secret, re: withRE} : null, withStab);
   }
   if (own) return agSecret().then(function(id){ secret = id; return attempt(0); }, function(e){
     L("call", "couldn’t store the text-model key on ElevenLabs (" + (e && e.message || e) + ") — using ElevenLabs’ own model", true);
@@ -13005,7 +13027,7 @@ function agEnsure(ttsModel){
     .then(function(j){
       if (!j.agent_id) throw new Error("no agent ID came back");
       if (st && st.id) fetch(EL_API + "/v1/convai/agents/" + encodeURIComponent(st.id), {method: "DELETE", headers: elHeaders()}).catch(function(){});
-      var now = xai().elAgent = {id: j.agent_id, sig: sig, level: t[0], llm: t[1] === "own" ? "your text model (" + glm().model + ")" : t[1], brain: t[1] === "own" ? "own" : "hosted", re: t[1] === "own" && withRE ? 1 : 0, tts: t[0] >= 2 ? ttsModel : "", why: firstErr ? clip(String(firstErr.message || ""), 160) : ""};
+      var now = xai().elAgent = {id: j.agent_id, sig: sig, level: t[0], llm: t[1] === "own" ? "your text model (" + glm().model + ")" : t[1], brain: t[1] === "own" ? "own" : "hosted", re: t[1] === "own" && withRE ? 1 : 0, tts: t[0] >= 2 ? ttsModel : "", stab: withStab ? 1 : 0, why: firstErr ? clip(String(firstErr.message || ""), 160) : ""};
       save();
       /* what ElevenLabs actually stored can differ from what was asked for: read it back */
       return elJSON("/v1/convai/agents/" + encodeURIComponent(j.agent_id), {headers: elHeaders()}).then(function(g){
@@ -13021,6 +13043,7 @@ function agEnsure(ttsModel){
     }, function(e){
       /* asking for no thinking is tried first; if that is what was refused, the same settings go again without it */
       if (withRE && t[1] === "own" && /reasoning/i.test(String(e && (e.body || e.message) || ""))) { withRE = false; L("call", "agent setup: “no thinking” was refused, trying without it"); return attempt(i); }
+      if (withStab && /stabil/i.test(String(e && (e.body || e.message) || ""))) { withStab = false; L("call", "agent setup: per-call voice steadiness was refused, trying without it"); return attempt(i); }
       firstErr = firstErr || e;
       L("call", "agent setup attempt " + (i + 1) + " refused: " + (e && e.message || e));
       /* a key problem will not get better with a simpler request */
@@ -13296,6 +13319,7 @@ function startCallAg(ch, convo, resume){
       if (CALL !== c) return;
       var init = {type: "conversation_initiation_client_data",
         conversation_config_override: {agent: {prompt: {prompt: buildPrompt()}, first_message: "", language: callLang()}, tts: {voice_id: ch.evoice}}};
+      if (c.agInfo && c.agInfo.stab && voiceSteady(ch)) { init.conversation_config_override.tts.stability = elStab(c.agInfo.tts); c.sentStab = true; }
       /* the app's text model answers at once only with its thinking turned off, as in texting */
       if (c.agInfo && c.agInfo.brain === "own") init.custom_llm_extra_body = {thinking: {type: "disabled"}};
       c.brief = init.conversation_config_override.agent.prompt.prompt; c.promptLen = c.brief.length;
@@ -13325,6 +13349,8 @@ function startCallAg(ch, convo, resume){
         try { if (c.proc) c.proc.onaudioprocess = null; (c.nodes || []).forEach(function(n){ n.disconnect(); }); } catch (x) {}
         /* some servers refuse the named sub-protocol: try once more without it */
         if (withProto && !c.lastErr) { connect(url, false); return; }
+        /* the steadier voice was refused for this agent: never ask for it again on natural calls */
+        if (c.sentStab && /stabil|override/i.test(why) && xai().elAgent) { xai().elAgent.stab = 0; save(); L("call", "ElevenLabs refused the steady accent on natural calls (" + why + ")", true); }
         classic("ElevenLabs closed the connection" + (why ? ": " + why : ""));
       } else if (!c.turns && c.agInfo && c.agInfo.brain === "own") {
         /* connected, but the character never got a word out: the text model could not be reached through ElevenLabs */
@@ -13431,7 +13457,7 @@ function endCall(keepOpen){
     (c.echoes ? ", ignored their own words coming back " + c.echoes + "x" : "") + (c.el ? " — talked through " + (c.passed || 0) + " stray sound(s), dipped " + (c.ducks || 0) + " time(s)" : "") +
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
     (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + (c.memFed ? ", brought back " + c.memFed + " memories as you talked" : "") + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
-      : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3, 44.1 kHz)" : " (raw, " + (c.pcmRate || 24000) + " Hz)") + (xai().elMatch != null ? ", match set to " + elMatch() : ", the voice’s own saved settings") + ", " + c.chars + " characters spoken" +
+      : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3, 44.1 kHz)" : " (raw, " + (c.pcmRate || 24000) + " Hz)") + (xai().elMatch != null ? ", match set to " + elMatch() : ", the voice’s own saved settings") + (voiceSteady(c.ch) && !EL_NOVS ? ", steady accent (stability " + elStab(EL_MODEL) + ")" : "") + ", " + c.chars + " characters spoken" +
         ", " + (c.cues || 0) + " delivery cues written" + (elTagsOK() ? "" : " — but this voice model can’t act them (only v3 models do), so they were dropped") +
         (c.mufs ? ", busy mouth noticed " + c.mufs + "x" : "") + (c.sfxN ? ", " + c.sfxN + " mouth sounds played" : "") +
         (c.listen || c.listenWas ? ", listen mode (" + (c.listen || c.listenWas).n + " stretches), microphone open " + micSecs + " s" : "")), true);
@@ -13867,7 +13893,7 @@ function openVoiceSheet(who){
       b.onclick = function(){
         var vid = b.dataset.p;
         var v = (list || []).filter(function(x){ return x.voice_id === vid; })[0];
-        play(vid, v && v.preview ? v.preview : function(){ return elSay(vid, voiceLine(ch)); });
+        play(vid, v && v.preview ? v.preview : function(){ return elSay(vid, voiceLine(ch), voiceSteady(ch)); });
       };
     });
   }
@@ -13905,6 +13931,7 @@ function openVoiceSheet(who){
       row("voice-key", "lock", "ElevenLabs key", "saved");
     h += row("call-save", "save_alt", "Save calls", callSaving() ? "on" : "off — no trace");
     h += row("call-model", "volume_up", "Voice model", (xai().elModel || "").trim() || (EL_MODEL ? "automatic — " + EL_MODEL : "automatic — fastest expressive"));
+    if (elevenKey()) h += row("voice-steady", "graphic_eq", "Accent & tone", voiceSteady(ch) ? "steady — holds the accent" : "natural — more expressive");
     h += row("call-hq", "mic", "Headphones sound", xai().callHQ ? "on — full quality" : "off — speaker-safe");
     var agS = xai().elAgent;
     h += row("call-style", "forum", "Call style", !callNatural() ? "classic" : !agS || !agS.id ? "natural" : agExpressive() ? "natural · expressive voice" : "natural · plain voice");
@@ -13970,6 +13997,14 @@ function openVoiceSheet(who){
       note = {on: "Filtered: quieter voices and noise around you are kept out of the call.",
               strong: "Filtered hard: only a voice close to the phone gets through. Speak up a little.",
               off: "Let through: everything the microphone hears reaches the call."}[callFocus()];
+      paint();
+    };
+    if ($("voice-steady")) $("voice-steady").onclick = function(){
+      ch.vsteady = voiceSteady(ch) ? "natural" : "steady";
+      if (ch.custom || ch.edited) ch.edited = true;
+      save();
+      note = ch.vsteady === "steady" ? "Steady: " + ch.name + "’s accent and tone hold from line to line on calls, a little less expressive. Applies from the next call."
+                                     : "Natural: more expressive, but an accent can drift now and then on calls. Applies from the next call.";
       paint();
     };
     $("call-hq").onclick = function(){
