@@ -781,6 +781,8 @@ div.vpick{justify-content:center}
   .callcap div:last-child{opacity:1}
   .callcap .me{color:var(--mist);text-align:right;padding-left:36px}
   .callcap .them{color:var(--ink);padding-right:36px}
+  .callcap .them .nm{font-weight:600;color:var(--acc-deep);margin-right:5px}
+  .as-btn .avatar.xs{flex:none}
   .callcap .live::after{content:"…";opacity:.6}
   .callcap .me.typed{width:fit-content;max-width:82%;margin-left:auto;padding:8px 13px!important;border-radius:18px 18px 6px 18px;background:var(--acc-soft);color:var(--acc-deep);font-size:14.5px;line-height:1.35;text-align:left}
   .calllat{font-size:11px;color:var(--mist);opacity:.6;margin-top:10px;min-height:14px}
@@ -841,14 +843,14 @@ div.vpick{justify-content:center}
   #call-listen-btn .msr{display:none}
   #v-call.listen #call-listen-btn svg{display:none}
   #v-call.listen #call-listen-btn .msr{display:block}
-  #v-call.listen .callbtns{margin-top:12px;gap:14px;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+  #v-call.listen .callbtns{margin-top:12px;gap:8px;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
   #v-call.listen .cbtn{width:52px;height:52px;background:var(--surface)}
   #v-call.listen .cbtn.end{background:var(--danger)}
   #v-call.listen .cbwrap{gap:4px}
   #v-call.listen .cbwrap small{font-size:11px}
-  .callbtns{display:flex;gap:16px;align-items:flex-start;justify-content:center;margin-top:14px;
+  .callbtns{display:flex;gap:10px;align-items:flex-start;justify-content:center;margin-top:14px;
     padding-bottom:calc(30px + env(safe-area-inset-bottom))}
-  .cbwrap{display:flex;flex-direction:column;align-items:center;gap:6px;width:68px}
+  .cbwrap{display:flex;flex-direction:column;align-items:center;gap:6px;width:62px}
   .cbwrap small{font-size:11.5px;color:var(--mist)}
   .cbtn{width:58px;height:58px;border-radius:50%;background:var(--card);border:1px solid var(--line);
     color:var(--ink);font-size:22px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:background .15s ease,transform .1s ease}
@@ -1364,6 +1366,7 @@ div.vpick{justify-content:center}
       <div class="cbwrap"><button class="cbtn" id="call-mute" title="Mute">
         <span class="msr">mic</span><svg class="pz" viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.5"/><rect x="14" y="5" width="4" height="14" rx="1.5"/></svg></button><small id="call-mute-tx">Mute</small></div>
       <div class="cbwrap"><button class="cbtn" id="call-listen-btn" title="Listen mode"><span class="msr">mic</span><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4.6" height="7.5" rx="2.2" fill="currentColor" stroke="none"/><rect x="16.4" y="13" width="4.6" height="7.5" rx="2.2" fill="currentColor" stroke="none"/></svg></button><small id="call-listen-tx">Listen</small></div>
+      <div class="cbwrap"><button class="cbtn" id="call-add" title="Add to call"><span class="msr">person_add</span></button><small>Add</small></div>
       <div class="cbwrap"><button class="cbtn" id="call-voice-btn" title="Voice">
         <span class="msr">settings</span></button><small>Voice</small></div>
       <div class="cbwrap"><button class="cbtn end" id="call-end" title="End call">
@@ -2265,9 +2268,9 @@ function spendRender(){
   h += line("Reading photos", spendNum(N("xin")) + " tokens in · " + spendNum(N("xout")) + " out", c.xread);
 
   h += grp("ElevenLabs", "≈ " + spendNum(c.ecredits) + " credits", c.e);
-  h += line("Natural calls", spendMins(N("eags")), c.eag);
-  h += line("Classic calls · voice", spendNum(N("ettsc")) + " characters spoken (calls and voice samples)", c.etts);
-  h += line("Classic calls · listening", spendMins(N("estts")), c.estt);
+  if (N("eags")) h += line("Natural calls (before they were retired)", spendMins(N("eags")), c.eag);
+  h += line("Calls · voice", spendNum(N("ettsc")) + " characters spoken (calls and voice samples)", c.etts);
+  h += line("Calls · listening", spendMins(N("estts")), c.estt);
   h += line("Voice design", times("edesc", "sample character", "sample characters"), c.edes);
   h += line("Sound effects", spendNum(N("esfxs")) + " s made (each sound is made once, then kept)", c.esfx);
   if (SPEND_UI.el)
@@ -2289,8 +2292,7 @@ function spendRender(){
 
   h += '<div class="sptot"><div class="w">Total' + (SPEND_UI.all ? "" : " this month") + '</div><div class="c">' + spendMoney(c.total) + '</div></div>';
   h += '<div class="spnote">Counted on this device since ' + new Date(s.since).toLocaleDateString(undefined, {year: "numeric", month: "short", day: "numeric"}) +
-       '. These are estimates from list prices — your invoices are the real figure. ElevenLabs is billed in credits you have already paid for with your plan, so its dollars show what the credits used are worth. ' +
-       'On natural calls that think with your own text model, ElevenLabs talks to Z.ai directly, so those tokens are counted by length.</div>';
+       '. These are estimates from list prices — your invoices are the real figure. ElevenLabs is billed in credits you have already paid for with your plan, so its dollars show what the credits used are worth.</div>';
   h += '<div class="srvbtns"><button class="use" data-sp="edit">' + (SPEND_UI.edit ? "Hide prices" : "Edit prices") + '</button>' +
        '<button class="use" data-sp="reset">Start over</button></div>';
   if (SPEND_UI.edit) {
@@ -11410,8 +11412,8 @@ function saveMe(){
    A live call with one character, on ElevenLabs. The character's whole prompt
    (who they are, memories, where they are) goes in at the start, and when the
    call ends what was said is written into the chat so it is remembered like
-   anything else. Two ways of running it follow: the classic listen / think /
-   speak pipeline, and the natural mode on ElevenLabs agents. */
+   anything else. It runs as listen / think / speak: ElevenLabs hears the user,
+   the app's own text model answers, and ElevenLabs speaks the reply. */
 var CALL = null, callTimer = null;
 /* the line under the bars is for what the pill cannot say: the step a call is at while connecting, and anything that went wrong */
 function callStatus(t, bad){
@@ -11439,7 +11441,7 @@ function callState(c){
   if (c.listen) return c.listen.paused ? "paused" : "thinking";
   if (c.muted) return "muted";
   if (Date.now() - (c.talkAt || 0) < 450 || (c.userLine && c.userLine.text && Date.now() - (c.talkAt || 0) < 1500)) return "hearing";
-  if (c.ag ? c.heard : (c.busy || c.heard)) return "thinking";
+  if (c.busy || c.heard) return "thinking";
   return "listening";
 }
 var CALL_PILL = {connecting: ["call", "Connecting"], listening: ["mic", "Listening"], hearing: ["mic", "Hearing you"], thinking: ["more_horiz", "Thinking"],
@@ -11449,12 +11451,13 @@ var CALL_VIZ = false;
 function callVizStart(){ if (!CALL_VIZ) { CALL_VIZ = true; requestAnimationFrame(callViz); } }
 function callViz(){
   var c = CALL, v = $("v-call"); if (!c || !v) { CALL_VIZ = false; return; }
-  var st = callState(c);
-  if (v.dataset.state !== st) {
+  var st = callState(c), who = callOnAir(c);
+  var ptx = st === "speaking" ? who.name.split(/\s+/)[0] + " is speaking"
+      : st === "thinking" && c.listen ? "Gathering a thought" : CALL_PILL[st][1];
+  if (v.dataset.state !== st || $("call-pill-tx").textContent !== ptx) {
     v.dataset.state = st;
     $("call-pill-ic").textContent = CALL_PILL[st][0];
-    $("call-pill-tx").textContent = st === "speaking" ? c.ch.name.split(/\s+/)[0] + " is speaking"
-      : st === "thinking" && c.listen ? "Gathering a thought" : CALL_PILL[st][1];
+    $("call-pill-tx").textContent = ptx;
   }
   var lvl = 0;
   if (st === "speaking" && c.an) {
@@ -11514,10 +11517,7 @@ function callPrompt(ch, convo, el, hist){
     "they actually said, tell them what is going on with you, ask things back. Do not wrap up, summarise or offer help " +
     "unless they are ending the call.\n";
   /* kn: what stays the same from call to call (who they are to each other, what
-     is remembered); kv: what belongs to this moment. Natural calls put the
-     first before the conversation and the second after it, so everything up
-     to the newest messages is the same text every time and the text model's
-     context cache can reuse it. */
+     is remembered); kv: what belongs to this moment. */
   var kn = "", kv = "", vol = false;
   function part(t){ if (t) { k += t; if (vol) kv += t; else kn += t; } }
   function now(f){ vol = true; try { f(); } finally { vol = false; } }
@@ -11541,26 +11541,13 @@ function callPrompt(ch, convo, el, hist){
       .replace(/text back the way someone does mid-activity: shorter/g, "talk the way someone does mid-activity: shorter")
       .replace(/You were asleep and the phone woke you/g, "You were asleep and the call woke you");
   }
-  if (el === "ag") {
-    return p + "\n## Guardrails & Escalation\nStay " + ch.name + " throughout. Speak only from what you know here and from this " +
-      "call; when you do not remember something, say so the way a person would instead of inventing it. If " + u +
-      " sounds like they are in real danger or a real emergency, drop everything else, take it seriously and urge them " +
-      "to contact emergency services or someone they trust.\n" +
-      callStyleEl(ch, true) +
-      (kn ? "\n\n## What You Know\n" + spoken(kn) : "") +
-      (hist ? "\n## Your Conversation So Far\nEverything you and " + u + " have said to each other recently, oldest first, up to the moment they called. " +
-        "This is your own memory of it: refer to it naturally, pick up threads from it, and never contradict it.\n" + hist + "\n" : "") +
-      "\n## Right Now\n" + spoken(kv) +
-      "\n## How You Sound Right Now\n" + callMoodNow(ch) + "Let this change as the call goes: if something they say lifts you, worries you or makes you laugh, your delivery follows.\n" +
-      "\nAs always on a call: spoken words only, uneven turns that open with a short first sentence, and your delivery following the moment.";
-  }
   k = spoken(k);
   if (k) p += "\n## What You Know\n" + k;
   p += "\n## Guardrails & Escalation\nStay " + ch.name + " throughout. Speak only from what you know above and from this " +
     "call; when you do not remember something, say so the way a person would instead of inventing it. If " + u +
     " sounds like they are in real danger or a real emergency, drop everything else, take it seriously and urge them " +
     "to contact emergency services or someone they trust.\n";
-  return p + callStyleEl(ch, el === "ag");
+  return p + callStyleEl(ch);
 }
 /* the conversation so far, as texting sees it: everything since the summary,
    with scene and time markers and what photos showed */
@@ -11580,9 +11567,11 @@ function callHistory(ch, convo, maxMsgs, maxChars){
 }
 function callCaption(){
   var el = $("call-cap"); if (!el || !CALL) return;
-  var whole = !!CALL.listen, ls = CALL.lines.filter(function(l){ return l.text; }).slice(whole ? -40 : -3);
+  var whole = !!CALL.listen, ls = CALL.lines.filter(function(l){ return l.text; }).slice(whole ? -40 : -3), grp = callGroup(CALL);
   el.innerHTML = ls.map(function(l){
-    return '<div class="' + (l.who === "me" ? "me" : "them") + (l === CALL.userLine ? " live" : "") + (l.typed ? " typed" : "") + '">' + esc(l.text) + '</div>'; }).join("");
+    var nm = grp && l.who !== "me" ? (getChar(l.by) || CALL.ch).name.split(/\s+/)[0] : "";
+    return '<div class="' + (l.who === "me" ? "me" : "them") + (l === CALL.userLine ? " live" : "") + (l.typed ? " typed" : "") + '">' +
+      (nm ? '<b class="nm">' + esc(nm) + '</b>' : '') + esc(l.text) + '</div>'; }).join("");
   if (whole) el.scrollTop = el.scrollHeight;
   mouthWatch(CALL);
 }
@@ -11667,12 +11656,6 @@ function elCheck(cb){
         else if (ids.indexOf(EL_FAST) >= 0) line(true, "Speaking on calls: ready, with the plain fast voice model (no laughs or sighs on this account).");
         else line(false, "No call voice model found on this account.");
       }).catch(function(e){ line(true, "Couldn\u2019t list voice models (" + clip(e.message, 70) + "); calls will try the expressive one."); });
-    }).then(function(){
-      return elJSON("/v1/convai/agents?page_size=1", {headers: elHeaders()}).then(function(){
-        line(true, "Natural calls (ElevenLabs agents): the key can use them.");
-      }).catch(function(e){
-        line(false, "Natural calls need the ElevenLabs Agents permission on this key" + (perm(e) ? "" : " (" + clip(e.message, 80) + ")") + ". Until then calls use the classic mode.");
-      });
     }).then(function(){
       return elJSON("/v1/user/subscription", {headers: elHeaders()}).then(function(u){
         var left = (u.character_limit || 0) - (u.character_count || 0);
@@ -11876,7 +11859,7 @@ function callMoodNow(ch, convo){
   return p || "Nothing special is going on; you sound like yourself on an ordinary day. ";
 }
 /* a body on the line: what they are physically doing is performed, never reported */
-function callBody(tags, ag){
+function callBody(tags){
   return "- Your body is on the call too. Whatever you are physically doing, or have only just stopped doing, is HEARD in how you speak: " +
     "out on a run or climbing stairs, you talk in pieces between breaths; just woken, a yawn or a long stretch breaks into the sentence; " +
     "carrying or lifting, the words strain; out in the cold, you shiver through them; eating, you talk around a mouthful; hurt, you wince mid-word. " +
@@ -11889,55 +11872,37 @@ function callBody(tags, ag){
     "- Your mouth too. When it is busy, the words come out around whatever is in it: eating, you talk through a mouthful, stop to chew and swallow, and finish the thought after; " +
     "licking an ice cream or sipping a drink, the sentence breaks for it; chewing gum, it is there under every word; with a hand, a pillow or a scarf over your mouth, or whispering into your sleeve, you are muffled and close. " +
     "People mostly take the thing out, or swallow, and then talk — so it is heard as a small sound and a beat before the line, with only the odd word soft when you talk around it.\n" +
-    (ag && !tags ? "" : "- Those small sounds are real on this call. Mark one at the exact moment it happens — [pop] [slurp] [sip] [gulp] [lick] [crunch] [chew] [bite] [kiss] [smack] [fizz] — and the call plays it there: " +
+    ("- Those small sounds are real on this call. Mark one at the exact moment it happens — [pop] [slurp] [sip] [gulp] [lick] [crunch] [chew] [bite] [kiss] [smack] [fizz] — and the call plays it there: " +
     "“[pop] Pretty great. Root beer flavour.” “[slurp] Really good.” Only when your mouth is actually doing that, one at a time, never as decoration; never write the sound out as a word.\n") +
-    (ag ? "" : "- With a hand, a pillow or cloth over your mouth, put [muffled] right before the words and [clear] the moment it is gone: the call goes muffled to match, and stays so until you mark [clear].\n") +
+    "- With a hand, a pillow or cloth over your mouth, put [muffled] right before the words and [clear] the moment it is gone: the call goes muffled to match, and stays so until you mark [clear].\n" +
     (tags
       ? "- Talking with food still in your mouth is a delivery tag on the word or two it affects, then a swallow, then your clear voice: “[mouth full] Mhmm. [jaw tight] Really good. [gulp] Yeah, it's delicious.”\n" +
         "- Body sounds are delivery tags too, placed exactly where they happen: [mumbling] [panting] [out of breath] [breathing hard] [yawns] [groans] [stretching groan] [grunts] [exhales] [gasps] [winces] [shivering] [strained] [sniffs] [clears throat]. " +
         "While your body is busy these come as often as they really would, on top of the feeling tags.\n"
       : "- With no tags to lean on, put the body into the words themselves: “hah— hang on—”, “mmmf”, a yawned “haaah, sorry”, “nngh— okay”, dashes and dots where the breath goes.\n");
 }
-function callStyleEl(ch, ag){
-  var u = userName(), tags = ag ? agExpressive() : elTagsOK();
-  return (ag ? "" : "\n## How You Sound Right Now\n" + callMoodNow(ch) + "Let this change as the call goes: if something they say lifts you, worries you or makes you laugh, your delivery follows.\n") +
+function callStyleEl(ch){
+  var u = userName(), tags = elTagsOK();
+  return ("\n## How You Sound Right Now\n" + callMoodNow(ch) + "Let this change as the call goes: if something they say lifts you, worries you or makes you laugh, your delivery follows.\n") +
     "\n## Voice & Communication Style\n" +
     "- Everything you write is spoken aloud in your voice. Spoken words only: no markdown, lists, emojis, asterisks or stage directions.\n" +
     "- What " + u + " says reaches you through speech recognition, which mishears: wrong words that sound like the right ones, odd names, a stray word from the room. Work out what they most likely meant from the conversation and answer THAT, as if you had heard them properly. Never repeat, quote or remark on a word that makes no sense. If a line is unclear, go with the gist or the mood, or simply carry on with what you were saying. Do not say you didn't hear or didn't catch something, and do not ask them to repeat themselves.\n" +
     "- Turns are uneven, like a real call. Often a few words or one sentence. Sometimes just \"mm\" or \"yeah?\". Now and then, when you are telling them something, you go on for a while. Never the same length twice in a row.\n" +
     "- Begin each turn with a short first sentence or reaction; say the rest after it.\n" +
     "- Talk the way you talk out loud: contractions, half-sentences, false starts, the small reactions people make on the phone (\"oh no\", \"wait, really?\"), in your own vocabulary.\n" +
-    (tags && ag
-      ? "- Your voice ACTS what you write. A tag in square brackets, placed right before the words it colours, changes how those words are spoken: " +
-        AG_TAGS.map(function(t){ return "[" + t[0] + "]"; }).join(" ") + ". Other short feeling words work too.\n" +
-        "- Your tone follows the moment, turn by turn. Before each turn, notice what just happened between you and how it lands on you, and let the tag carry it: " +
-        "when " + u + " shares something painful or vulnerable, drop to [softly], [concerned] or [sad] and slow down; when they are joking, [laughs] or [teasing]; " +
-        "good news, [excited]; an awkward or intimate moment, [hesitant], [nervous] or [whispers]; when you are hurt or cross, let it sound. " +
-        "A feeling can change inside one turn: put a new tag where it changes. Do not stay in one mood for the whole call, and do not keep sounding cheerful once the talk has turned serious.\n" +
-        "- Your voice always has feeling in it, and the feeling fits the conversation. How much is set by the conversation, moment by moment: a quiet, easy chat gets a light touch — a warm tone, a small laugh where something is actually funny, a breath; a tender or serious moment goes soft and slow; excitement, teasing, an argument or anything physical gets much more. Every cue has a reason in what was just said or what is happening. Never put one in to decorate, never laugh at nothing, never sound more worked up than the moment is. The aim is a real person on the phone: not flat, and not putting on a show. Never say the tag's word aloud. " +
-        "Pauses come from punctuation: a dash or \"...\" for a beat, which matters most in the quiet moments.\n"
-      : tags
+    (tags
       ? "- Your voice ACTS what you write. A delivery tag in square brackets, placed right before the words it colours, changes how they are spoken: " +
         "[laughs] [chuckles] [giggles] [sighs] [exhales] [gasps] [hums] [whispers] [softly] [excited] [curious] [teasing] [warmly] [sarcastic] [hesitant] [nervous] [sad] [tired] [annoyed] [serious]. Other short feeling words work too.\n" +
         "- Your voice always has feeling in it, and the feeling fits the conversation. How much is set by the conversation, moment by moment: a quiet, easy chat gets a light touch — a warm tone, a small laugh where something is actually funny, a breath; a tender or serious moment goes soft and slow; excitement, teasing, an argument or anything physical gets much more. Every cue has a reason in what was just said or what is happening. Never put one in to decorate, never laugh at nothing, never sound more worked up than the moment is. The aim is a real person on the phone: not flat, and not putting on a show. " +
         "When the feeling changes inside a turn, put a new tag where it changes. Never say a tag's word aloud.\n" +
         "- Shape the words as well: CAPITALS on the one word you lean on, \"...\" to trail off, a dash when you cut yourself off, a stretched word (\"sooo\", \"nooo way\"), small sounds (\"mm\", \"ha\", \"ugh\", \"oh!\").\n"
-      : "- Your voice always has feeling in it, and the feeling fits the conversation. How much is set by the conversation, moment by moment: a quiet, easy chat gets a light touch — a warm tone, a small laugh where something is actually funny, a breath; a tender or serious moment goes soft and slow; excitement, teasing, an argument or anything physical gets much more. Every cue has a reason in what was just said or what is happening. Never put one in to decorate, never laugh at nothing, never sound more worked up than the moment is. The aim is a real person on the phone: not flat, and not putting on a show. Nothing in brackets" + (ag ? "" : " except [quiet], [hangup], [muffled], [clear] and the mouth-sound marks") +
+      : "- Your voice always has feeling in it, and the feeling fits the conversation. How much is set by the conversation, moment by moment: a quiet, easy chat gets a light touch — a warm tone, a small laugh where something is actually funny, a breath; a tender or serious moment goes soft and slow; excitement, teasing, an argument or anything physical gets much more. Every cue has a reason in what was just said or what is happening. Never put one in to decorate, never laugh at nothing, never sound more worked up than the moment is. The aim is a real person on the phone: not flat, and not putting on a show. Nothing in brackets except [quiet], [hangup], [muffled], [clear] and the mouth-sound marks" +
         ", so the life goes into the words: small sounds (\"mm\", \"ha!\", \"ugh\", \"oh—\", \"pfft\"), stretched words (\"sooo\", \"nooo way\"), exclamations, a laugh written out (\"haha\"), cut-offs and restarts. Feeling also comes through your choice of words, your pauses (a dash or \"...\") and how much you say.\n") +
-    callBody(tags, ag) +
+    callBody(tags) +
     "- Your mood and how you feel about " + u + " are audible in every turn, not described.\n" +
     "- Vary how you start. Do not open every turn with their name or the same word, and never repeat a sentence.\n" +
-    (ag
-      ? "- A line from them in square brackets is a note about the call (it has just connected, for instance), not something they said: act on it, never read it out or mention it.\n" +
-        "- If they start talking while you are speaking, let them: pick up from what they said, and come back to your thought later only if it still matters.\n" +
-        (agOwn()
-          /* the app's own model gets no tools on a call: a tool request is what broke calls through ElevenLabs */
-          ? "- If they are thinking, or there is nothing to add, a small sound is enough: \"mm\", \"yeah\", \"take your time\".\n" +
-            "- You can wind the call down yourself, as people do: say your goodbye and let them hang up. You have no tools: always answer in spoken words."
-          : "- Silence is allowed. If they are thinking, or there is nothing to add, use the skip_turn tool and say nothing.\n" +
-            "- You can end the call yourself, as people do: say your goodbye, then use the end_call tool.")
-      : "- Silence is allowed. If they are thinking, or there is nothing to add, you may answer with only [quiet] and say nothing.\n" +
-        "- You can end the call yourself, as people do: say your goodbye and put [hangup] at the very end.");
+    "- Silence is allowed. If they are thinking, or there is nothing to add, you may answer with only [quiet] and say nothing.\n" +
+        "- You can end the call yourself, as people do: say your goodbye and put [hangup] at the very end.";
 }
 /* the text model, streamed; resolves when it has finished */
 function callLLM(messages, onDelta, signal, maxTok){
@@ -12017,12 +11982,12 @@ function ecallUnduck(c){
 function ecallReal(c, text){
   var t = String(text || "").trim(), words = t ? t.split(/\s+/).length : 0;
   if (words >= 3 || (words >= 2 && t.length >= 9)) return true;
-  var first = String(c.ch && c.ch.name || "").split(/\s+/)[0].replace(/[^\w]/g, "");
-  return /\b(stop|wait|hold on|hang on|pause|sorry|excuse me|hey|no)\b/i.test(t) || (first.length > 2 && t.toLowerCase().indexOf(first.toLowerCase()) >= 0);
+  if (/\b(stop|wait|hold on|hang on|pause|sorry|excuse me|hey|no)\b/i.test(t)) return true;
+  return callActive(c).some(function(m){ var first = String(m.ch.name || "").split(/\s+/)[0].replace(/[^\w]/g, ""); return first.length > 2 && t.toLowerCase().indexOf(first.toLowerCase()) >= 0; });
 }
 function callPlayBuf(buf, muf){
   var c = CALL, src = c.ctx.createBufferSource(); src.buffer = buf;
-  /* no mode given (a natural call's audio): whatever the mouth is doing right now */
+  /* no mode given: whatever the mouth is doing right now */
   if (muf === undefined) muf = c.mouth || "";
   src.connect(muf === "hand" ? callMuf(c, "hand") : callOut(c));
   var dry = !c.playAt || c.playAt < c.ctx.currentTime;
@@ -12058,20 +12023,16 @@ function mouthSet(c, mode, what, how){
   if (mode === "full") { try { sfxWarm(c, c.mouthWhat); } catch (e) {} }
   L("call", mode ? "their mouth is occupied (" + (mode === "hand" ? "covered" : "busy") + (c.mouthWhat ? ": " + c.mouthWhat : "") + ", " + how + ")" + (mode === "hand" ? " — voice muffled to match" : " — they act it, with its sounds")
                  : "their mouth is free again (" + how + ")", true);
-  /* a natural call's character lives at ElevenLabs: tell them there */
-  if (c.ag && c.ws && c.ws.readyState === 1) { try { c.ws.send(JSON.stringify({type: "contextual_update", text: mode ? mouthNote(c) : "Your mouth is free again. You speak normally."})); } catch (e) {} }
 }
 function mouthNote(c){
   var w = c.mouthWhat || (c.mouth === "hand" ? "something over it" : "something in it");
   return c.mouth === "hand"
     ? "Right now your mouth is covered (" + w + "). Until that changes, everything you say comes out muffled and close: short lines, quieter, a word lost here and there — “mmf”, “hang on—”. The sound of the call is already muffled to match."
-    : c.ag && !agExpressive()
-    ? "Right now your mouth is busy: " + w + ". Act it lightly: a beat while the thing comes out of your mouth or you swallow (“mm—”, “ahh.”), then your line in your normal voice. Nothing in brackets."
     : "Right now your mouth is busy: " + w + ". ACT it, lightly, the way it really goes on the phone: the thing comes out of your mouth, or you swallow, and then you talk. " +
       "Mark the sound at the exact moment it happens with one of [pop] [slurp] [sip] [gulp] [lick] [crunch] [chew] [bite] [kiss] [smack] [fizz] — the call plays that real sound there — then say your line in your normal voice: " +
       "“[pop] Pretty great. Root beer flavour.” “[slurp] Really good.” “Mm— [crunch] —sorry, starving.” " +
       "One sound where the action actually happens, on most lines while this lasts, never two in a row and never as decoration. " +
-      ((c.ag ? agExpressive() : elTagsOK())
+      (elTagsOK()
         ? "When you answer with it still in your mouth, act that too, with a delivery tag on the words it affects — [mouth full] [jaw tight] — and then the swallow: “[mouth full] Mhmm. [jaw tight] Really good. [gulp] Yeah, it's delicious.” Those are short: a word or two each, then your clear voice once you have swallowed. "
         : "When you answer with it still in your mouth, only a word or two come out, soft and short, before you swallow: “Mhmm. Really good. [gulp] Yeah, it's delicious.” ") +
       "Do not describe the sound in words, and do not write it out (“slurp”) — the mark is the sound.";
@@ -12090,7 +12051,7 @@ function mouthCheck(c){
   if (!c.mouth && !MOUTH_WORDS.test(ls.slice(-3).map(function(l){ return l.text; }).join(" "))) return;
   if (Date.now() - (c.mouthAt || 0) < 2500) { c.mouthT = setTimeout(function(){ mouthCheck(c); }, 2600); return; }
   c.mouthSig = sig; c.mouthBusy = true; c.mouthAt = Date.now();
-  var who = c.ch.name, script = ls.map(function(l){ return (l.who === "me" ? userName() : who) + (l.typed ? " (texted)" : "") + ": " + clip(l.text, 300); }).join("\n");
+  var who = c.ch.name, script = ls.map(function(l){ return (l.who === "me" ? userName() : (getChar(l.by) || c.ch).name) + (l.typed ? " (texted)" : "") + ": " + clip(l.text, 300); }).join("\n");
   ensureEngine(function(err, engine){
     if (err || CALL !== c) { c.mouthBusy = false; return; }
     completeOnce(engine, [
@@ -12192,8 +12153,9 @@ var MUF_RE = /\[\s*(muffled|hand over mouth|covering mouth|clear)\s*\]/i;
 /* acting marks for a full mouth: a voice model that acts tags performs them; any other gets the words alone */
 var FULL_RE = /\[\s*(?:talking with (?:a |her |his |their |your )?)?(?:mouth ?full|mouthful|jaw tight|through a mouthful|around (?:a |the )?(?:mouthful|bite|food|lollipop|straw|gum))\s*\]/ig;
 /* a stretch can hold sounds and changes of mouth part-way through: each piece is spoken or played in turn, in order */
-function ecallSpeak(c, my, text){
-  var parts = [], mode = c.mouth || "", rest = String(text || ""), m, any;
+function ecallSpeak(c, my, text, sp){
+  var guest = !!(sp && c.cast && sp !== c.cast[0]);
+  var parts = [], mode = guest ? "" : c.mouth || "", rest = String(text || ""), m, any;
   if (!elTagsOK()) rest = rest.replace(FULL_RE, " ");
   any = new RegExp(MUF_RE.source + "|" + SFX_RE.source, "i");
   while ((m = any.exec(rest))) {
@@ -12201,21 +12163,22 @@ function ecallSpeak(c, my, text){
     if (m[1]) {
       var k = m[1].toLowerCase();
       /* only a covered mouth changes the sound of the voice; food and drink are heard as sounds, not as a filter */
-      mode = k === "clear" ? "" : "hand";
+      if (!guest) mode = k === "clear" ? "" : "hand";
     } else if (sfxKey(m[2])) parts.push(["sfx", sfxKey(m[2])]);
     rest = rest.slice(m.index + m[0].length);
   }
   parts.push(["say", rest, mode]);
-  if (mode !== (c.mouth === "hand" ? "hand" : "")) mouthSet(c, mode || (c.mouth === "full" ? "full" : ""), "", "marked by them");
+  if (!guest && mode !== (c.mouth === "hand" ? "hand" : "")) mouthSet(c, mode || (c.mouth === "full" ? "full" : ""), "", "marked by them");
   parts = parts.filter(function(x){ return x[0] === "sfx" || callSpoken(x[1]); });
   return parts.reduce(function(pr, x){
     return pr.then(function(){
       if (my !== c.gen || CALL !== c) return;
-      return x[0] === "sfx" ? sfxPlay(c, x[1]) : ecallSpeak1(c, my, x[1], x[2]);
+      return x[0] === "sfx" ? sfxPlay(c, x[1]) : ecallSpeak1(c, my, x[1], x[2], sp);
     });
   }, Promise.resolve());
 }
-function ecallSpeak1(c, my, text, muf){
+function ecallSpeak1(c, my, text, muf, sp){
+  var vid = sp && c.cast && sp !== c.cast[0] ? sp.voice : c.voice, vch = sp ? sp.ch : c.ch;
   c.cues = (c.cues || 0) + (String(text).match(/\[[^\]\n]{2,40}\]/g) || []).length;
   var shown = callSpoken(text), send = elTagsOK() ? text.replace(/\[(?:hangup|quiet)\]/gi, "").replace(/\s+/g, " ").trim() : shown;
   if (!shown) return Promise.resolve();
@@ -12226,15 +12189,16 @@ function ecallSpeak1(c, my, text, muf){
     if (c.askAt) { c.lat.push(Date.now() - c.askAt); c.askAt = 0; $("call-lat").textContent = "reply started in " + (c.lat[c.lat.length - 1] / 1000).toFixed(1) + " s"; }
     c.heard = false;
     c.userLine = null; c.userHeld = "";          // their turn is over: what they say next is a new one
-    var l = c.replyLine; if (!l) { l = c.replyLine = {who: "them", id: "r" + my, text: ""}; c.lines.push(l); }
+    var l = c.replyLine; if (!l) { l = c.replyLine = {who: "them", id: "r" + my, text: "", by: vch.id}; c.lines.push(l); }
+    if (c.cast && c.cast.length > 1) { (c.spkAt = c.spkAt || []).push({at: at, m: sp || c.cast[0]}); if (c.spkAt.length > 30) c.spkAt.shift(); }
     l.text = (l.text + " " + shown).trim(); callCaption(); callPaintState();
   }
   function go(retry){
     if (!c.pcmRate) c.pcmRate = c.ctx.sampleRate >= 44100 ? 44100 : 24000;
     var mp3 = c.mp3, ctl = new AbortController(); c.aborts.push(ctl);
-    var body = elVoiceSet({text: send, model_id: EL_MODEL}, voiceSteady(c.ch));
+    var body = elVoiceSet({text: send, model_id: EL_MODEL}, voiceSteady(vch));
     if (!elTagsOK() && c.prevSaid) body.previous_text = c.prevSaid.slice(-300);
-    return fetch(EL_API + "/v1/text-to-speech/" + encodeURIComponent(c.voice) + "/stream?output_format=" + (mp3 ? "mp3_44100_128" : "pcm_" + c.pcmRate),
+    return fetch(EL_API + "/v1/text-to-speech/" + encodeURIComponent(vid) + "/stream?output_format=" + (mp3 ? "mp3_44100_128" : "pcm_" + c.pcmRate),
       {method: "POST", headers: elHeaders(true), body: JSON.stringify(body), signal: ctl.signal})
     .then(function(r){
       if (!r.ok) return r.text().then(function(tx){
@@ -12278,31 +12242,224 @@ function ecallSpeak1(c, my, text, muf){
   return go(false).then(function(){ c.prevSaid = (c.prevSaid || "") + " " + shown; });
 }
 /* the character answers: text streams in, and is spoken a sentence or more at a time */
-function ecallReply(note){
+/* ================= group calls =================
+   Someone else can be added to a call that is already going. The app runs
+   every step of a call, so each character keeps their own prompt,
+   memories and voice: after the user speaks, the one they were talking to (or
+   the one they named) answers, and another may chime in after them — or stay
+   quiet — having heard it. Everyone shares one transcript, with each line
+   marked by who said it. */
+function callActive(c){ return c ? (c.cast || [{ch: c.ch, id: c.id, voice: c.voice}]).filter(function(m){ return !m.gone; }) : []; }
+/* has anyone else been on this call: its lines then carry names */
+function callGroup(c){ return !!(c && c.cast && c.cast.length > 1); }
+function callMember(c, id){ return ((c && c.cast) || []).filter(function(m){ return m.ch.id === id; })[0] || null; }
+function callNames(list){
+  var n = list.map(function(x){ return x.name; });
+  return n.length < 2 ? n[0] || "" : n.slice(0, -1).join(", ") + " & " + n[n.length - 1];
+}
+/* who is speaking at this moment, for the pill and the orb */
+function callOnAir(c){
+  if (!callGroup(c) || !c.spkAt || !c.ctx) return c.ch;
+  var now = c.ctx.currentTime, m = null;
+  for (var i = c.spkAt.length - 1; i >= 0; i--) if (c.spkAt[i].at <= now + 0.05) { m = c.spkAt[i].m; break; }
+  m = m || c.cast[0];
+  if (c.shown !== m) { c.shown = m; setAvatar($("call-av"), m.ch); }
+  return m.ch;
+}
+function callSeed(ch, convo){
+  if (!convo) return [];
+  return histWindow(convo).filter(function(m){ return (m.who === "me" || (m.who === "them" && (!convo.grp || m.by === ch.id))) && (m.text || "").trim(); }).slice(-HIST_CAP)
+    .map(function(m){ return {who: m.who, text: String(m.text).slice(0, 700)}; });
+}
+/* the members the user just spoke to by name, in the order they named them */
+function callNamed(c){
+  var last = null;
+  for (var i = c.hist.length - 1; i >= 0; i--) if (c.hist[i].role === "user" && !c.hist[i].ev) { last = c.hist[i]; break; }
+  if (!last) return [];
+  var t = String(last.content || "");
+  return callActive(c).map(function(m){
+    var f = m.ch.name.split(/\s+/)[0], k = f.length > 1 ? t.search(new RegExp("\\b" + reEsc(f) + "\\b", "i")) : -1;
+    return {m: m, k: k};
+  }).filter(function(x){ return x.k >= 0; }).sort(function(a, b){ return a.k - b.k; }).map(function(x){ return x.m; });
+}
+/* who answers first */
+function callPick(c){
+  var act = callActive(c); if (act.length < 2) return act[0] || null;
+  if (c.listen) { var i = act.indexOf(c.lastSpk); return act[(i + 1) % act.length]; }
+  var named = callNamed(c); if (named.length) return named[0];
+  return c.lastSpk && !c.lastSpk.gone ? c.lastSpk : act[0];
+}
+/* how many more may speak after the first, this round */
+function callChainLen(c){ var n = callNamed(c).length; return n > 1 ? Math.min(2, n - 1) : 1; }
+/* who, if anyone, answers next: someone the user also named, someone because nobody
+   answered, or now and then someone who just has something to add */
+function callPickNext(c, sp, spoke){
+  var done = c.turnSpk || [], left = callActive(c).filter(function(m){ return m !== sp && done.indexOf(m) < 0; });
+  if (!left.length) return null;
+  var named = callNamed(c).filter(function(m){ return left.indexOf(m) >= 0; });
+  if (named.length) return named[0];
+  if (!spoke) return left[0];
+  return Math.random() < 0.65 ? left[Math.floor(Math.random() * left.length)] : null;
+}
+function callChimeNote(c, prev, nx, spoke){
+  var u = userName(), p = prev.ch.name.split(/\s+/)[0];
+  if (!spoke) return "[" + u + " is waiting for an answer: reply to what they just said.]";
+  if (callNamed(c).indexOf(nx) >= 0) return "[" + u + " was talking to you as well just now. " + p + " has answered; now it is your turn to answer them.]";
+  return "[" + p + " just said that. If you would naturally jump in here — a reaction, your own take, a joke, a question to " + p + " or to " + u + " — do it in a few words. If it is not your moment, answer only [quiet].]";
+}
+function callGroupNote(c, sp){
+  var u = userName(), oth = callActive(c).filter(function(m){ return m !== sp; });
+  var p = "\n\n## Others On This Call\n";
+  if (!oth.length) return p + "Others were on this call earlier and have left; it is just you and " + u + " on the line now. Lines marked with someone's name are what was said while they were on.";
+  p += "This is a group call: " + u + " is on the line with you and with " + callNames(oth.map(function(m){ return m.ch; })) + ", and everyone hears everyone.\n";
+  oth.forEach(function(m){
+    var o = m.ch, r = relsOf(sp.ch).filter(function(x){ return x.who === o.id; })[0];
+    p += "- " + o.name + (o.rel ? ": " + u + "'s " + o.rel : o.tag ? ": " + fill(o.tag, o) : "") + (r ? "; to you, your " + relWord(r.type, o) : "") + "\n";
+  });
+  return p + "In the conversation, " + u + "'s lines and everyone else's are marked with the speaker's name; your own lines are unmarked. Speak only as yourself: never write anyone else's lines, never put your name in front of what you say, and never describe what the others are doing.\n" +
+    "Make it a real group conversation: talk to " + u + " and to the others, by name when it fits; react to what they say, tease, agree or disagree, ask them things. Keep your turns short — a sentence or two — since the line is shared.\n" +
+    "When something was plainly meant for someone else, leave it to them and answer only [quiet]. If you have to go, say a quick goodbye and put [hangup] at the very end: you drop off the call and the others stay on.";
+}
+function callJoinNote(c, m){
+  var oth = callActive(c).filter(function(x){ return x !== m; });
+  return "[" + userName() + " has just added you to this call, which was already going" + (oth.length ? " with " + callNames(oth.map(function(x){ return x.ch; })) : "") +
+    ". You can hear everyone on the line now. Say hello the way you would joining a call — a few words.]";
+}
+function callCastPaint(c){
+  if (CALL !== c) return;
+  $("call-name").textContent = callNames(callActive(c).map(function(m){ return m.ch; })) || c.ch.name;
+}
+/* bring a character onto the call */
+function callJoin(c, ch){
+  var m = callMember(c, ch.id);
+  if (m) { if (!m.gone) return m; m.gone = false; m.to = null; }
+  else { m = {ch: ch, id: ch.id, voice: ch.evoice, seed: callSeed(ch, getConvo(ch.id)), from: c.lines.length}; c.cast.push(m); }
+  c.hist.push({role: "user", ev: 1, content: "[" + userName() + " added " + ch.name + " to the call]"});
+  L("call", ch.name + " joined the call", true);
+  callCastPaint(c);
+  return m;
+}
+function callLeave(c, m){
+  if (m.gone) return;
+  m.gone = true; m.to = c.lines.length;
+  if (c.lastSpk === m) c.lastSpk = null;
+  c.hist.push({role: "user", ev: 1, content: "[" + m.ch.name + " has left the call]"});
+  L("call", m.ch.name + " left the call", true);
+  var t = setInterval(function(){
+    if (CALL !== c) { clearInterval(t); return; }
+    if (!callSpeaking()) { clearInterval(t); toast(m.ch.name + " left the call"); callCastPaint(c); }
+  }, 200);
+}
+/* the newcomer says hello once the line is free */
+function callGreet(c, m){
+  var tries = 0;
+  (function wait(){
+    if (CALL !== c || !c.live || m.gone) return;
+    if ((c.busy || callSpeaking() || c.userLine) && ++tries < 40) { setTimeout(wait, 300); return; }
+    if (c.listen) { listenTouch(c); c.listen.paused = false; listenPaint(); }
+    ecallReply(callJoinNote(c, m) + (c.listen ? " [" + listenRule(c) + "]" : ""), m, c.listen ? 0 : 1);
+  })();
+}
+function callAdd(id){
+  var c = CALL, ch = getChar(id); if (!c || !ch) return;
+  if (!ch.evoice) { openVoiceSheet(ch); toast("Choose a voice for " + ch.name + " first"); return; }
+  if (!c.live) { toast("One moment — the call is still connecting"); return; }
+  if (!c.el || !c.cast) return;
+  var was = callMember(c, id);
+  if (was && !was.gone) return;
+  callGreet(c, callJoin(c, ch));
+}
+function openCallAdd(){
+  var c = CALL; if (!c) return;
+  if (!c.live) { toast("One moment — the call is still connecting"); return; }
+  var on = {}; callActive(c).forEach(function(m){ on[m.ch.id] = 1; });
+  var list = S.chars.filter(function(x){ return !on[x.id]; }), sh = $("asheet");
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">Add to call</div>' +
+    (list.map(function(x){
+      var sub = x.evoice ? (x.rel ? "your " + x.rel : fill(x.tag || "", x)) : "no voice yet";
+      return '<button class="as-btn" data-ch="' + esc(x.id) + '">' + avatarEl(x, "xs") + '<span>' + esc(x.name) + '</span><span class="hint">' + esc(clip(sub || "", 40)) + '</span></button>';
+    }).join("") || '<div class="as-msg">Everyone is already on the call.</div>');
+  sh.querySelectorAll(".as-btn[data-ch]").forEach(function(b){
+    b.onclick = function(){ var id = b.dataset.ch; closeSheet(); callAdd(id); };
+  });
+  sh.style.maxHeight = "86%"; sh.style.overflowY = "auto";
+  openSheet();
+}
+/* a group call goes into every member's own chat: their own lines as theirs,
+   yours as yours, and the others' as notes of who said what */
+function callSaveGroup(c, secsOn){
+  var hostId = c.cast[0].ch.id, dur = secsOn < 60 ? secsOn + " sec" : Math.round(secsOn / 60) + " min", now = Date.now();
+  c.cast.forEach(function(m){
+    var mine = c.lines.slice(m.from || 0, m.to == null ? c.lines.length : m.to).filter(function(l){ return (l.text || "").trim() && !l.sent; });
+    if (!mine.length) return;
+    var oth = c.cast.filter(function(x){ return x !== m; }).map(function(x){ return x.ch; });
+    (S.msgs[m.id] = S.msgs[m.id] || []).push({who: "time", text: "Voice call · " + dur + " · with " + callNames(oth),
+      ts: now, st: storyNow()});
+    mine.forEach(function(l){
+      var by = l.by || hostId, t = l.text.trim(), arr;
+      if (l.who === "me") pushMsg(m.id, "me", t, null);
+      else if (by === m.ch.id) pushMsg(m.id, "them", t, m.ch.id);
+      else pushMsg(m.id, "scene", ((getChar(by) || {}).name || "Someone") + ": “" + t + "”", by);
+      arr = S.msgs[m.id]; var x = arr[arr.length - 1];
+      if (!l.typed) x.call = 1; if (l.who === "me") x.rd = 1;
+      if (x.who === "scene") x.ct = t;
+    });
+    try { var cv = getConvo(m.id); if (cv) scheduleMemory(cv, m.ch); } catch (e) {}
+  });
+  save();
+  if (callMember(c, cur)) renderStream();
+  renderHome(); try { if ($("p-calls").classList.contains("on")) renderCalls(); } catch (e) {}
+}
+function ecallReply(note, sp, chain, chime){
   var c = CALL; if (!c || !c.el || !c.live) return;
-  var my = ++c.gen, convo = getConvo(c.id);
+  var grp = callGroup(c);
+  if (!sp || sp.gone) sp = callPick(c);
+  if (!sp) return;
+  /* a turn of the user's (or a nudge) starts a fresh round: who answers, and how many may chime in after */
+  if (chain === undefined) { chain = grp && !c.listen ? callChainLen(c) : 0; c.turnSpk = []; }
+  (c.turnSpk = c.turnSpk || []).push(sp);
+  var host = !c.cast || sp === c.cast[0];
+  var my = ++c.gen, convo = getConvo(c.id), spConvo = host ? convo : (getConvo(sp.id) || convo);
   c.askAt = Date.now(); c.heard = true; c.replyLine = null; c.replyHist = null; c.said = []; c.midResp = false; c.prevSaid = "";
   callPaintState();
-  var msgs = [{role: "system", content: callPrompt(c.ch, convo, true) + (c.mouth ? "\n\n## Your Mouth Right Now\n" + mouthNote(c) : "") +
+  var msgs = [{role: "system", content: callPrompt(sp.ch, spConvo, true) + (host && c.mouth ? "\n\n## Your Mouth Right Now\n" + mouthNote(c) : "") +
     (!c.listen && c.listenWas ? "\n\n## This Is A Conversation Again\n" + userName() + " was only listening for a while, and you talked in long stretches on your own. That is over: their microphone is open and this is an ordinary two-way call. " +
-      "Go back to real phone turns — mostly a few words or a sentence or two, answering what they just said, leaving them room, asking things back. No monologues, no narrating on your own; a longer turn only when they ask you to tell them something." : "")}];
+      "Go back to real phone turns — mostly a few words or a sentence or two, answering what they just said, leaving them room, asking things back. No monologues, no narrating on your own; a longer turn only when they ask you to tell them something." : "") +
+    (grp ? callGroupNote(c, sp) : "")}];
   function add(role, text){
     var last = msgs[msgs.length - 1];
     if (last.role === role) last.content += "\n" + text; else msgs.push({role: role, content: text});
   }
-  c.seed.forEach(function(m){ add(m.who === "me" ? "user" : "assistant", m.text); });
-  if (c.seed.length) add("user", "[That was your recent text conversation. Now the phone call:]");
+  var seed = c.cast ? (sp.seed || []) : c.seed;
+  seed.forEach(function(m){ add(m.who === "me" ? "user" : "assistant", m.text); });
+  if (seed.length) add("user", "[That was your recent text conversation. Now the phone call:]");
   var tn = c.textNotes || [];
   c.hist.forEach(function(m, i){
     tn.forEach(function(x){ if (x.at === i) add("user", x.note); });
     var t = m.content, w;
     /* the long stretches of listen mode, seen whole, teach the model to keep monologuing */
     if (m.ls && !c.listen && (w = t.split(/\s+/)).length > 30) t = w.slice(0, 30).join(" ") + " …";
-    add(m.role, t);
+    if (!grp) { add(m.role, t); return; }
+    /* a group call: everyone else's lines come to them marked with who said them */
+    var by = m.by || c.cast[0].ch.id;
+    if (m.ev) add("user", t);
+    else if (m.role === "user") add("user", userName() + ": " + t);
+    else if (by === sp.ch.id) add("assistant", t);
+    else if (t !== "[quiet]") add("user", ((getChar(by) || {}).name || "Someone") + ": " + t);
   });
   tn.forEach(function(x){ if (x.at >= c.hist.length) add("user", x.note); });
   if (note) add("user", note);
   var st = {buf: "", ready: "", done: false, running: false, raw: "", failed: false, cut: false};
+  /* on a group call the model may put its own name in front, or run on into someone else's line */
+  var selfMid = grp ? new RegExp("([.!?\u2026][\"'\u201d\u2019)]*\\s+)\\**\\s*(?:" + reEsc(sp.ch.name) + "|" + reEsc(sp.ch.name.split(/\s+/)[0]) + ")\\s*\\**\\s*:\\s*", "gi") : null;
+  var selfRe = grp ? new RegExp("^\\s*\\**\\s*(?:" + reEsc(sp.ch.name) + "|" + reEsc(sp.ch.name.split(/\s+/)[0]) + ")\\s*\\**\\s*:\\s*", "i") : null;
+  var othRe = null;
+  if (grp) {
+    var nm = [userName(), "You", "Me"];
+    c.cast.forEach(function(m){ if (m !== sp) { nm.push(m.ch.name); nm.push(m.ch.name.split(/\s+/)[0]); } });
+    /* a name and a colon at the start of a line or of a sentence: a speaker label, not speech */
+    othRe = new RegExp("(^|\\n|[.!?\u2026][\"'\u201d\u2019)]*\\s+)\\s*\\**\\s*(?:" + nm.filter(Boolean).map(reEsc).join("|") + ")\\s*\\**\\s*:", "i");
+  }
   /* the length slider is a limit, not a hint: past it, the stretch ends at the next full stop */
   var capW = c.listen ? Math.round(listenWords() * 1.2) + 4 : c.listenWas ? 70 : 0;
   var ctl = new AbortController(); c.aborts.push(ctl);
@@ -12311,22 +12468,34 @@ function ecallReply(note){
     c.busy = false; c.turns++; c.userLine = null; c.userHeld = "";
     var raw = st.raw.replace(/\[quiet\]/gi, "").trim(), hang = /\[hang\s*up\]|\[hangup\]/i.test(raw);
     raw = raw.replace(/\[hang\s*up\]|\[hangup\]/gi, "").trim();
-    if (callSpoken(raw)) c.hist.push(c.replyHist = {role: "assistant", content: raw, ls: !!c.listen});
-    else if (!st.failed) c.hist.push({role: "assistant", content: "[quiet]"});
+    if (selfRe) raw = raw.replace(selfRe, "").replace(selfMid, "$1").trim();
+    var spoke = !!callSpoken(raw);
+    if (spoke) { c.hist.push(c.replyHist = {role: "assistant", content: raw, ls: !!c.listen, by: sp.ch.id}); c.lastSpk = sp; }
+    else if (!st.failed && !chime) c.hist.push({role: "assistant", content: "[quiet]", by: sp.ch.id});
     c.quietAt = Date.now();
     callPaintState();
+    if (hang && grp && callActive(c).length > 1) { callLeave(c, sp); hang = false; }
     if (hang) {
-      L("call", c.ch.name + " ended the call", true);
-      c.hangT = setInterval(function(){ if (CALL !== c) { clearInterval(c.hangT); return; } if (!callSpeaking()) { clearInterval(c.hangT); callStatus(c.ch.name + " hung up"); endCall(); } }, 200);
+      L("call", sp.ch.name + " ended the call", true);
+      c.hangT = setInterval(function(){ if (CALL !== c) { clearInterval(c.hangT); return; } if (!callSpeaking()) { clearInterval(c.hangT); callStatus(sp.ch.name + " hung up"); endCall(); } }, 200);
+      return;
+    }
+    /* someone else on the line may answer too, or answer instead */
+    if (grp && !c.listen && chain > 0) {
+      var nx = callPickNext(c, sp, spoke);
+      if (nx) ecallReply(callChimeNote(c, sp, nx, spoke), nx, chain - 1, true);
     }
   }
   function pump(){
     if (my !== c.gen || CALL !== c || st.running) return;
     var text = st.ready; st.ready = "";
     if (st.done) { text += st.buf; st.buf = ""; }
+    /* their own name and a colon, at the start of any piece: a label, not speech */
+    if (selfRe && callSpoken(text)) text = text.replace(selfRe, "");
+    if (selfMid) text = text.replace(selfMid, "$1");
     if (!callSpoken(text) && !SFX_RE.test(text)) { if (st.done) finish(); return; }
     st.running = true;
-    ecallSpeak(c, my, text).catch(function(e){
+    ecallSpeak(c, my, text, c.cast ? sp : null).catch(function(e){
       if (my !== c.gen || CALL !== c) return;
       st.failed = true;
       L("call", "speaking failed: " + (e && e.message || e), true);
@@ -12337,6 +12506,17 @@ function ecallReply(note){
   callLLM(msgs, function(d){
     if (my !== c.gen || st.cut) return;
     st.raw += d; st.buf += d;
+    if (othRe) {
+      /* it started writing someone else's line: their words are theirs to say */
+      var body = st.raw.replace(selfRe, ""), om = othRe.exec(body);
+      if (om) {
+        var keepAt = st.raw.length - body.length + om.index + om[1].length, drop0 = st.raw.length - keepAt;
+        st.cut = true; st.raw = st.raw.slice(0, keepAt); st.buf = st.buf.slice(0, Math.max(0, st.buf.length - drop0));
+        st.done = true; try { ctl.abort(); } catch (x) {}
+        L("call", sp.ch.name + " started writing another speaker’s line — cut there");
+        pump(); return;
+      }
+    }
     if (capW) {
       var ends = /[.!?…]["'”’)\]]*\s/g, e, keep = 0, minW = Math.max(6, Math.round(capW * 0.55));
       while ((e = ends.exec(st.raw))) {
@@ -12357,8 +12537,8 @@ function ecallReply(note){
        voice is a chance for a gap — so the voice is asked for in long pieces, not sentence by sentence */
     if (m && callSpoken(m[0]).length >= (c.listen ? 240 : 2)) { st.ready += m[0]; st.buf = st.buf.slice(m[0].length); st.opened = true; pump(); }
     else if (!m && !st.opened && !c.listen && !elTagsOK()) {
-      var cl = st.buf.match(/^[^\[\]*]*?[,;:\u2014](?=\s)/);
-      if (cl && callSpoken(cl[0]).split(/\s+/).length >= 4 && st.buf.length - cl[0].length >= 12) {
+      var cl = st.buf.match(/^[^\[\]*]*?[,;:—](?=\s)/);
+      if (cl && callSpoken(cl[0]).split(/\s+/).length >= 4 && st.buf.length - cl[0].length >= 12 && !(selfRe && selfRe.test(cl[0]))) {
         st.opened = true; st.ready += cl[0]; st.buf = st.buf.slice(cl[0].length); pump();
       }
     }
@@ -12404,14 +12584,14 @@ function ecallInterrupt(){
 function ecallTidy(c, entry, raw){
   if (xai().callTidy === false || !useLLM() || raw.split(/\s+/).length < 3) return;
   var before = c.hist.slice(Math.max(0, c.hist.indexOf(entry) - 6), c.hist.indexOf(entry))
-    .map(function(m){ return (m.role === "user" ? userName() : c.ch.name) + ": " + clip(m.content, 240); }).join("\n");
+    .map(function(m){ return (m.role === "user" ? userName() : (getChar(m.by) || c.ch).name) + ": " + clip(m.content, 240); }).join("\n");
   ensureEngine(function(err, engine){
     if (err || CALL !== c) return;
     completeOnce(engine, [
       {role: "system", content: "You repair speech-recognition output from a phone call. You get the conversation so far and the newest line as the recognizer heard it. " +
         "Rewrite that line as what the speaker most likely actually said: fix misheard words (words that sound like the right ones), wrong names, and drop stray words that clearly came from background noise. " +
         "Keep their wording, tone, slang and length; do not polish, summarise, answer or add anything. If the line already makes sense, return it unchanged. " +
-        "The other person on the call is named " + c.ch.name + ". Reply with the corrected line only, no quotes."},
+        (callGroup(c) ? "The others on the call are named " + callNames(callActive(c).map(function(m){ return m.ch; })) : "The other person on the call is named " + c.ch.name) + ". Reply with the corrected line only, no quotes."},
       {role: "user", content: (before ? "Conversation so far:\n" + before + "\n\n" : "") + "Line as heard (" + userName() + "): " + raw}
     ], 200, function(e2, out){
       if (e2 || CALL !== c) return;
@@ -12473,7 +12653,7 @@ function ecallEvent(ev){
     ecallInterrupt();
     /* they went on talking before the answer began: it is one turn, not two */
     var lastH = c.hist[c.hist.length - 1];
-    if (lastH && lastH.role === "user") lastH.content += " " + text; else c.hist.push({role: "user", content: text});
+    if (lastH && lastH.role === "user" && !lastH.ev) lastH.content += " " + text; else c.hist.push({role: "user", content: text});
     if (!c.userLine) { c.userLine = {who: "me", id: "u" + Date.now(), text: ""}; c.lines.push(c.userLine); }
     c.userLine.text = c.hist[c.hist.length - 1].content; c.userHeld = c.userLine.text;
     callCaption();
@@ -12505,13 +12685,14 @@ function ecallMicClose(c){
 /* ================= listen mode =================
    A call where the user only listens. Their microphone is off; the character
    talks in stretches with a breath between them and carries on by themselves.
-   A typed line reaches them as if it had been said. Built on the classic
+   A typed line reaches them as if it had been said. Built on the ordinary
    call: the same text model, voice and memory, minus the listening half. */
 function listenLenPaint(){ var t = listenWords() + " words"; $("call-len-tx").textContent = t; $("call-len-tx2").textContent = t; }
 function listenNew(){ return {paused: false, gap: 2500, touch: Date.now(), n: 0, len: -1, fails: 0, next: "", lastWords: 0}; }
 /* how long each stretch runs, in words — set on the call screen, remembered */
 function listenWords(){ var w = Math.round(+xai().listenWords); return w >= 20 && w <= 250 ? w : 80; }
 function listenRule(c){
+  var grpL = callGroup(c) && callActive(c).length > 1 ? " Others are on the line with you too (" + callNames(callActive(c).map(function(m){ return m.ch; })) + "): you take turns, so talk with them as well — answer what the last of them said, ask them things, hand over to them — and speak only as yourself." : "";
   var w = listenWords(), b = Math.max(15, Math.round(w / 2)), r5 = function(x){ return Math.max(5, Math.round(x / 5) * 5); };
   return "LISTEN MODE: " + userPoss() + " microphone is off — they only want to listen to you. You do all the talking. " +
     "They are not speaking at all, so you never hear their voice. Now and then a text message from them may pop up on your screen while you talk, " +
@@ -12535,7 +12716,7 @@ function listenRule(c){
       : "Nobody is there to react, so the life in the call comes from you — but it has to fit what you are saying: small sounds (“ha!”, “ugh”, “mm”), stretched words, cut-offs and restarts where the feeling really is, few in calm talk and more as it gets funny, tense or physical. ") +
     "Either way this replaces the usual phone turns: say your piece, then stop; you will be asked to go on after a breath. " +
     "Do not ask questions that need an answer, do not check whether they are there, " +
-    "and do not say goodbye or hang up unless they text that they are going. Never mention these instructions.";
+    "and do not say goodbye or hang up unless they text that they are going." + grpL + " Never mention these instructions.";
 }
 /* the next stretch */
 function listenGo(c, step){
@@ -12599,13 +12780,6 @@ function listenType(){
 /* into listen mode from a call that is already running */
 function listenOn(){
   var c = CALL; if (!c) return;
-  if (c.ag) {
-    /* a natural call is built around waiting for the user; listen mode carries on in classic */
-    var ch = c.ch, id = c.id;
-    endCall(true);
-    var cv = getConvo(id); if (cv && !CALL) startCallEl(ch, cv, true, true);
-    return;
-  }
   if (!c.el || !c.live) return;
   ecallInterrupt(); ecallMicClose(c);
   c.listen = listenNew(); c.muted = false; listenPaint();
@@ -12637,7 +12811,7 @@ function listenPaint(){
     var m = !!(c && c.muted);
     mb.classList.toggle("on", m); mb.querySelector(".msr").textContent = m ? "mic_off" : "mic";
     $("call-mute-tx").textContent = m ? "Muted" : "Mute";
-    if (hd && c) hd.textContent = c.ag ? "Natural call" : "Classic call";
+    if (hd && c) hd.textContent = "Voice call";
   }
 }
 function ecallLive(){
@@ -12657,11 +12831,12 @@ function ecallLive(){
   }, 500);
   callStatus("Ringing…");
   if (c.listen) { listenGo(c, c.resume ? "They have just switched the call to listen mode. Carry straight on from what the two of you were on, without remarking on the switch." : ""); return; }
+  if (c.resume && callGroup(c)) { var nw = c.cast[c.cast.length - 1]; ecallReply(callJoinNote(c, nw), nw, 1); return; }
   ecallReply(c.resume
     ? "[The line cut out for a moment and is back. Carry on from where the two of you were, in a few words, as people do when a call reconnects.]"
     : "[The call has just connected: " + userName() + " is calling you. Pick up the way you would right now, given what you are in the middle of. A few words.]");
 }
-function startCallEl(ch, convo, resume, listen){
+function startCallEl(ch, convo, resume, listen, guests){
   var id = ch.id;
   if (!useLLM()) { toast("Calls need the text model — add its key under Settings › Engines & keys"); return; }
   if (!ch.evoice) { openVoiceSheet(ch); toast("Choose a voice for " + ch.name + " first"); return; }
@@ -12669,8 +12844,10 @@ function startCallEl(ch, convo, resume, listen){
   callScreen(ch);
   var c = CALL = {el: true, listen: listen ? listenNew() : null, ch: ch, id: id, voice: ch.evoice, t0: 0, lines: [], srcs: [], lat: [], turns: 0, cuts: 0, muted: false,
     hist: [], said: [], aborts: [], gen: 0, chars: 0, busy: false, quietAt: 0, resume: !!resume,
-    seed: histWindow(convo).filter(function(m){ return (m.who === "me" || (m.who === "them" && (!convo.grp || m.by === ch.id))) && (m.text || "").trim(); }).slice(-HIST_CAP)
-      .map(function(m){ return {who: m.who, text: String(m.text).slice(0, 700)}; })};
+    seed: callSeed(ch, convo)};
+  c.cast = [{ch: ch, id: id, voice: ch.evoice, seed: c.seed, from: 0}];
+  (guests || []).forEach(function(gid){ var g = getChar(gid); if (g && g.evoice && gid !== id) callJoin(c, g); });
+  callCastPaint(c);
   callVizStart();
   show("v-call"); callStatus(listen ? "Connecting…" : "Opening the microphone…");
   setBusyShell(true);
@@ -12692,7 +12869,7 @@ function startCallEl(ch, convo, resume, listen){
   }
   ecallMicOpen(c);
 }
-/* the user's side of a classic call: the microphone and the connection that hears it */
+/* the user's side of a call: the microphone and the connection that hears it */
 function ecallMicOpen(c){
   var fail = function(why){
     if (CALL !== c) return;
@@ -12835,559 +13012,11 @@ function callGate(c, f){
   return out;
 }
 
-/* ================= natural calls: ElevenLabs agents =================
-   One connection where ElevenLabs does the listening, the turn-taking, the
-   thinking and the speaking together, the way its own voice agents work:
-   it decides when the user has finished from how they are speaking rather
-   than from a fixed pause, handles interruptions and background noise on its
-   side, and starts answering sooner. The app keeps one agent on the account
-   ("PocketAI calls") and gives it the character — prompt and voice — at the
-   start of each call. If the account can't run agents, the call falls back
-   to the classic listen / think / speak pipeline above. */
-var AG_VER = 9, AG_NAME = "PocketAI calls";
-/* who writes the character's words on a natural call: the app's own text
-   model (the same one that texts, reached by ElevenLabs as a "custom LLM"), or
-   a model ElevenLabs hosts. The own model needs its key stored as a secret in
-   the user's ElevenLabs account, so it is asked for once. */
-function agOwn(){ return xai().agBrain !== "hosted" && xai().agKeyOK === true && useLLM() && !!(glm().key || "").trim(); }
-function agKeyTag(){ var k = (glm().key || "").trim(), h = 0; for (var i = 0; i < k.length; i++) h = (h * 31 + k.charCodeAt(i)) | 0; return k.length + ":" + h; }
-/* the address ElevenLabs is given for the model: providers differ on whether
-   they want the base or the full chat-completions address, so a call that
-   fails flips to the other */
-function agOwnUrl(){ return xai().agUrlForm ? GLM_URL : GLM_URL.replace(/\/chat\/completions\/?$/, ""); }
-function agSecret(){
-  var st = xai().elSecret, tag = agKeyTag();
-  if (st && st.id && st.tag === tag) return Promise.resolve(st.id);
-  return elJSON("/v1/convai/secrets", {method: "POST", headers: elHeaders(true),
-    body: JSON.stringify({type: "new", name: "pocketai-text-model-" + Date.now().toString(36), value: glm().key.trim()})})
-  .then(function(j){
-    if (!j.secret_id) throw new Error("no secret ID came back");
-    if (st && st.id) fetch(EL_API + "/v1/convai/secrets/" + encodeURIComponent(st.id), {method: "DELETE", headers: elHeaders()}).catch(function(){});
-    xai().elSecret = {id: j.secret_id, tag: tag}; save();
-    L("call", "text-model key stored as a secret on the ElevenLabs account", true);
-    return j.secret_id;
-  });
-}
-/* the feelings the expressive voice model can act; offered to the agent so its
-   delivery follows the moment instead of staying in one register */
-var AG_TAGS = [
-  ["softly", "gentle and low, for tender or sensitive moments"], ["whispers", "very quiet and close, for secrets or intimacy"],
-  ["sad", "heavy, slower, when something hurts"], ["concerned", "worried for the other person"], ["sighs", "a breath out: tired, relieved or resigned"],
-  ["hesitant", "unsure, picking words carefully"], ["nervous", "flustered or shy"], ["warmly", "affectionate, smiling"],
-  ["laughs", "a real laugh"], ["chuckles", "a small amused laugh"], ["excited", "bright, quick, delighted"], ["curious", "interested, leaning in"],
-  ["teasing", "playful, a little mischievous"], ["annoyed", "irritated, clipped"], ["tired", "low energy, slow"], ["serious", "steady and direct, no playfulness"]
-];
-/* is the account's agent speaking with the expressive (v3) voice model? */
-function agExpressive(){ var a = xai().elAgent; return !!(a && /v[3-9]/i.test(a.tts || "")); }
-function callNatural(){ return xai().callAgent !== false; }
+/* how quickly they answer once you stop talking: the pause the listening waits for */
 function agEager(){ var e = xai().agEager; return e === "patient" || e === "eager" ? e : "normal"; }
-function agLLM(){ return (xai().agLLM || "").trim() || "glm-52"; }
-/* starting the answer before the end of a turn is certain makes extra requests
-   to the model; off by default for the user's own model, whose account may not
-   allow several at once */
-function agSpec(){ var v = xai().agSpec; return v === true || (v === undefined && !agOwn()); }
-/* two failed pick-ups in a row send calls to classic mode, but only for a
-   while: a model that was briefly unreachable is tried again */
-function agOwnBlocked(){
-  var x = xai();
-  if (!x.agFix60) { x.agFix60 = 1; x.agUrlForm = 0; }
-  if (x.agFix66 !== AG_VER) { x.agFix66 = AG_VER; x.agOwnFail = 0; delete x.agOwnFailAt; save(); }
-  if ((x.agOwnFail || 0) < 2) return false;
-  if (Date.now() - (x.agOwnFailAt || 0) > 10 * 60000) { x.agOwnFail = 0; save(); return false; }
-  return true;
-}
-/* after a failure: ask ElevenLabs what it recorded, and ask the model directly
-   in the shape ElevenLabs uses, so the log says which side refused */
-function agWhy(c){
-  var id = c.convId;
-  if (id) setTimeout(function(){
-    elJSON("/v1/convai/conversations/" + encodeURIComponent(id), {headers: elHeaders()}).then(function(j){
-      var m = (j || {}).metadata || {};
-      var tail = ((j || {}).transcript || []).slice(-3).map(function(t){
-        var tc = (t.tool_calls || []).map(function(x){ return x.tool_name || x.name || "tool"; }).join(",");
-        return (t.role || "?") + ": " + clip(String(t.message || t.original_message || "(no words)"), 70) + (tc ? " [tool: " + tc + "]" : "") + (t.interrupted ? " [interrupted]" : "");
-      }).join(" | ");
-      L("call", "ElevenLabs’ record of the failed call " + id + ": status " + (j.status || "?") + ", ended because " + (m.termination_reason || "?") +
-        (m.error ? ", error " + clip(JSON.stringify(m.error), 400) : "") + (tail ? "; last turns: " + tail : ""), true);
-    }).catch(function(e){ L("call", "couldn’t read ElevenLabs’ record of the failed call: " + (e && e.message || e)); });
-  }, 4000);
-  /* the same question three ways, one after another, timing when the model starts
-     thinking and when it starts speaking: shows whether thinking is what stalls it */
-  var sys = c.brief || "You are on a phone call.", lastMe = c.lines.filter(function(l){ return l.who === "me" && l.text; }).pop();
-  var msgs = [{role: "system", content: sys}, {role: "user", content: lastMe ? lastMe.text : "Hey, how has your day been?"}];
-  function probe(label, extra){
-    var t0 = Date.now(), body = {model: glm().model, stream: true, temperature: 0.9, messages: msgs};
-    for (var k in extra) body[k] = extra[k];
-    return fetch(GLM_URL, {method: "POST", headers: apiHeaders(), body: JSON.stringify(body)}).then(function(r){
-      if (!r.ok) return r.text().then(function(b){ L("call", "text-model check, " + label + ": HTTP " + r.status + " — " + clip(b, 200), true); });
-      var rd = r.body.getReader(), dec = new TextDecoder(), buf = "", think = 0, words = 0, tThink = 0, tWords = 0, fin = "";
-      function pump(){ return rd.read().then(function(x){
-        if (x.done) return;
-        buf += dec.decode(x.value, {stream: true});
-        var parts = buf.split("\n"); buf = parts.pop();
-        parts.forEach(function(ln){
-          if (ln.indexOf("data:") !== 0) return;
-          try { var ch0 = (JSON.parse(ln.slice(5)).choices || [])[0] || {}, d = ch0.delta || {};
-            if (d.reasoning_content) { think += d.reasoning_content.length; tThink = tThink || Date.now(); }
-            if (d.content) { words += d.content.length; tWords = tWords || Date.now(); }
-            if (ch0.finish_reason) fin = ch0.finish_reason; } catch (e) {}
-        });
-        return pump();
-      }); }
-      return pump().then(function(){
-        L("call", "text-model check, " + label + ": thinking " + think + " characters" + (tThink ? " from " + ((tThink - t0) / 1000).toFixed(1) + " s" : "") +
-          ", spoken words " + words + " characters" + (tWords ? " from " + ((tWords - t0) / 1000).toFixed(1) + " s" : " — NONE") + ", ended " + (fin || "?") + " after " + ((Date.now() - t0) / 1000).toFixed(1) + " s", true);
-      });
-    }).catch(function(e){ L("call", "text-model check, " + label + " failed: " + (e && e.message || e), true); });
-  }
-  probe("as ElevenLabs sent it before (limit 400)", {max_tokens: 400, elevenlabs_extra_body: {thinking: {type: "disabled"}}})
-    .then(function(){ return probe("as ElevenLabs sends it now (limit 3000, reasoning_effort none)", {max_tokens: 3000, reasoning_effort: "none", elevenlabs_extra_body: {thinking: {type: "disabled"}}}); })
-    .then(function(){ return probe("with thinking off, as texting does", {max_tokens: 400, thinking: {type: "disabled"}}); });
-}
-function agConfig(level, llm, ttsModel, own, stab){
-  var lang = callLang();
-  var cfg = {
-    name: AG_NAME,
-    conversation_config: {
-      agent: {first_message: "", language: lang, prompt: {prompt: "You are a character on a phone call. The app supplies who you are at the start of each call.", llm: llm}},
-      conversation: {client_events: ["conversation_initiation_metadata", "ping", "audio", "interruption", "user_transcript", "tentative_user_transcript",
-        "agent_response", "agent_response_correction", "agent_tool_response"]}
-    },
-    platform_settings: {
-      auth: {enable_auth: true},
-      overrides: {conversation_config_override: {agent: {first_message: true, language: true, prompt: {prompt: true}}, tts: {voice_id: true}}}
-    }
-  };
-  /* lets each call ask for a steadier voice, for characters whose accent should hold */
-  if (stab) cfg.platform_settings.overrides.conversation_config_override.tts.stability = true;
-  if (own) {
-    var ap = cfg.conversation_config.agent.prompt;
-    ap.llm = "custom-llm";
-    ap.custom_llm = {url: own.url, model_id: own.model, api_key: {secret_id: own.secret}};
-    if (own.re) ap.reasoning_effort = "none";
-    cfg.platform_settings.overrides.custom_llm_extra_body = true;
-  }
-  /* levels, richest first; each step down drops the settings most likely to be
-     refused while keeping the expressive voice for as long as possible:
-     5 everything · 4 without starting to think early · 3 no listening/turn/privacy
-     extras · 2 only the voice model · 1 bare */
-  var v3 = /v3/i.test(ttsModel);
-  if (level >= 2) {
-    cfg.conversation_config.tts = {model_id: ttsModel};
-    if (v3) cfg.conversation_config.tts.expressive_mode = true;
-  }
-  if (level >= 3) {
-    var pr = cfg.conversation_config.agent.prompt;
-    pr.temperature = 0.9; pr.ignore_default_personality = true;
-    /* the app's own model may think before it speaks when reached this way: a small limit could be used up before the first word */
-    pr.max_tokens = own ? 3000 : 400;
-    if (!own) pr.built_in_tools = {
-      end_call: {type: "system", name: "end_call", description: "Hang up. Use only after you have said goodbye, when the call is really over.", params: {system_tool_type: "end_call"}},
-      skip_turn: {type: "system", name: "skip_turn", description: "Say nothing this turn: a comfortable silence, or the other person is thinking or has asked for a moment.", params: {system_tool_type: "skip_turn"}}
-    };
-    cfg.conversation_config.tts.agent_output_audio_format = "pcm_24000";
-    if (xai().elMatch != null) cfg.conversation_config.tts.similarity_boost = elMatch();
-    if (v3) cfg.conversation_config.tts.suggested_audio_tags = AG_TAGS.map(function(t){ return {tag: t[0], description: t[1]}; });
-  }
-  if (level >= 4) {
-    cfg.conversation_config.asr = {quality: "high", user_input_audio_format: "pcm_24000"};
-    cfg.conversation_config.turn = {turn_timeout: 25, turn_eagerness: agEager(), soft_timeout_config: {timeout_seconds: -1}};
-    cfg.conversation_config.conversation.max_duration_seconds = 7200;
-    cfg.platform_settings.privacy = {record_voice: false};
-  }
-  if (level >= 5) {
-    /* begin writing the answer during a likely end of turn instead of after it is certain */
-    cfg.conversation_config.turn.speculative_turn = true;
-  }
-  if (level >= 3) {
-    /* what the call log needs to say where a reply's wait went */
-    cfg.conversation_config.conversation.client_events.push("vad_score", "agent_chat_response_part");
-  }
-  return cfg;
-}
-/* the account's agent, made once and remade when its settings change */
-function agEnsure(ttsModel){
-  var own = agOwn();
-  var st = xai().elAgent, sig = [AG_VER, ttsModel, own ? "own:" + glm().model + ":" + agKeyTag() + ":" + agOwnUrl() : agLLM(), agEager(), callLang(), agSpec() ? "spec" : ""].join("|");
-  if (st && st.id && st.sig === sig) return Promise.resolve(st);
-  var hosted = [[3, agLLM()], [2, agLLM()], [1, agLLM()], [1, "gemini-2.5-flash"]];
-  var top = agSpec() ? [5, 4] : [4];
-  var withStab = true;
-  var tries = own ? top.concat([3, 2, 1]).map(function(l){ return [l, "own"]; }).concat(hosted) : top.map(function(l){ return [l, agLLM()]; }).concat(hosted), firstErr = null, secret = null, withRE = true;
-  function body(t){
-    return agConfig(t[0], t[1], ttsModel, t[1] === "own" ? {url: agOwnUrl(), model: glm().model, secret: secret, re: withRE} : null, withStab);
-  }
-  if (own) return agSecret().then(function(id){ secret = id; return attempt(0); }, function(e){
-    L("call", "couldn’t store the text-model key on ElevenLabs (" + (e && e.message || e) + ") — using ElevenLabs’ own model", true);
-    firstErr = e; tries = top.map(function(l){ return [l, agLLM()]; }).concat(hosted); return attempt(0);
-  });
-  function attempt(i){
-    var t = tries[i];
-    return elJSON("/v1/convai/agents/create", {method: "POST", headers: elHeaders(true), body: JSON.stringify(body(t))})
-    .then(function(j){
-      if (!j.agent_id) throw new Error("no agent ID came back");
-      if (st && st.id) fetch(EL_API + "/v1/convai/agents/" + encodeURIComponent(st.id), {method: "DELETE", headers: elHeaders()}).catch(function(){});
-      var now = xai().elAgent = {id: j.agent_id, sig: sig, level: t[0], llm: t[1] === "own" ? "your text model (" + glm().model + ")" : t[1], brain: t[1] === "own" ? "own" : "hosted", re: t[1] === "own" && withRE ? 1 : 0, tts: t[0] >= 2 ? ttsModel : "", stab: withStab ? 1 : 0, why: firstErr ? clip(String(firstErr.message || ""), 160) : ""};
-      save();
-      /* what ElevenLabs actually stored can differ from what was asked for: read it back */
-      return elJSON("/v1/convai/agents/" + encodeURIComponent(j.agent_id), {headers: elHeaders()}).then(function(g){
-        var tt = ((g || {}).conversation_config || {}).tts || {};
-        if (tt.model_id) now.tts = tt.model_id;
-        now.expr = tt.expressive_mode;
-      }).catch(function(){}).then(function(){
-        save();
-        L("call", "natural calls set up on ElevenLabs (agent " + j.agent_id + ", thinking with " + now.llm + ", voice model " + (now.tts || "ElevenLabs default") +
-          (now.expr === false ? ", expressive mode OFF" : "") + (now.brain === "own" ? (now.re ? ", asked not to think first" : ", could not ask it not to think first") : "") + ", settings level " + t[0] + (now.why ? " — refused first: " + now.why : "") + ")", true);
-        return now;
-      });
-    }, function(e){
-      /* asking for no thinking is tried first; if that is what was refused, the same settings go again without it */
-      if (withRE && t[1] === "own" && /reasoning/i.test(String(e && (e.body || e.message) || ""))) { withRE = false; L("call", "agent setup: “no thinking” was refused, trying without it"); return attempt(i); }
-      if (withStab && /stabil/i.test(String(e && (e.body || e.message) || ""))) { withStab = false; L("call", "agent setup: per-call voice steadiness was refused, trying without it"); return attempt(i); }
-      firstErr = firstErr || e;
-      L("call", "agent setup attempt " + (i + 1) + " refused: " + (e && e.message || e));
-      /* a key problem will not get better with a simpler request */
-      if (e && (e.status === 401 || e.status === 403 || /missing_permissions/i.test(e.body || "")) || i + 1 >= tries.length) throw firstErr;
-      return attempt(i + 1);
-    });
-  }
-  return attempt(0);
-}
-function agRate(fmt, dflt){ var m = /^pcm_(\d+)$/.exec(String(fmt || "")); return m ? +m[1] : dflt; }
-/* float samples -> 16-bit base64 at the rate the agent listens at; going down
-   in rate averages neighbours so speech isn't roughened */
-function agPcm(f, inRate, outRate){
-  if (inRate === outRate) return b64OfPcm(f, inRate, outRate);
-  var k = inRate / outRate, n = Math.floor(f.length / k), o = new Float32Array(n);
-  for (var i = 0; i < n; i++) {
-    var a = Math.floor(i * k), b = Math.min(f.length, Math.max(a + 1, Math.floor((i + 1) * k))), sum = 0;
-    for (var j = a; j < b; j++) sum += f[j];
-    o[i] = sum / (b - a);
-  }
-  return b64OfPcm(o, outRate, outRate);
-}
-/* stop what is being said, over a breath rather than dead */
-function callFade(c){
-  clearTimeout(c.duckT); c.ducked = false;
-  var og = c.outGain, t0 = c.ctx.currentTime; c.outGain = null;
-  try { if (og) { og.gain.cancelScheduledValues(t0); og.gain.setValueAtTime(og.gain.value, t0); og.gain.linearRampToValueAtTime(0, t0 + 0.14); setTimeout(function(){ try { og.disconnect(); } catch (e) {} }, 400); } } catch (e) {}
-  c.srcs.splice(0).forEach(function(s){ try { s.onended = null; s.stop(t0 + 0.15); } catch (e) {} });
-  c.playAt = 0;
-}
-/* ---- memories that follow the call ----
-   A natural call's brief is sent once, at the start, so the memories in it
-   are the ones the texts before the call pointed to. As the call goes on,
-   whatever is said is matched against everything the character remembers,
-   and anything that bears on it and is not in their head yet is passed in
-   as background (a contextual update, which never interrupts), the way a
-   memory surfaces mid-conversation. Classic calls get the same thing from
-   pickFrom, since their prompt is rebuilt every turn. */
-var AG_MEM_GAP = 1500, AG_MEM_MAX = 40, AG_MEM_EACH = 3;
-function agMemSeed(c){
-  /* everything already in the brief counts as known */
-  c.memSent = {}; c.memFed = 0;
-  var brief = c.brief || "";
-  (S.mems[c.ch.id] || []).forEach(function(m){ if (m.text && brief.indexOf(m.text) >= 0) c.memSent[m.text] = 1; });
-}
-function agMemFollow(c, final){
-  if (!c || !c.ag || !c.ws || c.ws.readyState !== 1 || !c.memSent || c.memFed >= AG_MEM_MAX) return;
-  var now = Date.now();
-  if (!final && now - (c.memAt || 0) < AG_MEM_GAP) return;
-  c.memAt = now;
-  var convo = getConvo(c.id); if (!convo) return;
-  var ctx = {}, n = 0;
-  c.lines.filter(function(l){ return (l.text || "").trim(); }).slice(-4).forEach(function(l){
-    memWords(l.text).forEach(function(w){ if (!ctx[w]) { ctx[w] = 1; n++; } });
-  });
-  if (!n) return;
-  var pools = [["", memsOfKind(c.ch, "")], ["self", memsOfKind(c.ch, "self")],
-    ["day", memsOfKind(c.ch, "day").filter(function(m){ return memOkHere(m, convo); })]];
-  var hits = [];
-  pools.forEach(function(p){
-    p[1].forEach(function(m, i){
-      if (!m.text || c.memSent[m.text]) return;
-      var ws = memWords(m.text), hit = 0;
-      ws.forEach(function(w){ if (ctx[w]) hit++; });
-      /* one shared word in a long memory is chance, not a reminder */
-      var s = ws.length ? hit / Math.sqrt(ws.length) : 0;
-      if (hit && s >= 0.6) hits.push({m: m, k: p[0], s: s, i: i});
-    });
-  });
-  if (!hits.length) return;
-  hits.sort(function(a, b){ return b.s - a.s || b.i - a.i; });
-  hits = hits.slice(0, Math.min(AG_MEM_EACH, AG_MEM_MAX - c.memFed));
-  var u = userName(), lines = hits.map(function(h){
-    var m = h.m;
-    if (h.k === "self") return "- About your own life (already established, stay consistent): " + m.text;
-    if (h.k === "day") return "- From your diary, " + memDay(m.d) + ": " + m.text;
-    return "- About " + u + ": " + m.text + (m.st ? " (" + memDate(m.st) + ")" : "");
-  });
-  var text = "Background, not something " + u + " said: what you are talking about brings these back. " +
-    "Use one only if it fits the moment, the way a memory comes up in conversation; never list them or say that you just remembered.\n" + lines.join("\n");
-  try { c.ws.send(JSON.stringify({type: "contextual_update", text: text})); } catch (e) { return; }
-  hits.forEach(function(h){ c.memSent[h.m.text] = 1; });
-  c.memFed += hits.length;
-  L("call", "brought back " + hits.length + " memor" + (hits.length === 1 ? "y" : "ies") + " mid-call: " + hits.map(function(h){ return "“" + clip(h.m.text, 50) + "”"; }).join(", "));
-}
-function agEvent(c, ev){
-  var t = ev.type;
-  if (t === "ping") { var pe = ev.ping_event || {}; try { c.ws.send(JSON.stringify({type: "pong", event_id: pe.event_id})); } catch (e) {} return; }
-  if (t === "vad_score") {
-    /* the last moment the user was audibly speaking: the start of every wait */
-    if (((ev.vad_score_event || {}).vad_score || 0) > 0.5) c.spokeAt = Date.now();
-    return;
-  }
-  if (t === "agent_chat_response_part") {
-    var rp = ev.text_response_part || {};
-    /* the first words of an answer; with early thinking they can come before the final transcript */
-    if (!c.textAt && (rp.type === "start" || rp.text)) c.textAt = Date.now();
-    return;
-  }
-  if (t === "conversation_initiation_metadata") {
-    var md = ev.conversation_initiation_metadata_event || {};
-    c.outRate = agRate(md.agent_output_audio_format, 16000); c.inRate = agRate(md.user_input_audio_format, 16000);
-    c.convId = md.conversation_id || "";
-    if (!/^pcm_/.test(md.agent_output_audio_format || "pcm_")) L("call", "unexpected agent audio format: " + md.agent_output_audio_format, true);
-    agLive(c);
-  }
-  else if (t === "audio") {
-    var ae = ev.audio_event || {};
-    if (!ae.audio_base_64 || (c.lastInt && ae.event_id < c.lastInt)) return;
-    var bin = atob(ae.audio_base_64), n = bin.length >> 1; if (!n) return;
-    var buf = c.ctx.createBuffer(1, n, c.outRate), ch0 = buf.getChannelData(0);
-    for (var i = 0; i < n; i++) { var v = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8); ch0[i] = (v >= 0x8000 ? v - 0x10000 : v) / 0x8000; }
-    if (c.heard && c.askAt) {
-      var nowT = Date.now(), from = c.stopAt && c.stopAt <= c.askAt && c.askAt - c.stopAt < 8000 ? c.stopAt : c.askAt;
-      c.lat.push(nowT - from); $("call-lat").textContent = "reply started in " + ((nowT - from) / 1000).toFixed(1) + " s";
-      /* where it went: deciding you had finished, writing the first words, voicing them */
-      var sg = c.stages = c.stages || {turn: [], think: [], voice: []};
-      var tx = c.textAt && c.textAt >= from ? c.textAt : 0, heardAt = tx ? Math.min(c.askAt, tx) : c.askAt;
-      if (from !== c.askAt) sg.turn.push(heardAt - from);
-      if (tx) { sg.think.push(Math.max(0, tx - c.askAt)); sg.voice.push(nowT - tx); }
-      else (sg.both = sg.both || []).push(nowT - c.askAt);
-      c.askAt = 0; c.waiting = false;
-    }
-    if (!c.textDone) { c.textDone = true; c.textAt = 0; }
-    c.heard = false;
-    callPlayBuf(buf); callPaintState();
-  }
-  else if (t === "tentative_user_transcript") {
-    var tt = String((ev.tentative_user_transcription_event || {}).user_transcript || "").trim(); if (!tt) return;
-    if (!c.userLine) { c.userLine = {who: "me", id: "u" + Date.now(), text: ""}; c.lines.push(c.userLine); }
-    c.userLine.text = tt; callCaption();
-    /* while they are still talking, so the memory can be there for the answer */
-    agMemFollow(c, false);
-  }
-  else if (t === "user_transcript") {
-    var ut = String((ev.user_transcription_event || {}).user_transcript || "").trim(); if (!ut) return;
-    if (!c.userLine) { c.userLine = {who: "me", id: "u" + Date.now(), text: ""}; c.lines.push(c.userLine); }
-    c.userLine.text = ut; c.userLine = null; c.heard = true; c.askAt = Date.now();
-    c.stopAt = c.spokeAt || 0; c.waiting = true; c.textDone = false;
-    if (c.textAt && c.textAt < (c.stopAt || c.askAt) - 500) c.textAt = 0;
-    callCaption(); callPaintState();
-    agMemFollow(c, true);
-  }
-  else if (t === "agent_response") {
-    var arRaw = String((ev.agent_response_event || {}).agent_response || ""), sm = SFX_RE.exec(arRaw);
-    if (sm && sfxKey(sm[1]) && c.ctx) { try { sfxPlay(c, sfxKey(sm[1]), 600); } catch (e) {} }
-    var ar = callSpoken(arRaw); if (!ar) return;
-    c.replyLine = {who: "them", id: "t" + Date.now(), text: ar}; c.lines.push(c.replyLine); c.turns++;
-    if (c.agInfo && c.agInfo.brain === "own") {
-      /* this address reached the model: never swap it for the other form */
-      var uf = xai().agUrlForm ? 1 : 0;
-      if (xai().agOwnFail || xai().agUrlOK !== uf) { xai().agOwnFail = 0; xai().agUrlOK = uf; save(); }
-    }
-    if (c.userLine && !c.userLine.text) c.userLine = null;
-    callCaption();
-  }
-  else if (t === "agent_response_correction") {
-    var co = callSpoken((ev.agent_response_correction_event || {}).corrected_agent_response || "");
-    if (c.replyLine) { if (co) c.replyLine.text = co.replace(/[\s.,…—-]+$/, "") + "—"; else { var k = c.lines.indexOf(c.replyLine); if (k >= 0) c.lines.splice(k, 1); } callCaption(); }
-  }
-  else if (t === "interruption") {
-    c.lastInt = (ev.interruption_event || {}).event_id || 0;
-    if (callSpeaking() || c.srcs.length) { c.cuts++; callFade(c); }
-    callPaintState();
-  }
-  else if (t === "agent_tool_response") {
-    var tr = ev.agent_tool_response || {};
-    if (tr.tool_name === "end_call" && !c.hangT) {
-      L("call", c.ch.name + " ended the call", true);
-      c.hangT = setInterval(function(){ if (CALL !== c) { clearInterval(c.hangT); return; } if (!callSpeaking()) { clearInterval(c.hangT); callStatus(c.ch.name + " hung up"); endCall(); } }, 200);
-    }
-  }
-  else if (t === "error") {
-    var ee = ev.error_event || {}, em = String(ee.message || ee.reason || ee.error_type || "error").slice(0, 200);
-    c.lastErr = em; L("call", "ElevenLabs agent error: " + (ee.error_type || "") + " " + em, true);
-    if (c.live) callStatus(em, true);
-  }
-}
-function callStagesText(c){
-  var sg = c.stages; if (!sg) return "";
-  function med(a){ if (!a.length) return "?"; var b = a.slice().sort(function(x, y){ return x - y; }); return (b[Math.floor(b.length / 2)] / 1000).toFixed(1) + " s"; }
-  var rest = sg.think.length ? ", text model starting to answer " + med(sg.think) + ", voice starting " + med(sg.voice) + " (" + sg.think.length + " timed)"
-    : ", text model and voice together " + med(sg.both || []) + " (" + (sg.both || []).length + " timed; ElevenLabs sent no text-start signal to split them)";
-  return "; of each wait, typically: noticing you had finished " + med(sg.turn) + rest + ((c.agInfo || {}).level >= 5 ? ", early thinking on" : ", early thinking off");
-}
-function agLive(c){
-  if (c.live) return;
-  c.live = true; c.t0 = Date.now();
-  callTimer = setInterval(function(){
-    if (CALL !== c) return;
-    var s = Math.floor((Date.now() - c.t0) / 1000);
-    $("call-time").textContent = ("0" + Math.floor(s / 60)).slice(-2) + ":" + ("0" + (s % 60)).slice(-2);
-  }, 500);
-  callStatus("Ringing…");
-  /* they pick up, the way the character would right now */
-  try { c.ws.send(JSON.stringify({type: "user_message", text: c.resume
-    ? "[The line cut out for a moment and is back. Nothing was missed on purpose. Carry on from where the two of you were, in a few words, as people do when a call reconnects.]"
-    : "[The call has just connected: " + userName() + " is calling you. Pick up the way you would right now, given what you are in the middle of. A few words.]"})); } catch (e) {}
-  c.heard = true; c.askAt = Date.now(); c.textAt = 0; c.textDone = false;
-  /* the app's own model, reached through ElevenLabs, should have them picking up within seconds */
-  if (c.agInfo && c.agInfo.brain === "own") setTimeout(function(){
-    if (CALL === c && !c.turns && !c.ending) { c.lastErr = c.lastErr || "no answer from the text model after 15 seconds"; try { c.ws.close(); } catch (e) {} }
-  }, 15000);
-}
-var AG_RESUMES = [];
-function startCallAg(ch, convo, resume){
-  var id = ch.id;
-  if (!ch.evoice) { openVoiceSheet(ch); toast("Choose a voice for " + ch.name + " first"); return; }
-  /* asked once: the character can only think with the app's own text model on
-     a natural call if ElevenLabs can reach that model with the user's key */
-  if (xai().agBrain !== "hosted" && xai().agKeyOK === undefined && useLLM() && (glm().key || "").trim()) {
-    xai().agKeyOK = confirm("Use your own text model on calls?\n\nThis makes " + ch.name + " think with the same model as in texting, so they sound like themselves and remember the same things. " +
-      "For that, your text-model key is saved as a secret in your own ElevenLabs account, so ElevenLabs can reach the model during a call.\n\nOK: use my text model.\nCancel: use the model ElevenLabs provides.");
-    save();
-  }
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.WebSocket) { toast("This device can’t open the microphone here"); return; }
-  callScreen(ch);
-  var c = CALL = {ag: true, ch: ch, id: id, voice: ch.evoice, t0: 0, lines: [], srcs: [], lat: [], turns: 0, cuts: 0, muted: false, aborts: [], inRate: 16000, outRate: 16000, resume: !!resume};
-  callVizStart();
-  show("v-call"); callStatus(resume ? "Reconnecting…" : "Opening the microphone…");
-  setBusyShell(true);
-  /* anything that stops the natural mode before the call is live drops to the classic one */
-  function classic(why){
-    if (CALL !== c) return;
-    L("call", "natural call mode unavailable (" + why + ") — using the classic mode for this call", true);
-    callCleanup();
-    toast("Natural calls aren’t available: " + clip(why, 90) + ". Using classic mode.");
-    startCallEl(ch, convo);
-  }
-  var seed = ""; try { seed = callHistory(ch, convo); } catch (e) { L("call", "call history: " + (e && e.message || e)); }
-  function buildPrompt(){ return callPrompt(ch, convo, "ag", seed); }
-  navigator.mediaDevices.getUserMedia({audio: callHQon()
-      ? {echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1}
-      : {echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1}})
-  .then(function(stream){
-    if (CALL !== c) { stream.getTracks().forEach(function(t){ t.stop(); }); return; }
-    c.stream = stream;
-    var AC = window.AudioContext || window.webkitAudioContext;
-    try { c.ctx = new AC({sampleRate: 24000}); } catch (e) { c.ctx = new AC(); }
-    if (c.ctx.state === "suspended") c.ctx.resume();
-    callStatus("Connecting…");
-    return elPickModel().then(function(model){
-      if (CALL !== c) return;
-      var ttsModel = (xai().elModel || "").trim() || (/v3/i.test(model) ? EL_V3 : EL_FAST);
-      function signed(again){
-        return agEnsure(ttsModel).then(function(ag){
-          c.agInfo = ag;
-          return elJSON("/v1/convai/conversation/get-signed-url?agent_id=" + encodeURIComponent(ag.id), {headers: elHeaders()})
-            .catch(function(e){
-              /* the agent was deleted on the ElevenLabs side: make it again, once */
-              if (!again && e && (e.status === 404 || e.status === 400)) { delete xai().elAgent; save(); return signed(true); }
-              throw e;
-            });
-        });
-      }
-      return signed(false).then(function(j){
-        if (CALL !== c) return;
-        var url = j && j.signed_url; if (!url) throw new Error("ElevenLabs gave no call address");
-        connect(url, true);
-      });
-    }).catch(function(e){ classic(String(e && e.message || e)); });
-  }).catch(function(e){
-    var m = String(e && e.message || e);
-    if (CALL !== c) return;
-    m = /NotAllowed|Permission|denied/i.test((e && e.name) + m) ? "Microphone permission was refused. Allow it for this app and call again." : m;
-    L("call", "call with " + ch.name + " didn’t connect: " + m, true);
-    callStatus(m, true); callCleanup();
-  });
-  function connect(url, withProto){
-    var ws;
-    try { ws = c.ws = withProto ? new WebSocket(url, ["convai"]) : new WebSocket(url); } catch (e) { classic(String(e && e.message || e)); return; }
-    ws.onopen = function(){
-      if (CALL !== c) return;
-      var init = {type: "conversation_initiation_client_data",
-        conversation_config_override: {agent: {prompt: {prompt: buildPrompt()}, first_message: "", language: callLang()}, tts: {voice_id: ch.evoice}}};
-      if (c.agInfo && c.agInfo.stab && voiceSteady(ch)) { init.conversation_config_override.tts.stability = elStab(c.agInfo.tts); c.sentStab = true; }
-      /* the app's text model answers at once only with its thinking turned off, as in texting */
-      if (c.agInfo && c.agInfo.brain === "own") init.custom_llm_extra_body = {thinking: {type: "disabled"}};
-      c.brief = init.conversation_config_override.agent.prompt.prompt; c.promptLen = c.brief.length;
-      ws.send(JSON.stringify(init));
-      agMemSeed(c);
-      var srcNode = c.ctx.createMediaStreamSource(c.stream);
-      var proc = c.proc = c.ctx.createScriptProcessor(c.ctx.sampleRate >= 44100 ? 2048 : 1024, 1, 1);
-      var hush = c.ctx.createGain(); hush.gain.value = 0;
-      proc.onaudioprocess = function(e){
-        if (CALL !== c || !c.live || ws.readyState !== 1) return;
-        var f = e.inputBuffer.getChannelData(0); callMic(c, f);
-        var fr = c.muted ? [new Float32Array(f.length)] : callEcho(c, f);          // silence keeps the line open
-        fr.forEach(function(x){ ws.send(JSON.stringify({user_audio_chunk: agPcm(x, c.ctx.sampleRate, c.inRate)})); });
-      };
-      srcNode.connect(proc); proc.connect(hush); hush.connect(c.ctx.destination);
-      c.nodes = [srcNode, proc, hush];
-    };
-    ws.onmessage = function(m){
-      if (typeof m.data !== "string" || CALL !== c) return;
-      var ev = null; try { ev = JSON.parse(m.data); } catch (e) { return; }
-      try { agEvent(c, ev); } catch (e) { L("call", "agent event " + (ev.type || "?") + " threw: " + e.message, true); }
-    };
-    ws.onclose = function(e){
-      if (CALL !== c || c.ending || c.ws !== ws) return;
-      var why = (c.lastErr || (e && e.reason) || "") + (e && e.code ? " (" + e.code + ")" : "");
-      if (!c.live) {
-        try { if (c.proc) c.proc.onaudioprocess = null; (c.nodes || []).forEach(function(n){ n.disconnect(); }); } catch (x) {}
-        /* some servers refuse the named sub-protocol: try once more without it */
-        if (withProto && !c.lastErr) { connect(url, false); return; }
-        /* the steadier voice was refused for this agent: never ask for it again on natural calls */
-        if (c.sentStab && /stabil|override/i.test(why) && xai().elAgent) { xai().elAgent.stab = 0; save(); L("call", "ElevenLabs refused the steady accent on natural calls (" + why + ")", true); }
-        classic("ElevenLabs closed the connection" + (why ? ": " + why : ""));
-      } else if (!c.turns && c.agInfo && c.agInfo.brain === "own") {
-        /* connected, but the character never got a word out: the text model could not be reached through ElevenLabs */
-        var x = xai(), uf = x.agUrlForm ? 1 : 0;
-        if (/live moderation/i.test(why)) {
-          /* not the text model at all: ElevenLabs will not pair a voice that has live moderation with an outside text model.
-             Remembered for this voice, so its calls go straight to classic mode from now on. */
-          (x.agModVoice = x.agModVoice || {})[ch.evoice] = 1; save();
-          L("call", "voice " + ch.evoice + " has live moderation: ElevenLabs refuses it with your own text model (" + why + ")", true);
-          if (CALL === c) {
-            callCleanup();
-            toast("This voice has live moderation switched on, which ElevenLabs doesn\u2019t allow with your own text model. Using classic mode for this voice.", 7000);
-            startCallEl(ch, convo);
-          }
-          return;
-        }
-        x.agOwnFail = (x.agOwnFail || 0) + 1; x.agOwnFailAt = Date.now();
-        /* try the other address form only while this one has never worked */
-        if (x.agUrlOK !== uf) x.agUrlForm = uf ? 0 : 1;
-        save(); agWhy(c);
-        classic("your text model didn’t answer through ElevenLabs" + (why ? ": " + why : ""));
-      } else if (e && e.code === 1000) { callStatus("Call ended"); endCall(); }
-      else if (c.agInfo && c.agInfo.brain === "own" && /llm/i.test(why)) {
-        /* the text model stopped answering through ElevenLabs: carry the call on in classic mode, which
-           reaches the model directly, and keep calls there for a while */
-        var x2 = xai(); x2.agOwnFail = 2; x2.agOwnFailAt = Date.now(); save();
-        L("call", "the text model stopped answering through ElevenLabs (" + why + ") — carrying on in classic mode", true); agWhy(c);
-        endCall(true);
-        var cv = getConvo(id); if (cv && !CALL) { toast("Switched to classic mode to keep the call going"); startCallEl(ch, cv, true); }
-      }
-      else { L("call", "the call dropped: " + why, true); if (c.agInfo && c.agInfo.brain === "own" && /llm/i.test(why)) agWhy(c); callStatus("The call dropped" + (c.lastErr ? ": " + c.lastErr : ""), true); endCall(true); }
-    };
-  }
-}
 function callScreen(ch){
   var hd = document.querySelector("#v-call .callhead");
-  if (hd) hd.textContent = callNatural() ? "Natural call" : "Classic call";
+  if (hd) hd.textContent = "Voice call";
   $("v-call").dataset.state = "connecting"; $("call-pill-ic").textContent = "call"; $("call-pill-tx").textContent = "Connecting";
   $("call-mute-tx").textContent = "Mute";
   setAvatar($("call-av"), ch);
@@ -13403,13 +13032,7 @@ function startCall(id, listen){
   var ch = getChar(id), convo = getConvo(id); if (!ch || !convo) return;
   if (CALL) { if (CALL.id === id) callMax(); else toast("You’re on a call with " + CALL.ch.name + " — end it first"); return; }
   if (!callEngine()) { openVoiceSheet(ch); toast("Calls use ElevenLabs — add your key here"); return; }
-  if (listen) { startCallEl(ch, convo, false, listen); return; }
-  if (callNatural() && agOwn() && agOwnBlocked()) {
-    /* ElevenLabs could not reach the text model twice running: classic mode uses that model directly, and natural is tried again later */
-    L("call", "natural mode couldn’t reach your text model through ElevenLabs — classic mode for now, natural is tried again in a few minutes", true);
-    startCallEl(ch, convo); return;
-  }
-  if (callNatural() && !((xai().agModVoice || {})[ch.evoice] && agOwn())) startCallAg(ch, convo); else startCallEl(ch, convo);
+  startCallEl(ch, convo, false, listen);
 }
 function setBusyShell(on){
   try { if (window.PocketShell && PocketShell.keepAwake) PocketShell.keepAwake(on); } catch (e) {}
@@ -13440,36 +13063,28 @@ function endCall(keepOpen){
   callCleanup();
   if (keepOpen !== true) hide("v-call");
   callBarPaint();
-  if (wasMin && keepOpen !== true && secsOn) toast("Call with " + c.ch.name + " ended");
+  if (wasMin && keepOpen !== true && secsOn) toast("Call with " + (callGroup(c) ? callNames(c.cast.map(function(m){ return m.ch; })) : c.ch.name) + " ended");
   if (!secsOn) return;
-  spendAdd(c.ag ? "eags" : "estts", c.ag ? secsOn : micSecs);
-  if (c.ag && (c.agInfo || {}).brain === "own") {
-    /* ElevenLabs called the text model itself, out of the app's sight */
-    var spoke = said.reduce(function(a, l){ return a + (l.text || "").length; }, 0);
-    spendAdd("zin", Math.round((c.turns || 0) * ((c.promptLen || 0) + spoke / 2) / 4));
-    spendAdd("zout", Math.round(spoke / 8));
-    spendAdd("zest", 1);
-  }
+  spendAdd("estts", micSecs);
   var lat = c.lat.slice().sort(function(a, b){ return a - b; }), med = lat.length ? lat[Math.floor(lat.length / 2)] : 0;
-  L("call", "call with " + c.ch.name + ": " + Math.floor(secsOn / 60) + "m" + ("0" + secsOn % 60).slice(-2) + ", " + c.turns + " replies" +
+  L("call", "call with " + (callGroup(c) ? callNames(c.cast.map(function(m){ return m.ch; })) + " (group)" : c.ch.name) + ": " + Math.floor(secsOn / 60) + "m" + ("0" + secsOn % 60).slice(-2) + ", " + c.turns + " replies" +
     (lat.length ? ", replies started in " + (med / 1000).toFixed(1) + " s typically (slowest " + (lat[lat.length - 1] / 1000).toFixed(1) + " s)" : "") +
     ", interrupted " + c.cuts + " time" + (c.cuts === 1 ? "" : "s") + ", audio ran dry " + (c.gaps || 0) + "x" + (xai().callHQ ? ", headphones sound" : "") + callEchoText(c) +
     (c.echoes ? ", ignored their own words coming back " + c.echoes + "x" : "") + (c.el ? " — talked through " + (c.passed || 0) + " stray sound(s), dipped " + (c.ducks || 0) + " time(s)" : "") +
     (c.gate ? " — voice focus " + callFocus() + ": let through " + c.gate.pass + " of " + (c.gate.pass + c.gate.cut) + " slices, room " + Math.round(c.gate.floor) + " dB, you " + (c.gate.voice == null ? "?" : Math.round(c.gate.voice)) + " dB" : "") +
-    (c.ag ? " — natural mode (ElevenLabs agents, thinking with " + ((c.agInfo || {}).llm || "?") + ", character brief " + (c.promptLen || 0) + " characters" + (c.memFed ? ", brought back " + c.memFed + " memories as you talked" : "") + callStagesText(c) + ", timing " + agEager() + (c.convId ? ", conversation " + c.convId : "") + ")"
-      : " — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3, 44.1 kHz)" : " (raw, " + (c.pcmRate || 24000) + " Hz)") + (xai().elMatch != null ? ", match set to " + elMatch() : ", the voice’s own saved settings") + (voiceSteady(c.ch) && !EL_NOVS ? ", steady accent (stability " + elStab(EL_MODEL) + ")" : "") + ", " + c.chars + " characters spoken" +
+    (" — ElevenLabs " + EL_MODEL + (c.mp3 ? " (MP3, 44.1 kHz)" : " (raw, " + (c.pcmRate || 24000) + " Hz)") + (xai().elMatch != null ? ", match set to " + elMatch() : ", the voice’s own saved settings") + (voiceSteady(c.ch) && !EL_NOVS ? ", steady accent (stability " + elStab(EL_MODEL) + ")" : "") + ", " + c.chars + " characters spoken" +
         ", " + (c.cues || 0) + " delivery cues written" + (elTagsOK() ? "" : " — but this voice model can’t act them (only v3 models do), so they were dropped") +
         (c.mufs ? ", busy mouth noticed " + c.mufs + "x" : "") + (c.sfxN ? ", " + c.sfxN + " mouth sounds played" : "") +
         (c.listen || c.listenWas ? ", listen mode (" + (c.listen || c.listenWas).n + " stretches), microphone open " + micSecs + " s" : "")), true);
   /* the call becomes part of the conversation, so it is remembered */
   if (said.length && !callSaving()) {
     L("call", "call not saved: Save calls is off", true);
-    agForget(c.convId);
     toast("Call not saved — it leaves no trace");
   }
+  else if (said.length && callGroup(c)) callSaveGroup(c, secsOn);
   else if (said.length) {
     (S.msgs[c.id] = S.msgs[c.id] || []).push({who: "time", text: "Voice call · " + (secsOn < 60 ? secsOn + " sec" : Math.round(secsOn / 60) + " min"),
-      ts: Date.now(), st: storyNow(), conv: c.convId || undefined});
+      ts: Date.now(), st: storyNow()});
     said.forEach(function(l){
       if (l.sent) return;
       pushMsg(c.id, l.who === "me" ? "me" : "them", l.text.trim(), l.who === "me" ? null : c.ch.id);
@@ -13542,7 +13157,7 @@ function callBarPaint(){
   if (!on) return;
   function tick(){
     if (CALL !== c || c.ending) { callBarPaint(); return; }
-    $("callbar-name").textContent = c.ch.name;
+    $("callbar-name").textContent = callNames(callActive(c).map(function(m){ return m.ch; })) || c.ch.name;
     var st = c.live ? callState(c) : "connecting";
     $("callbar-tx").textContent = "· " + ($("call-time").textContent || "00:00") + (c.listen ? (c.listen.paused ? " · paused" : " · listen mode") : st === "muted" ? " · muted" : st === "connecting" ? " · connecting" : "");
     sh.style.setProperty("--cbh", $("callbar").offsetHeight + "px");
@@ -13567,7 +13182,6 @@ function callTextIn(id, m, text, media){
     var note = "[A text from " + u + " has just come up on your screen while the two of you are on this call: " + what + ". They sent it, they did not say it. " +
       "React to it out loud now, the way people do mid-call" + (media && seen ? " — what you actually think of what is in the " + kind : "") + ", in a line or two, then carry on with the call. Do not read it out and do not say you will text back.]";
     L("call", "text sent during the call" + (media ? " (" + kind + (seen ? ", read" : ", could not be read") + ")" : "") + " — they react on the call", true);
-    if (c.ag) { try { if (c.ws && c.ws.readyState === 1) c.ws.send(JSON.stringify({type: "user_message", text: note})); } catch (e) {} return; }
     var tries = 0;
     (function wait(){
       if (CALL !== c || !c.live) return;
@@ -13590,7 +13204,7 @@ function callTextIn(id, m, text, media){
 }
 function callNowNote(convo){
   var c = CALL; if (!c || !convo || c.id !== convo.id || !c.live) return "";
-  var said = c.lines.filter(function(l){ return (l.text || "").trim(); }).slice(-8).map(function(l){ return (l.who === "me" ? userName() : c.ch.name) + ": " + l.text.trim(); }).join("\n");
+  var said = c.lines.filter(function(l){ return (l.text || "").trim(); }).slice(-8).map(function(l){ return (l.who === "me" ? userName() : (getChar(l.by) || c.ch).name) + ": " + l.text.trim(); }).join("\n");
   return "\n\nRIGHT NOW you are on a voice call with " + userName() + ", and they have sent you this text while you are both still on the line. Answer it as a text, briefly, the way people do mid-call." +
     (said ? " The last things said on the call:\n" + clip(said, 900) : "");
 }
@@ -13614,7 +13228,8 @@ function openCallLog(cid, a){
   var inf = callInfo(cid, b), sh = $("asheet");
   sh.innerHTML = '<div class="grip"></div><div class="as-msg">Call with ' + esc(cv.name) + ' · ' + esc([inf.dur, callWhen(inf.ts)].filter(Boolean).join(" · ")) + '</div>' +
     '<div class="calllog">' + (inf.lines.map(function(l){
-      return '<div' + (l.call ? '' : ' class="typed"') + '><small>' + esc(l.who === "me" ? "You" + (l.call ? "" : " · text") : cv.name) + '</small>' + esc(l.text || "") + '</div>';
+      var who = l.who === "me" ? "You" + (l.call ? "" : " · text") : l.ct != null ? (getChar(l.by) || {name: "Someone"}).name : cv.name;
+      return '<div' + (l.call ? '' : ' class="typed"') + '><small>' + esc(who) + '</small>' + esc(l.ct != null ? l.ct : l.text || "") + '</div>';
     }).join("") || '<div class="typed">Nothing was said.</div>') + '</div>' +
     '<button class="as-btn" id="cl-chat"><span class="msr">send</span>Open chat</button>' +
     '<button class="as-btn danger" id="cl-del"><span class="msr">call_end</span>Remove this call<span class="hint">and choose what they forget</span></button>';
@@ -13933,12 +13548,8 @@ function openVoiceSheet(who){
     h += row("call-model", "volume_up", "Voice model", (xai().elModel || "").trim() || (EL_MODEL ? "automatic — " + EL_MODEL : "automatic — fastest expressive"));
     if (elevenKey()) h += row("voice-steady", "graphic_eq", "Accent & tone", voiceSteady(ch) ? "steady — holds the accent" : "natural — more expressive");
     h += row("call-hq", "mic", "Headphones sound", xai().callHQ ? "on — full quality" : "off — speaker-safe");
-    var agS = xai().elAgent;
-    h += row("call-style", "forum", "Call style", !callNatural() ? "classic" : !agS || !agS.id ? "natural" : agExpressive() ? "natural · expressive voice" : "natural · plain voice");
-    if (callNatural()) h += row("call-brain", "psychology", "Call brain", agOwn() && agOwnBlocked() ? "your text model, via classic for now" : agOwn() ? "your text model" : "ElevenLabs’ model");
     h += row("call-eager", "more_horiz", "Reply timing", {patient: "patient — waits longer", normal: "normal", eager: "eager — jumps in sooner"}[agEager()]);
-    if (callNatural()) h += row("call-spec", "call", "Early answers", agSpec() ? "on" : "off");
-    if (!callNatural()) h += row("call-focus", "volume_down", "Background voices", {off: "let through", on: "filtered", strong: "filtered hard"}[callFocus()]);
+    h += row("call-focus", "volume_down", "Background voices", {off: "let through", on: "filtered", strong: "filtered hard"}[callFocus()]);
     sh.innerHTML = h;
     wireRows();
     $("voice-key").onclick = askKey;
@@ -13966,31 +13577,9 @@ function openVoiceSheet(who){
                           : "Test mode: calls are not written to the chat and nothing is remembered from them. Applies to every character until you turn it back on.";
       paint();
     };
-    if ($("call-style")) $("call-style").onclick = function(){
-      xai().callAgent = !callNatural(); save();
-      note = callNatural() ? "Natural: ElevenLabs runs the whole conversation, with its own sense of when you have finished speaking. Billed by the minute on your ElevenLabs plan."
-                           : "Classic: the app listens, thinks with your text model and speaks in separate steps, with a fixed pause before answering.";
-      paint();
-    };
-    if ($("call-brain")) $("call-brain").onclick = function(){
-      var x = xai();
-      if (agOwn()) { x.agBrain = "hosted"; note = "ElevenLabs’ model writes what they say on calls. It is quick, but it is not the model that texts, so they may sound less like themselves."; }
-      else if (!useLLM() || !(glm().key || "").trim()) { note = "Add your text-model key in Engines & keys first."; }
-      else if (confirm("Use your own text model on calls?\n\nYour text-model key is saved as a secret in your own ElevenLabs account, so ElevenLabs can reach the model during a call.")) {
-        x.agBrain = "own"; x.agKeyOK = true; x.agOwnFail = 0;
-        note = "Your own text model writes what they say on calls, the same one as in texting. Applies from the next call.";
-      }
-      save(); paint();
-    };
     if ($("call-eager")) $("call-eager").onclick = function(){
       xai().agEager = {patient: "normal", normal: "eager", eager: "patient"}[agEager()]; save();
       note = "Reply timing is how quickly they answer once you stop. Applies from the next call."; paint();
-    };
-    if ($("call-spec")) $("call-spec").onclick = function(){
-      xai().agSpec = !agSpec(); save();
-      note = agSpec() ? "Early answers on: they start working out a reply the moment you seem to have finished, so they answer sooner. It asks more of the text model; turn it off if calls start failing."
-                      : "Early answers off: they start working out a reply only once you have clearly finished.";
-      paint();
     };
     if ($("call-focus")) $("call-focus").onclick = function(){
       xai().callFocus = {on: "strong", strong: "off", off: "on"}[callFocus()]; save();
@@ -14840,6 +14429,7 @@ $("call-mute").onclick = function(){
 };
 $("call-voice").onclick = function(){ openVoiceSheet(); };
 $("call-voice-btn").onclick = function(){ openVoiceSheet(); };
+$("call-add").onclick = openCallAdd;
 
 /* photo pickers — character editor and persona */
 $("nc-refs").addEventListener("click", function(e){
