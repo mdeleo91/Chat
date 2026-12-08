@@ -5272,7 +5272,7 @@ function outfitWords(t){
    occasion, right for the weather, words that match what they're doing, and
    not what they wore the last few times */
 function pickOutfit(ch, occ, t){
-  var all = (ch.wardrobe || []).filter(function(x){ return x && x.desc; });
+  var all = (ch.wardrobe || []).filter(function(x){ return x && x.desc && !MINOR_RE.test(x.desc); });
   if (!all.length) return null;
   var cands = all.filter(function(x){ return (x.occ || []).indexOf(occ) >= 0; });
   (OCC_FALL[occ] || []).forEach(function(f){ if (!cands.length) cands = all.filter(function(x){ return (x.occ || []).indexOf(f) >= 0; }); });
@@ -5390,7 +5390,7 @@ function writeWardrobe(p, refs, cb){
       "Third: the whole outfit as worn, 10 to 28 words — every garment with colours and fabrics, shoes, an accessory — in their style.\n" +
       "Fourth: one to four plain words for the situations it fits (date, club, office, rainy, beach, gym, brunch…).\n" +
       "About 60 lines: at least 8 sleep, 6 lounge, 14 casual, 8 work, 4 active, 3 swim, 10 out, 4 formal, across warm and cold " +
-      "weather. Ordinary real clothes that fit who they are — no costumes unless that's them. Reply with the lines only."}], 5000,
+      "weather. Ordinary real clothes that fit who they are — no costumes unless that's them, and no school uniforms. Reply with the lines only."}], 5000,
       function(err, text){
         if (err) { cb(err); return; }
         var items = [];
@@ -5400,7 +5400,8 @@ function writeWardrobe(p, refs, cb){
           var occ = f[0].toLowerCase().split(/[,\s/]+/).filter(function(o){ return OCC_LABEL[o]; });
           var warm = /warm/i.test(f[1]) ? "warm" : /light/i.test(f[1]) ? "light" : "mid";
           var desc = clip(String(f[2] || "").replace(/^["“]|["”]$/g, ""), 220);
-          if (!occ.length || desc.length < 8) return;
+          /* nothing the picture checks would refuse: a school uniform would stop every school-day selfie */
+          if (!occ.length || desc.length < 8 || MINOR_RE.test(desc)) return;
           items.push({id: "w" + Date.now().toString(36) + items.length, occ: occ, warm: warm, desc: desc,
             tags: String(f[3] || "").split(/[,;]+/).map(function(s){ return s.trim().toLowerCase(); }).filter(Boolean).slice(0, 4)});
         });
@@ -5425,7 +5426,7 @@ function writeWardrobe(p, refs, cb){
 var WARDBUSY = {}, WARDFAIL = {};
 /* written once, the first time a character with pictures is needed */
 function ensureWardrobe(ch){
-  if (!ch || (ch.wardrobe && ch.wardrobe.length) || ch.wardOn === false || WARDBUSY[ch.id] || !useLLM() || !xaiReady()) return;
+  if (!ch || (ch.wardrobe && ch.wardrobe.length) || ch.wardOn === false || WARDBUSY[ch.id] || !useLLM() || !imagesReady()) return;
   if (WARDFAIL[ch.id] && Date.now() - WARDFAIL[ch.id] < 20 * 6e4) return;
   var refs = charRefs(ch, 3);
   if (!refs.length) return;
