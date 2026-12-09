@@ -3339,7 +3339,10 @@ function openInpaint(m, c){
   var busy = false, result = null;
   function close(){ ov.remove(); }
   ov.querySelector("#inp-x").onclick = function(){ if (!busy) close(); };
-  pic.onload = function(){ if (!mask.width) { mask.width = pic.naturalWidth; mask.height = pic.naturalHeight; } };
+  /* a canvas starts at 300 by 150, never at zero: it has to be given the picture's own size, once, or every
+     stroke lands in the wrong place and the edit is cut from the picture's top left corner */
+  var sized = false;
+  pic.onload = function(){ if (!sized) { sized = true; mask.width = pic.naturalWidth; mask.height = pic.naturalHeight; } };
   pic.src = m.img;
   var mx = mask.getContext("2d"), last = null;
   function pt(e){ var r = mask.getBoundingClientRect(); return {x: (e.clientX - r.left) * mask.width / r.width, y: (e.clientY - r.top) * mask.height / r.height, k: mask.width / r.width}; }
@@ -3399,7 +3402,7 @@ function veniceSectionHTML(){
   h += '<input id="ven-key" class="srvinput" type="password" autocomplete="off" placeholder="Venice API key" value="' + esc(v.key || "") + '">';
   h += '<div style="display:flex;gap:8px;padding:6px 0"><button class="btn ghost" id="ven-test" style="flex:1">Test key</button></div>';
   if (v.err) h += '<div class="ds" style="color:var(--danger)">' + esc(v.err) + '</div>';
-  h += '<div class="ds" style="padding-bottom:4px">Every edit is checked first: no one under 18 and no real, identifiable people. Venice’s own content check stays on.</div>';
+  h += '<div class="ds" style="padding-bottom:4px">Every edit is checked first: no one under 18. Venice’s own content check stays on.</div>';
   return h;
 }
 function wireVeniceUI(card){

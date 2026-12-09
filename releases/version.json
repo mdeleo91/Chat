@@ -1,6 +1,6 @@
 {
-  "versionCode": 343,
-  "versionName": "1.0.28",
+  "versionCode": 344,
+  "versionName": "1.0.29",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Picture edits: the app's own real-person check has been removed. The under-18 checks are unchanged."
+  "notes": "Picture edits now land where you paint. Before, the painted area was read at the wrong size, so the edit was taken from the top left corner of the picture."
 }
