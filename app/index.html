@@ -3025,12 +3025,14 @@ function tracePose(guide, ch, cb){
       (drawn ? "Change the look: " + endStop(note) + " It is NOT a photograph. " : "") +
       "Feet and legs only: no shoes or socks on the feet, no jewellery, no tattoos, no face. The clothing in this picture is NOT kept: " +
       (fs.wear ? fs.wear : "the legs are bare. ") +
-      (fs.nails ? "Toenails: " + fs.nails + ". " : "") +
+      "Each foot keeps showing the side it shows now: a sole stays a sole, the top of a foot stays the top. Never turn a foot over to show its toenails. " +
+      (fs.nails ? "Toenails, only wherever a nail can actually be seen from this angle: " + fs.nails + ". " : "") +
       (fs.scene ? "Replace the surroundings with these, fitted around the pose without changing it: " + endStop(fs.scene) + " " : "") + FOOT_ANATOMY;
     L("img", "feet picture, step 1 of 2 \u2014 tracing the pose example \u2193\n" + prompt, true, 2500);
+    var t0 = Date.now();
     imgResponse(fetch(XAI_EDIT_URL, {method: "POST", headers: xaiHeaders(), body: JSON.stringify({model: xaiIModel(), prompt: prompt, n: 1,
         response_format: "b64_json", aspect_ratio: "3:4", image: {url: guide, type: "image_url"}})}),
-      "pose trace", function(u){ cb(u || null); }, function(why){ L("img", "pose trace not made (" + why + ") \u2014 using the example itself as the guide", true); cb(null); });
+      "pose trace", function(u){ L("img", "pose trace took " + secs(Date.now() - t0), true); cb(u || null); }, function(why){ L("img", "pose trace not made (" + why + ") \u2014 using the example itself as the guide", true); cb(null); });
   });
 }
 /* what was plainly asked for is matched by its words, not left to a model that is also told to vary the pose */
@@ -3077,7 +3079,7 @@ function footShot(desc, ch, cid, cb){
       "The feet are bare unless the surroundings below say otherwise. " : "";
     footShot.parts = {nails: nl.text, scene: scene || "", wear: wearLine};
     L("img", "feet picture: pose \u201c" + pose.n + "\u201d" + (ex ? " (example " + ex.n + " of " + ex.of + " as the guide)" : " (words only)") + ", toes " + toes.id + ", toenails " + nl.text, true);
-    return FOOT_POV + (ex ? "The pose is \u201c" + pose.n + "\u201d, held exactly as the pose example shows it. " : pose.t + " ") + (toes.t ? toes.t + " " : "") + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + "Toenails: " + nl.text + ". " + wearLine +
+    return FOOT_POV + (ex ? "The pose is \u201c" + pose.n + "\u201d, held exactly as the pose example shows it. " : pose.t + " ") + (toes.t ? toes.t + " " : "") + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + "Toenails" + (ex ? ", only wherever a nail can actually be seen from this angle" : "") + ": " + nl.text + ". " + wearLine +
       endStop(scene || desc) + " " + FOOT_ANATOMY;
   }
   if (!useLLM()) { cb(build("", "", "")); return; }
@@ -3389,8 +3391,8 @@ function photoRefPlan(o){
       "character’s art style. Their photographic look must not change the style of the picture." : "") : "";
   var sAt = o.styleAt || 1, guided = o.poseAt && nMine >= o.poseAt && !mate;
   var lead = guided && o.traced ? "Reference picture " + o.poseAt + " is this picture, already laid out. Keep it exactly as it is: the same camera angle and framing, the same " +
-    "position of both legs, both feet, both ankles and every toe, and the same surroundings. Do not re-pose or re-frame anything. Finish it: the feet take the exact shape of this character\u2019s own" +
-    (o.feetAt ? " (reference picture " + o.feetAt + ")" : "") + ", and the skin tone, shading and line work match the character" + (nMine > 1 ? " (reference picture " + sAt + ")" : "") +
+    "position of both legs, both feet, both ankles and every toe, and the same surroundings. Do not re-pose or re-frame anything. Each foot keeps showing the side it shows there: a sole stays a sole, the top of a foot stays the top. Finish it: the feet take the size, width, toe lengths and proportions of this character\u2019s own" +
+    (o.feetAt ? " (reference picture " + o.feetAt + ", which shows them from above: take their shape from it, never its angle, and do not turn the feet toward that view)" : "") + ", and the skin tone, shading and line work match the character" + (nMine > 1 ? " (reference picture " + sAt + ")" : "") +
     ". Where the words below and reference picture " + o.poseAt + " disagree about the pose, the picture wins. "
     : guided ? "Redraw reference picture " + o.poseAt + " as a new picture. Reference picture " + o.poseAt + " is the composition to keep: the same camera angle and " +
     "framing, and the same position of both legs, both feet, both ankles and every toe \u2014 which foot is nearer, which way each sole or top faces, how the " +
@@ -3457,7 +3459,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   }
   var selfIn = feetForce || feetMix || (!isSelfie && selfShown(promptOverride != null ? promptOverride : desc, mate));
   var mine = isSelfie ? charRefs(ch, 5) : selfIn ? bodyRefs(ch, promptOverride != null ? promptOverride : desc) : [], theirs = mate ? charRefs(mate, 2) : [];
-  var bodyOnly = feetForce || (!feetMix && selfIn && !SELF_FACE.test(promptOverride != null ? promptOverride : desc)), directed = false, feetRefOn = false, feetAt = 0, poseAt = 0, poseTraced = false;
+  var bodyOnly = feetForce || (!feetMix && selfIn && !SELF_FACE.test(promptOverride != null ? promptOverride : desc)), directed = false, feetRefOn = false, feetAt = 0, poseAt = 0, poseTraced = false, traceUrl = "";
   if (feetMix) {
     mine = charRefs(ch, 2);
     if (!FEET_NOREF && ch.feet && ch.feet.ref) { mine = mine.concat([ch.feet.ref]); feetAt = mine.length; }
@@ -3509,7 +3511,9 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
       if (cancelled()) { L("img", kind + " NOT generated — cancelled", true); cb(null); return; }
       L("img", kind + " came through on try " + n + " in " + secs(Date.now() - ta) +
         (reasons.length ? "\nearlier tries:\n" + reasons.join("\n") : ""), true, 2000);
-      cb(u, [u]);
+      /* the traced pose rides along as a second version, so it can be seen which step lost a pose */
+      grokImage.traceUrl = traceUrl;
+      cb(u, traceUrl ? [u, traceUrl] : [u]);
     }
     next(1);
     function attempt(n, useRefs){
@@ -3562,7 +3566,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
       if (!g || mine.length >= 4) { go(); return; }
       if (cid) setStage(cid, "tracing the pose");
       tracePose(g, ch, function(u){
-        mine = [u || g].concat(mine); poseAt = 1; if (feetAt) feetAt++; poseTraced = !!u;
+        mine = [u || g].concat(mine); poseAt = 1; if (feetAt) feetAt++; poseTraced = !!u; traceUrl = u || "";
         go();
       });
     });
@@ -6764,7 +6768,7 @@ function deliverPhoto(convo, ch, desc, isSelfie, isFront, isMature){
     /* the other versions that came back alongside it go in its carousel */
     if (all && all.length > 1) {
       var snap = msgSnapshot(pm);
-      pm.alts = all.map(function(u){ var x = JSON.parse(JSON.stringify(snap)); x.img = u; return x; });
+      pm.alts = all.map(function(u, i){ var x = JSON.parse(JSON.stringify(snap)); x.img = u; if (i && u === grokImage.traceUrl) x.trace = 1; return x; });
       pm.altIdx = 0;
     }
     save();
@@ -10087,7 +10091,7 @@ function galEach(cid, fn){
   (S.msgs[cid] || []).forEach(function(m){
     if (m.who !== "them" || m.web || m.vid) return;
     var ow = getChar(m.by) || (!c.grp ? getChar(c.id) : null); if (!ow) return;
-    var srcs = [m.img]; (m.alts || []).forEach(function(a){ if (a && a.img && !a.web && !a.vid) srcs.push(a.img); });
+    var srcs = [m.img]; (m.alts || []).forEach(function(a){ if (a && a.img && !a.web && !a.vid && !a.trace) srcs.push(a.img); });
     srcs.forEach(function(u){ if (/^data:image\//.test(String(u || ""))) fn(ow, u, m); });
   });
 }

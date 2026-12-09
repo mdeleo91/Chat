@@ -1,6 +1,6 @@
 {
-  "versionCode": 365,
-  "versionName": "1.0.50",
+  "versionCode": 366,
+  "versionName": "1.0.51",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Feet pictures: the pose you asked for in the chat is now always the one used, and the picture follows what the character is wearing today instead of the clothes in the pose example."
+  "notes": "Feet pictures: a sole stays a sole (the nail colour no longer turns the feet over), and the traced pose is kept as a second version of the picture so both steps can be seen."
 }
