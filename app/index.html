@@ -626,6 +626,7 @@
   /* ------- forms (new character) ------- */
   .field{margin:8px 16px;background:var(--card);border-radius:14px;padding:12px 14px}
   .field label{display:block;font-size:11px;font-weight:700;color:var(--mist);letter-spacing:.5px;margin-bottom:6px}
+  .field select{width:100%;background:var(--card2);border:1px solid var(--line);border-radius:10px;color:var(--ink);font:inherit;font-size:14px;padding:9px 10px}
   .field input,.field textarea{width:100%;background:none;border:none;color:var(--ink);
     font-size:14.5px;font-family:inherit;outline:none;resize:none;line-height:1.4}
   .refrow{display:flex;gap:8px;flex-wrap:wrap;padding-top:8px}
@@ -1400,8 +1401,17 @@ div.vpick{justify-content:center}
         <textarea id="nc-feet" rows="3" placeholder="e.g. Small, narrow feet, US size 6. High arches, slim ankles. Second toe a little longer than the big toe, short rounded nails."></textarea>
         <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:8px">
           <button class="btn ghost" id="nc-feet-write" style="padding:9px 16px;font-size:13px">Write it for me</button></div>
-        <label style="margin-top:12px">TOENAILS RIGHT NOW</label>
-        <input id="nc-feet-polish" placeholder="e.g. dark blue polish — leave empty for bare nails">
+        <label style="margin-top:12px">TOENAIL POLISH</label>
+        <div class="phint">Polish wears with the story clock: fresh, then worn at the tips, then chipped, until they repaint in a new colour.</div>
+        <select id="nc-feet-every" style="margin-top:8px">
+          <option value="0">Doesn't paint them</option><option value="7">Repaints every week</option>
+          <option value="14">Repaints every 2 weeks</option><option value="21">Repaints every 3 weeks</option>
+          <option value="30">Repaints once a month</option></select>
+        <label style="margin-top:12px">COLOURS THEY LIKE</label>
+        <input id="nc-feet-colours" placeholder="e.g. red, black, pale pink — empty for any">
+        <label style="margin-top:12px">COLOUR ON NOW</label>
+        <input id="nc-feet-polish" placeholder="Empty lets them choose">
+        <div class="phint" id="nc-feet-state" style="padding-top:6px"></div>
         <label style="margin-top:12px">FEET REFERENCE PICTURE</label>
         <div class="phint">One clear picture of both bare feet. This is what keeps the shape the same every time.</div>
         <div class="refrow" id="nc-feet-ref"></div>
@@ -2805,16 +2815,66 @@ var FOOT_POSES = [
   {id: "tucked", n: "sitting cross-legged, looking down into their lap", t: "Seen from the person\u2019s own eyes looking down into their lap as they sit cross-legged: both feet tucked in front of them, one sole turned partly upward, toes relaxed."},
   {id: "shoe", n: "slipping a shoe or sandal off", t: "Seen from the person\u2019s own eyes looking down: one foot half out of its shoe or sandal with the heel lifted free, the other foot bare beside it on the ground."}
 ];
+/* ---- toenail polish wears with the story clock ----
+   Worked out whenever it is needed, from when they last painted: fresh, then
+   worn at the tips, then chipped, until their own repaint day comes round and
+   they pick a new colour. */
+var NAIL_COLOURS = ["red", "dark blue", "black", "white", "pale pink", "burgundy", "nude", "lavender", "forest green", "coral", "sky blue", "deep purple", "hot pink", "mint green"];
+var NAIL_SPAN = 21;                       // a one-off coat on someone who doesn't keep them painted
+function nailEvery(f){ return f.every === undefined || f.every === "" ? (f.polish ? 14 : 0) : (+f.every || 0); }
+function nailPick(f){
+  var own = String(f.colours || "").split(/[,;\n]+/).map(function(x){ return x.trim(); }).filter(Boolean);
+  var pool = (own.length ? own : NAIL_COLOURS).filter(function(c){ return c.toLowerCase() !== String(f.polish || "").toLowerCase(); });
+  if (!pool.length) pool = own.length ? own : NAIL_COLOURS;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+function setNails(ch, colour, t){
+  var f = ch.feet = ch.feet || {};
+  f.polish = String(colour || "").slice(0, 80); f.paintedAt = t === undefined ? storyNow() : t; save();
+}
+function feetNails(ch, t){
+  var f = ch && ch.feet;
+  if (!f) return {colour: "", wear: "", days: 0, text: "bare, unpainted"};
+  t = t === undefined ? storyNow() : t;
+  var every = nailEvery(f), D = 864e5, changed = false;
+  if (f.polish && (!f.paintedAt || f.paintedAt > t)) { f.paintedAt = t; changed = true; }
+  if (every) {
+    if (!f.polish) { f.polish = nailPick(f); f.paintedAt = t - Math.floor(Math.random() * every * 0.5) * D; changed = true; }
+    else if (t - f.paintedAt >= every * D) {
+      var was = f.polish; f.paintedAt += Math.floor((t - f.paintedAt) / (every * D)) * every * D; f.polish = nailPick(f); changed = true;
+      L("gen", ch.name + " repainted their toenails: " + was + " \u2192 " + f.polish, true);
+    }
+  } else if (f.polish && t - f.paintedAt >= NAIL_SPAN * D) { f.polish = ""; changed = true; }
+  if (changed) save();
+  if (!f.polish) return {colour: "", wear: "", days: 0, text: "bare, unpainted"};
+  var days = Math.floor((t - f.paintedAt) / D), frac = (t - f.paintedAt) / ((every || NAIL_SPAN) * D);
+  var wear = frac < 0.25 ? "freshly painted, glossy and neat" : frac < 0.5 ? "a few days old, slightly worn at the tips"
+    : frac < 0.8 ? "visibly chipped at the tips and edges" : "badly chipped and patchy, with bare nail showing and a grown-out gap at the base";
+  var word = frac < 0.25 ? "fresh" : frac < 0.5 ? "slightly worn" : frac < 0.8 ? "chipped" : "badly chipped";
+  return {colour: f.polish, wear: wear, word: word, days: days, left: every ? Math.max(0, Math.ceil(every - (t - f.paintedAt) / D)) : null,
+    text: f.polish + " polish, " + wear};
+}
+/* told to the character, so what they say about their nails matches their pictures */
+function nailsBlock(ch){
+  if (!ch || !ch.feet || !(ch.feet.polish || nailEvery(ch.feet))) return "";
+  var n = feetNails(ch); if (!n.colour) return "";
+  return "Your toenails right now: " + n.text + " (painted " + (n.days < 1 ? "today" : n.days === 1 ? "yesterday" : n.days + " days ago") +
+    (n.left != null ? "; you usually redo them every " + nailEvery(ch.feet) + " days" : "") + "). Only mention it if it comes up.\n";
+}
 /* picks the pose and the surroundings from what was asked for; the camera wording comes from the list above, never from the model */
 function footShot(desc, ch, cid, cb){
   var f = ch.feet = ch.feet || {}, last = f.last || [];
   function build(poseId, nails, scene){
     var pose = FOOT_POSES.filter(function(x){ return x.id === poseId; })[0] ||
       FOOT_POSES.filter(function(x){ return last.indexOf(x.id) < 0; })[0] || FOOT_POSES[0];
-    if (nails && !/^(same|unknown|n\/?a)$/i.test(nails)) f.polish = /^(none|bare|natural|unpainted)$/i.test(nails) ? "" : nails.slice(0, 80);
+    if (nails && !/^(same|unknown|n\/?a)$/i.test(nails)) {
+      var nv = /^(none|bare|natural|unpainted)$/i.test(nails) ? "" : nails.replace(/\s*(nail\s*)?polish$/i, "");
+      if (nv.toLowerCase() !== String(f.polish || "").toLowerCase()) setNails(ch, nv);
+    }
+    var nl = feetNails(ch);
     f.last = [pose.id].concat(last.filter(function(x){ return x !== pose.id; })).slice(0, 4); save();
-    L("img", "feet picture: pose \u201c" + pose.n + "\u201d, toenails " + (f.polish || "bare"), true);
-    return FOOT_POV + pose.t + " " + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + "Toenails: " + (f.polish || "bare, unpainted") + ". " +
+    L("img", "feet picture: pose \u201c" + pose.n + "\u201d, toenails " + nl.text, true);
+    return FOOT_POV + pose.t + " " + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + "Toenails: " + nl.text + ". " +
       endStop(scene || desc) + " " + FOOT_ANATOMY;
   }
   if (!useLLM()) { cb(build("", "", "")); return; }
@@ -2829,10 +2889,10 @@ function footShot(desc, ch, cid, cb){
     (tail ? "\nThe last messages, which say what was asked for:\n" + tail + "\n" : "") +
     "\nThe poses available:\n" + FOOT_POSES.map(function(x){ return x.id + " \u2014 " + x.n; }).join("\n") + "\n" +
     (last.length ? "Used in their last pictures, so avoid unless the chat asks for it again: " + last.join(", ") + "\n" : "") +
-    "Toenails as they are now: " + (f.polish || "bare, unpainted") + "\n\n" +
+    "Toenails as they are now: " + feetNails(ch).text + "\n\n" +
     "Reply with exactly three lines:\n" +
     "POSE: the one id that best matches what was asked for; if nothing specific was asked, one not used lately that suits where they are\n" +
-    "NAILS: \u201csame\u201d, unless the chat or caption says the toenails are a particular colour now (then that colour) or bare (then \u201cnone\u201d)\n" +
+    "NAILS: \u201csame\u201d, unless the chat or caption says they have just painted their toenails a new colour (then that colour) or taken the polish off (then \u201cnone\u201d)\n" +
     "SCENE: one sentence, under 35 words, of what is around and on the feet \u2014 the surface they rest on, what would really be in view from " +
     "there (under a desk: its underside, chair legs, a bag), bare or in socks or sandals as asked, any anklet or shoes lying beside them. Bare " +
     "feet when the chat asked for shoes off. No phone, no camera, no face, no other people, and no view that could not be seen from that spot."}], 200,
@@ -4221,7 +4281,7 @@ function sysPrompt(ch, convo){
   if (me.name) part("you", "The user's name is " + me.name + ".\n");
   if (me.desc && me.on !== false) part("you", "About the user: " + me.desc + "\n");
   part("routine", routineBlock(ch, convo));
-  part("wearing", wearingBlock(ch));
+  part("wearing", wearingBlock(ch) + nailsBlock(ch));
   if (!(convo && effectiveMode(convo, ch) === "person")) part("place", placeBlock(ch));
   part("life", lifeBlock(ch));
   var scn = S.scenes[convo ? convo.id : ch.id];
@@ -12625,8 +12685,12 @@ function renderFeetRef(busy){
 }
 function feetEditorValues(){
   var d = $("nc-feet").value.trim(), pz = $("nc-feet-polish").value.trim(), old = editId && getChar(editId) && getChar(editId).feet;
-  if (!d && !pz && !editFeetRef) return undefined;
-  return {desc: d.slice(0, 500), polish: pz.slice(0, 80), ref: editFeetRef || undefined, last: (old && old.last) || []};
+  var ev = +$("nc-feet-every").value || 0, cols = $("nc-feet-colours").value.trim().slice(0, 200);
+  if (!d && !pz && !editFeetRef && !ev && !old) return undefined;
+  /* a colour typed here is a fresh coat; an untouched one keeps its age */
+  var same = old && String(old.polish || "").toLowerCase() === pz.toLowerCase();
+  return {desc: d.slice(0, 500), polish: pz.slice(0, 80), ref: editFeetRef || undefined, last: (old && old.last) || [],
+    every: ev, colours: cols, paintedAt: same ? old.paintedAt : (pz ? storyNow() : undefined)};
 }
 function renderRefRow(){
   var row = $("nc-refs"), h = "";
@@ -12663,7 +12727,14 @@ function openCharForm(id){
   $("nc-ex").value     = ch ? (ch.example||"") : "";
   editRefs = ch ? (ch.refimgs || []).slice() : [];
   $("nc-feet").value = ch && ch.feet ? (ch.feet.desc || "") : "";
+  var nl0 = ch && ch.feet ? feetNails(ch) : null;
   $("nc-feet-polish").value = ch && ch.feet ? (ch.feet.polish || "") : "";
+  $("nc-feet-every").value = String(ch && ch.feet ? nailEvery(ch.feet) : 0);
+  if ($("nc-feet-every").selectedIndex < 0) $("nc-feet-every").value = "14";
+  $("nc-feet-colours").value = ch && ch.feet ? (ch.feet.colours || "") : "";
+  $("nc-feet-state").textContent = nl0 && nl0.colour ? "Now: " + nl0.colour + ", " + nl0.word + " \u2014 painted " +
+    (nl0.days < 1 ? "today" : nl0.days === 1 ? "yesterday" : nl0.days + " days ago") +
+    (nl0.left != null ? ", repaint due in " + (nl0.left <= 0 ? "less than a day" : nl0.left + (nl0.left === 1 ? " day" : " days")) : "") : "";
   editFeetRef = ch && ch.feet ? (ch.feet.ref || "") : ""; renderFeetRef();
   renderRefRow();
   $("nc-fashion").value = ch ? (ch.fashion || "") : "";

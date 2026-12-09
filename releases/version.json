@@ -1,6 +1,6 @@
 {
-  "versionCode": 353,
-  "versionName": "1.0.38",
+  "versionCode": 354,
+  "versionName": "1.0.39",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Feet pictures: each character can have their own feet description, toenail colour and feet reference picture (in the character editor). Pictures of their feet use those, with a set of fixed poses that vary from one picture to the next."
+  "notes": "Toenail polish now wears with the story clock: fresh, worn, chipped, then repainted in a new colour. Each character has their own repaint schedule (or never paints them) and favourite colours, in the Feet section of their editor."
 }
