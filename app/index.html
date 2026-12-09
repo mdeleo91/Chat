@@ -2577,8 +2577,9 @@ function grokSee(dataUrlOrFrames, prompt, maxTok, cb){
    the scene, what they're wearing. For a selfie the reference photos carry
    the likeness, so nothing describes what the person looks like. 18+
    pictures add the adult line.
-   GROK_TRIES attempts, all sent at once: a refusal, an empty answer or an
-   image xAI's moderation flags just means one fewer in the carousel. A
+   Up to GROK_TRIES tries, one after another, stopping at the first that
+   works: a refusal, an empty answer or an image xAI's moderation flags
+   just means the next try is asked. A
    selfie's last attempt drops the references, in case a reference is what
    it won't take. */
 var GROK_TRIES = 3;
@@ -3032,42 +3033,42 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     /* why each attempt failed, and the last prompt actually sent — so a photo
        that never arrives leaves one entry saying why and what was asked,
        instead of a bare "gave up" far below the prompt it was about */
-    /* all GROK_TRIES go out at once rather than one after another — a
-       moderated or refused one no longer costs a whole extra round trip
-       before the next is even asked. Every one that comes back is kept:
-       cb(first, all) — the caller puts them all in the photo's carousel.
-       A selfie's last one still goes without the references, in case a
-       reference is what Grok won't take. Why each failed, and the prompts
+    /* GROK_TRIES go out one after another, and the first picture that comes
+       back ends it: a moderated, refused or empty answer just means the next
+       try is asked. So a selfie that works first time costs one picture, not
+       three. With references, a selfie gets one more try without them only
+       if every try with them was refused. Why each failed, and the prompts
        sent, are logged together if none come through. */
-    var reasons = [], urls = [], ta = Date.now(), sent = {};
-    /* with references, every picture shown is drawn from them; one more goes without them only if all of those are refused */
-    var first = GROK_TRIES, left = first, fellBack = false;
-    function settle(){
-      if (--left > 0) return;
-      if (!urls.length && refs.length && !fellBack && !(cid && CANCELREQ[cid])) {
-        fellBack = true; left = 1;
-        L("img", "every attempt with the reference pictures was refused — one more without them", true);
-        attempt(GROK_TRIES + 1, false); return;
-      }
-      if (cid && CANCELREQ[cid]) {
-        L("img", kind + " NOT generated — cancelled while " + GROK_TRIES + " attempts were running", true);
+    var reasons = [], ta = Date.now(), sent = {}, useRefsNow = !!refs.length;
+    function cancelled(){ return !!(cid && CANCELREQ[cid]); }
+    function next(n){
+      if (cancelled()) {
+        L("img", kind + " NOT generated — cancelled after " + (n - 1) + " of " + GROK_TRIES + " tries", true);
         cb(null); return;
       }
-      if (!urls.length) {
-        L("img", kind + " NOT generated — all " + GROK_TRIES + " parallel attempts failed" +
+      if (n > GROK_TRIES) {
+        if (useRefsNow) {
+          useRefsNow = false;
+          L("img", "every try with the reference pictures was refused — one more without them", true);
+          if (cid) setStage(cid, "painting, last try");
+          attempt(n, false); return;
+        }
+        L("img", kind + " NOT generated — all " + (n - 1) + " tries failed" +
           "\nreasons:\n" + reasons.join("\n") +
           "\nprompt" + (Object.keys(sent).length > 1 ? "s" : "") + " used ↓\n" +
           Object.keys(sent).join("\n— and without the references —\n"), true, 6000);
         cb(null); return;
       }
-      urls.sort(function(a, b){ return a.n - b.n; });
-      L("img", kind + ": " + urls.length + " of " + GROK_TRIES + " came through in " + secs(Date.now() - ta) +
-        (reasons.length ? "\nthe rest:\n" + reasons.join("\n") : ""), true, 2000);
-      var all = urls.map(function(x){ return x.u; });
-      cb(all[0], all);
+      if (cid) setStage(cid, n === 1 ? "painting" : "painting, try " + n + " of " + GROK_TRIES);
+      attempt(n, useRefsNow);
     }
-    if (cid) setStage(cid, "painting " + first + " versions at once");
-    for (var n = 1; n <= first; n++) attempt(n, !!refs.length);
+    function got(n, u){
+      if (cancelled()) { L("img", kind + " NOT generated — cancelled", true); cb(null); return; }
+      L("img", kind + " came through on try " + n + " in " + secs(Date.now() - ta) +
+        (reasons.length ? "\nearlier tries:\n" + reasons.join("\n") : ""), true, 2000);
+      cb(u, [u]);
+    }
+    next(1);
     function attempt(n, useRefs){
       var prompt = useRefs ? withRefs : scene + (mate && lookOf(mate) ? " " + mate.name.split(/\s+/)[0] + " is in the picture too: " + lookOf(mate) : "");
       var body = {model: xaiIModel(), prompt: prompt, n: 1, response_format: "b64_json", aspect_ratio: "3:4"};
@@ -3078,18 +3079,21 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
       /* the same prompt three times is one log entry, not three 4KB ones */
       if (!sent[prompt]) {
         sent[prompt] = true;
-        L("img", "grok " + kind + " ×" + (useRefs ? GROK_TRIES : refs.length ? 1 : GROK_TRIES) +
+        L("img", "grok " + kind +
           (useRefs ? " with " + refs.length + " reference photo" + (refs.length > 1 ? "s" : "") +
             (locs.length ? " (" + locs.length + " of the place)" : "") : "") +
           " ↓\n" + prompt, true, 4000);
       }
       imgResponse(fetch(useRefs ? XAI_EDIT_URL : XAI_GEN_URL,
           {method: "POST", headers: xaiHeaders(), body: JSON.stringify(body)}),
-        kind + " (" + xaiIModel() + ", attempt " + n + "/" + GROK_TRIES + ")",
-        function(u){ if (u) urls.push({n: n, u: u}); else reasons.push("  attempt " + n + ": image couldn't be read"); settle(); },
+        kind + " (" + xaiIModel() + ", try " + n + "/" + GROK_TRIES + ")",
+        function(u){
+          if (u) { got(n, u); return; }
+          reasons.push("  try " + n + ": image couldn't be read"); next(n + 1);
+        },
         function(why){
-          reasons.push("  attempt " + n + (useRefs ? " (with references)" : "") + ": " + (why || "unknown error"));
-          settle();
+          reasons.push("  try " + n + (useRefs ? " (with references)" : "") + ": " + (why || "unknown error"));
+          next(n + 1);
         });
     }
   }
