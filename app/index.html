@@ -566,6 +566,35 @@
   .kincard.unplaced{border-style:dashed;opacity:.75}
   .kincard .kn{font-weight:700;font-size:13px;line-height:1.2}
   .kincard .kr{font-size:11px;color:var(--mist);line-height:1.25}
+  .famcard{margin:12px 16px;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+  .famhead{display:flex;align-items:baseline;justify-content:space-between;padding:14px 16px 8px}
+  .famhead b{font-size:17px;letter-spacing:-.2px}
+  .famhead span{font-size:12px;color:var(--mist)}
+  .famgen{font-size:10.5px;letter-spacing:.7px;text-transform:uppercase;font-weight:700;color:var(--mist);
+    padding:10px 16px 2px;border-top:1px solid var(--line)}
+  .famhead + .famgen{border-top:0;padding-top:2px}
+  .famrow{display:flex;align-items:center;gap:12px;width:100%;padding:9px 16px;background:none;border:0;
+    text-align:left;cursor:pointer;color:inherit;font:inherit}
+  .famrow:active{background:var(--card2)}
+  .famrow .fm{flex:1;min-width:0;display:block}
+  .famrow .fn{display:block;font-weight:700;font-size:14.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .famrow .fn i{font-style:normal;font-weight:500;color:var(--mist);font-size:12.5px}
+  .famrow .fs{display:block;font-size:12px;color:var(--mist);line-height:1.35;margin-top:1px}
+  .famchip{flex-shrink:0;max-width:38%;font-size:11.5px;font-weight:700;color:var(--acc-deep);background:var(--acc-soft,rgba(34,197,94,.12));
+    border-radius:999px;padding:4px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .famloose{display:flex;flex-wrap:wrap;gap:8px;padding:4px 16px 16px}
+  .famloose button{display:flex;align-items:center;gap:7px;border:1px dashed var(--line);background:none;color:inherit;font:inherit;
+    font-size:13px;font-weight:600;border-radius:999px;padding:4px 12px 4px 4px;cursor:pointer}
+  .famloose .avatar{width:26px;height:26px;font-size:10px;border-width:0}
+  .famscan{display:flex;align-items:center;gap:12px;width:calc(100% - 32px);margin:14px 16px 4px;padding:13px 16px;border-radius:16px;
+    border:0;background:var(--acc);color:#fff;font:inherit;font-weight:700;font-size:14.5px;cursor:pointer;text-align:left}
+  .famscan small{display:block;font-weight:500;font-size:12px;opacity:.9;margin-top:1px}
+  .famscan[disabled]{opacity:.6}
+  .famfind{display:flex;align-items:center;gap:12px;width:100%;padding:11px 18px;background:none;border:0;text-align:left;color:inherit;font:inherit;cursor:pointer}
+  .famfind .msr{font-size:22px;color:var(--mist)}
+  .famfind.on .msr{color:var(--acc)}
+  .famfind b{display:block;font-size:14px}
+  .famfind span.h{display:block;font-size:12px;color:var(--mist)}
   .kinempty{padding:18px 20px;text-align:center;color:var(--mist);font-size:13px}
   .accbtn .chev{color:var(--mist);transition:transform .18s ease}
   .accbtn.open .chev{transform:rotate(90deg)}
@@ -1138,7 +1167,7 @@ div.vpick{justify-content:center}
         <button class="srow" id="set-len"><span class="ic msr">edit</span><span class="lbl">Reply length</span>
           <span class="val" id="set-len-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="sechead">CHARACTERS</div>
-        <button class="srow" id="set-rel"><span class="ic msr">person</span><span class="lbl">Relationships</span>
+        <button class="srow" id="set-rel"><span class="ic msr">person</span><span class="lbl">Family</span>
           <span class="val" id="set-rel-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-social"><span class="ic msr">chat_bubble</span><span class="lbl">Talking to each other</span>
           <span class="val" id="set-social-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
@@ -1304,7 +1333,7 @@ div.vpick{justify-content:center}
   <div class="view right" id="v-rel">
     <div class="subhead">
       <button class="back" id="rel-back"><span class="msr" style="font-size:22px">arrow_back_ios_new</span></button>
-      <div class="cwrap"><div class="cname">Relationships</div>
+      <div class="cwrap"><div class="cname">Family</div>
         <div class="cstat" id="rel-sub">who belongs to whom</div></div>
     </div>
     <div class="rows" id="rel-body"></div>
@@ -8461,47 +8490,214 @@ function relLine(ch){
   }).filter(Boolean);
   return bits.join(" · ");
 }
+var REL_PLURAL = {parent:"Parents", child:"Children", sibling:"Siblings", partner:"Partners", pibling:"Aunts & uncles",
+  nibling:"Nieces & nephews", grandparent:"Grandparents", grandchild:"Grandchildren", cousin:"Cousins"};
+var REL_ORDER = ["partner","parent","sibling","child","grandparent","grandchild","pibling","nibling","cousin"];
+function firstName(c){ return String((c && c.name) || "").split(/\s+/)[0]; }
+/* "Partner Luis · Children Ester, Jessi" — grouped, first names only */
+function kinSummary(c){
+  var by = {};
+  relsOf(c).forEach(function(r){ var o = getChar(r.who); if (o) (by[r.type] = by[r.type] || []).push(o); });
+  return REL_ORDER.filter(function(t){ return by[t]; }).map(function(t){
+    var l = by[t], w = l.length > 1 ? REL_PLURAL[t] : relWord(t, l[0]).replace(/^./, function(m){ return m.toUpperCase(); });
+    return w + " " + l.map(firstName).join(", ");
+  }).join(" · ");
+}
+function famRow(c){
+  var sum = kinSummary(c);
+  return '<button class="famrow" data-ch="' + c.id + '">' + avatarEl(c, "sm") +
+    '<span class="fm"><span class="fn">' + esc(c.name) + (c.age ? ' <i>' + esc(c.age) + '</i>' : '') + '</span>' +
+    '<span class="fs">' + esc(sum || "No links yet") + '</span></span>' +
+    (c.rel ? '<span class="famchip">your ' + esc(c.rel) + '</span>' : '') + '</button>';
+}
 function renderRel(){
   var body = $("rel-body"); if (!body) return;
   var fams = familyNames(), h = "";
   var loose = S.chars.filter(function(c){ return !(c.family || "").trim(); });
   if (!fams.length && !loose.length) { body.innerHTML = '<div class="kinempty">No characters yet.</div>'; return; }
+  h += '<button class="famscan" id="fam-scan"><span class="msr" style="font-size:24px">search</span>' +
+    '<span>Scan chats for family<small>Reads what has been said and suggests who is related to whom</small></span></button>';
   fams.forEach(function(f){
-    var members = familyMembers(f);
-    h += '<div class="sechead">' + esc(f) + ' · ' + members.length + '</div>';
-    generations(members).forEach(function(row, i){
-      if (i) h += '<div class="genline"></div>';
-      h += '<div class="gen">';
-      row.forEach(function(c){
-        var rl = relLine(c);
-        h += '<button class="kincard" data-ch="' + c.id + '">' +
-          avatarEl(c, "sm") +
-          '<span class="kn">' + esc(c.name) + (c.age ? " · " + esc(c.age) : "") + '</span>' +
-          '<span class="kr">' + esc(c.rel ? "your " + c.rel : "—") + '</span>' +
-          (rl ? '<span class="kr">' + esc(rl) + '</span>' : '') + '</button>';
-      });
-      h += '</div>';
+    var members = familyMembers(f), rows = generations(members);
+    h += '<div class="famcard"><div class="famhead"><b>' + esc(f) + '</b><span>' + members.length +
+      (members.length === 1 ? " person" : " people") + '</span></div>';
+    rows.forEach(function(row, i){
+      if (rows.length > 1) h += '<div class="famgen">' + (i === 0 ? "Oldest generation" : i === rows.length - 1 ? "Youngest generation" : "Generation " + (i + 1)) + '</div>';
+      row.forEach(function(c){ h += famRow(c); });
     });
+    h += '<div style="height:6px"></div></div>';
   });
   if (loose.length) {
-    h += '<div class="sechead">NOT IN A FAMILY</div><div class="gen">';
+    h += '<div class="famcard"><div class="famhead"><b>Not in a family</b><span>tap to place</span></div><div class="famloose">';
     loose.forEach(function(c){
-      h += '<button class="kincard unplaced" data-ch="' + c.id + '">' + avatarEl(c, "sm") +
-        '<span class="kn">' + esc(c.name) + '</span>' +
-        '<span class="kr">tap to place</span></button>';
+      h += '<button data-ch="' + c.id + '">' + avatarEl(c, "sm") + esc(firstName(c)) +
+        (c.rel ? ' <span style="color:var(--mist);font-weight:500">· your ' + esc(c.rel) + '</span>' : '') + '</button>';
     });
-    h += '</div>';
+    h += '</div></div>';
   }
-  h += '<div class="note">Tap anyone to set how they are related.</div>';
+  h += '<div style="height:24px"></div>';
   body.innerHTML = h;
-  var cards = body.querySelectorAll(".kincard");
+  var cards = body.querySelectorAll("[data-ch]");
   for (var i = 0; i < cards.length; i++) (function(b){
     b.onclick = function(){ openKinSheet(b.dataset.ch); };
   })(cards[i]);
+  $("fam-scan").onclick = famScan;
   $("rel-sub").textContent = fams.length
     ? fams.length + (fams.length > 1 ? " families" : " family") + " · " +
       S.chars.filter(function(c){ return (c.family||"").trim(); }).length + " placed"
     : "nobody placed yet";
+}
+/* ---- reading the chats for family ----
+   Only lines that mention family at all are sent, and nothing is saved
+   until each suggestion has been looked at and kept. */
+var KIN_RX = /\b(mom|mum|mama|mother|dad|papa|father|parents?|sister|sis|brother|bro|siblings?|twin|cousins?|aunt|auntie|uncle|niece|nephew|grand(ma|pa|mother|father|parents?|son|daughter|kids?|child|children)|wife|husband|married|fianc[eé]e?|girlfriend|boyfriend|partner|daughters?|sons?|kids?|child|children|family|in-law|step(mom|dad|sister|brother|mother|father)|related|maiden|last name|surname)\b/i;
+function famEvidence(){
+  var u = userName(), out = [], total = 0;
+  function take(label, arr, speak){
+    var lines = [], used = 0;
+    for (var i = arr.length - 1; i >= 0 && used < 2200; i--) {
+      var m = arr[i], t = m && m.text;
+      if (!t || (m.who !== "me" && m.who !== "them") || !KIN_RX.test(t)) continue;
+      var l = speak(m) + ": " + String(t).replace(/\s+/g, " ").slice(0, 300);
+      lines.unshift(l); used += l.length;
+    }
+    if (!lines.length || total > 16000) return;
+    var block = "## " + label + "\n" + lines.join("\n");
+    out.push(block); total += block.length;
+  }
+  S.chars.forEach(function(c){
+    var about = [c.back, c.kin].filter(Boolean).join(" ");
+    if (about && KIN_RX.test(about)) { var b = "## What is written about " + c.name + "\n" + String(about).slice(0, 700); out.push(b); total += b.length; }
+    var mm = (S.mems[c.id] || []).filter(function(m){ return m.text && KIN_RX.test(m.text); }).slice(-12)
+      .map(function(m){ return "- " + String(m.text).slice(0, 200); });
+    if (mm.length) { var mb = "## What " + c.name + " remembers\n" + mm.join("\n"); out.push(mb); total += mb.length; }
+    take("Chat between " + u + " and " + c.name, S.msgs[c.id] || [], function(m){ return m.who === "me" ? u : c.name; });
+  });
+  (S.groups || []).concat(liveDuos()).forEach(function(g){
+    take("Chat: " + g.name, S.msgs[g.id] || [], function(m){
+      if (m.who === "me") return u; var by = getChar(m.by); return by ? by.name : "Someone"; });
+  });
+  return out.join("\n\n");
+}
+function famFindChar(name){
+  var n = String(name || "").trim().toLowerCase(); if (!n) return null;
+  var hit = S.chars.filter(function(c){ return c.name.toLowerCase() === n; });
+  if (!hit.length) hit = S.chars.filter(function(c){ return firstName(c).toLowerCase() === n.split(/\s+/)[0]; });
+  return hit.length === 1 ? hit[0] : null;
+}
+var FAM_TYPES = {parent:"parent", mother:"parent", father:"parent", child:"child", daughter:"child", son:"child",
+  sibling:"sibling", sister:"sibling", brother:"sibling", partner:"partner", wife:"partner", husband:"partner", spouse:"partner",
+  girlfriend:"partner", boyfriend:"partner", "aunt-or-uncle":"pibling", aunt:"pibling", uncle:"pibling",
+  "niece-or-nephew":"nibling", niece:"nibling", nephew:"nibling", grandparent:"grandparent", grandmother:"grandparent",
+  grandfather:"grandparent", grandchild:"grandchild", granddaughter:"grandchild", grandson:"grandchild", cousin:"cousin"};
+/* the model's lines, as things that would actually change something */
+function famParse(text){
+  var out = [], seen = {};
+  String(text || "").split("\n").forEach(function(l){
+    var f = l.replace(/^[\s\-*•\d.)]+/, "").split("|").map(function(x){ return x.trim(); });
+    var k = (f[0] || "").toUpperCase(), a = famFindChar(f[1]), key;
+    if (!a) return;
+    if (k === "LINK" && f.length >= 4) {
+      var t = FAM_TYPES[(f[2] || "").toLowerCase()], b = famFindChar(f[3]);
+      if (!t || !b || b === a) return;
+      if (relsOf(a).some(function(r){ return r.who === b.id && r.type === t; })) return;
+      key = "L" + [a.id, b.id].sort().join("/"); if (seen[key]) return; seen[key] = 1;
+      out.push({k: "link", a: a.id, b: b.id, t: t, title: b.name + " is " + firstName(a) + "’s " + relWord(t, b),
+        hint: firstName(a) + " becomes " + firstName(b) + "’s " + relWord(REL_INVERSE[t], a)});
+    } else if (k === "YOU" && f[2]) {
+      var rel = f[2].replace(/^(your|my|the|his|her|their)\s+/i, "").slice(0, 80);
+      if (!rel || (a.rel || "").trim().toLowerCase() === rel.toLowerCase()) return;
+      key = "Y" + a.id; if (seen[key]) return; seen[key] = 1;
+      out.push({k: "you", a: a.id, rel: rel, title: a.name + " is your " + rel,
+        hint: a.rel ? "now set to: your " + a.rel : "not set yet"});
+    } else if (k === "FAMILY" && f[2]) {
+      var fam = f[2].replace(/\s+family$/i, "").slice(0, 40);
+      if (!fam || (a.family || "").trim().toLowerCase() === fam.toLowerCase()) return;
+      key = "F" + a.id; if (seen[key]) return; seen[key] = 1;
+      out.push({k: "fam", a: a.id, fam: fam, title: a.name + " belongs to the " + fam + " family",
+        hint: (a.family || "").trim() ? "now in: " + a.family : "not in a family yet"});
+    }
+  });
+  return out;
+}
+function famApply(list){
+  list.forEach(function(x){
+    var a = getChar(x.a); if (!a) return;
+    if (x.k === "fam") a.family = x.fam;
+    else if (x.k === "you") a.rel = x.rel;
+  });
+  list.forEach(function(x){ if (x.k === "link") setRel(x.a, x.b, x.t); });
+  save();
+}
+function famScan(){
+  if (!useLLM()) { toast("Add a text model key in Settings first"); return; }
+  var ev = famEvidence();
+  if (!ev) { toast("Nothing about family has come up in your chats yet"); return; }
+  var btn = $("fam-scan"), u = userName();
+  if (btn) { btn.disabled = true; btn.querySelector("span:last-child").firstChild.textContent = "Reading your chats…"; }
+  var who = S.chars.map(function(c){
+    var ks = kinSummary(c);
+    return "- " + c.name + (c.rel ? " (to " + u + ": " + c.rel + ")" : "") + ((c.family || "").trim() ? " [family: " + c.family + "]" : "") + (ks ? " {" + ks + "}" : "");
+  }).join("\n");
+  completeOnce(REMOTE, [{role: "user", content:
+    "Below are lines from a person's conversations with fictional characters, and notes about those characters. " +
+    "The person is called " + u + ". Work out the family relationships that are stated or plainly meant. Do not guess: " +
+    "a shared surname alone is not enough to pick a relationship, and someone merely talked about is not related.\n\n" +
+    "The characters, with what is already recorded:\n" + who + "\n\n" +
+    "Only use the names in that list. Anyone else mentioned is left out. Reply with one finding per line, in these forms only:\n" +
+    "LINK | Ester | parent | Marta        (means Marta is Ester's parent)\n" +
+    "YOU | Ester | girlfriend             (means Ester is " + u + "'s girlfriend)\n" +
+    "FAMILY | Ester | Figueroa            (the family or surname group Ester belongs to)\n" +
+    "For LINK the middle word is one of: parent, child, sibling, partner, grandparent, grandchild, aunt-or-uncle, " +
+    "niece-or-nephew, cousin. It says what the SECOND person is to the first. Give each pair once. " +
+    "Leave out anything already recorded exactly as it is. If there is nothing, reply NONE.\n\n" + ev}], 900,
+    function(err, text){
+      if (btn) btn.disabled = false;
+      renderRel();
+      if (err) { toast("The scan could not finish: " + String(err.message || err).slice(0, 120)); return; }
+      var found = famParse(text);
+      if (!found.length) { toast("Nothing new about family was found"); return; }
+      openFamReview(found);
+    });
+}
+function openFamReview(found){
+  var sh = $("asheet"), on = found.map(function(){ return true; });
+  function paint(){
+    var n = on.filter(Boolean).length;
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg">Found in your chats — keep what is right</div>' +
+      found.map(function(x, i){
+        return '<button class="famfind' + (on[i] ? " on" : "") + '" data-i="' + i + '"><span class="msr">' + (on[i] ? "check" : "close") +
+          '</span><span><b>' + esc(x.title) + '</b><span class="h">' + esc(x.hint) + '</span></span></button>'; }).join("") +
+      '<div style="padding:10px 16px 6px"><button class="btn" id="fam-keep" style="width:100%"' + (n ? "" : " disabled") + '>' +
+        (n ? "Add " + n + (n === 1 ? " thing" : " things") : "Nothing selected") + '</button></div>';
+    sh.querySelectorAll(".famfind").forEach(function(b){ b.onclick = function(){ on[+b.dataset.i] = !on[+b.dataset.i]; paint(); }; });
+    sh.querySelector("#fam-keep").onclick = function(){
+      var keep = found.filter(function(x, i){ return on[i]; });
+      famApply(keep); closeSheet(); renderRel(); try { renderHome(); } catch (e) {}
+      toast("Added " + keep.length + (keep.length === 1 ? " thing" : " things") + " to the family page");
+    };
+  }
+  paint(); sh.style.maxHeight = "82vh"; sh.style.overflowY = "auto";
+  openSheet();
+}
+function openFamPick(id){
+  var ch = getChar(id); if (!ch) return;
+  var sh = $("asheet"), cur0 = (ch.family || "").trim().toLowerCase();
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">Which family is ' + esc(ch.name) + ' in?</div>' +
+    familyNames().map(function(f){
+      return '<button class="as-btn" data-f="' + esc(f) + '"><span class="msr">' + (f.toLowerCase() === cur0 ? "check" : "group") + '</span>' + esc(f) +
+        '<span class="hint">' + familyMembers(f).length + ' in it</span></button>'; }).join("") +
+    '<button class="as-btn" data-new="1"><span class="msr">add</span>New family</button>' +
+    (cur0 ? '<button class="as-btn danger" data-none="1"><span class="msr">close</span>Take out of ' + esc(ch.family) + '</button>' : '');
+  sh.querySelectorAll(".as-btn").forEach(function(b){
+    b.onclick = function(){
+      var f = b.dataset.f;
+      if (b.dataset.none) f = "";
+      else if (b.dataset["new"]) { f = prompt("Name the family — usually the surname.", ch.name.split(/\s+/).slice(-1)[0] || ""); if (f === null) return; }
+      ch.family = String(f || "").trim().slice(0, 40); save(); closeSheet(); renderRel();
+    };
+  });
+  openSheet();
 }
 /* ---- one person's place in the tree ---- */
 function openKinSheet(id){
@@ -8527,12 +8723,7 @@ function openKinSheet(id){
     b.onclick = function(){
       if (b.dataset.drop) { clearRel(id, b.dataset.drop); renderRel(); openKinSheet(id); return; }
       var a = b.dataset.act;
-      if (a === "family") {
-        var f = prompt("Which family does " + ch.name + " belong to?\nOne word, shared by everyone in it.",
-          (ch.family || "").trim() || (familyNames()[0] || "Home"));
-        if (f !== null) { ch.family = f.trim().slice(0, 40); save(); renderRel(); closeSheet(); }
-        return;
-      }
+      if (a === "family") { openFamPick(id); return; }
       if (a === "rel") {
         var r = prompt("What is " + ch.name + " to you?\ne.g. mother, little sister, cousin",
           ch.rel || "");

@@ -1,6 +1,6 @@
 {
-  "versionCode": 347,
-  "versionName": "1.0.32",
+  "versionCode": 348,
+  "versionName": "1.0.33",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "The call and settings buttons are gone from the top of a chat. Reply length is now one setting under Settings. New Private mode under Settings hides every picture and profile photo until you tap it. Hold the microphone button for a listen-only call."
+  "notes": "The Family page is redesigned: one card per family, a row per person, generations labelled. New: Scan chats for family reads what has been said and suggests who is related to whom; you pick what to keep."
 }
