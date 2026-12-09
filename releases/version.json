@@ -1,6 +1,6 @@
 {
-  "versionCode": 351,
-  "versionName": "1.0.36",
+  "versionCode": 352,
+  "versionName": "1.0.37",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "A character who is with the one you are texting now sees what that character does (getting a coffee, taking their shoes off), not only that the two of you are texting."
+  "notes": "Shared memories: when a character tells you they are with another character, what happened there is also saved to the other one's memory. Close body pictures are now the camera's own view, with no phone and no outside view of the person."
 }
