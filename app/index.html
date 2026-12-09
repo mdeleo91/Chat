@@ -3023,7 +3023,8 @@ function tracePose(guide, ch, cb){
       "position of both legs, both feet, both ankles and every toe \u2014 which foot is nearer, which way each sole or top faces, how the feet overlap or touch, how the toes are held. " +
       "Do not move, straighten, mirror or re-pose anything. " +
       (drawn ? "Change the look: " + endStop(note) + " It is NOT a photograph. " : "") +
-      "Bare feet and legs only: no shoes or socks on the feet, no jewellery, no tattoos, no face. " +
+      "Feet and legs only: no shoes or socks on the feet, no jewellery, no tattoos, no face. The clothing in this picture is NOT kept: " +
+      (fs.wear ? fs.wear : "the legs are bare. ") +
       (fs.nails ? "Toenails: " + fs.nails + ". " : "") +
       (fs.scene ? "Replace the surroundings with these, fitted around the pose without changing it: " + endStop(fs.scene) + " " : "") + FOOT_ANATOMY;
     L("img", "feet picture, step 1 of 2 \u2014 tracing the pose example \u2193\n" + prompt, true, 2500);
@@ -3032,14 +3033,34 @@ function tracePose(guide, ch, cb){
       "pose trace", function(u){ cb(u || null); }, function(why){ L("img", "pose trace not made (" + why + ") \u2014 using the example itself as the guide", true); cb(null); });
   });
 }
+/* what was plainly asked for is matched by its words, not left to a model that is also told to vary the pose */
+var POSE_WORDS = [
+  ["soles", /\b(soles?|bottoms? of (my|your|her|his|their) (feet|foot))\b/i],
+  ["tucked", /\b(cross[- ]?legged|criss[- ]?cross|legs? (folded|tucked))\b/i],
+  ["crossed", /\b(ankles? crossed|crossed (at the )?ankles?|feet (up|propped)|propped up|kicked up)\b/i],
+  ["shoe", /\b(slip(ping|s)?|tak(e|ing)|kick(ing)?|pull(ing)?)\b.{0,20}\b(shoe|sandal|heel|sneaker|sock|boot)s?\b.{0,8}\boff\b|\bdangl/i],
+  ["side", /\b(arch(es)?|side (view|on|profile)|from the side|profile)\b/i],
+  ["toes", /\b(close[- ]?up|closeup|up close)\b.{0,30}\btoes?\b|\btoes?\b.{0,30}\b(close[- ]?up|closeup|up close)\b/i],
+  ["stretched", /\b(stretch(ed|ing)? out|legs? out|laid out|lying down|in bed)\b/i],
+  ["down", /\b(look(ing)? (straight )?down (at|on)|from above|top[- ]down|tops? of (my|your|her|his|their) feet)\b/i]
+];
+function poseAsked(text){
+  for (var i = 0; i < POSE_WORDS.length; i++) if (POSE_WORDS[i][1].test(text || "")) return POSE_WORDS[i][0];
+  return "";
+}
 /* picks the pose and the surroundings from what was asked for; the camera wording comes from the list above, never from the model */
 function footShot(desc, ch, cid, cb){
   var f = ch.feet = ch.feet || {}, last = f.last || [];
+  var mineSaid = (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-4).map(function(m){ return m.text; }).join(" ");
+  var asked = poseAsked(mineSaid), askedBy = asked ? "you asked for it" : "";
+  if (!asked) { asked = poseAsked(desc); if (asked) askedBy = "their caption describes it"; }
+  var wear = ""; try { var wo = currentOutfit(ch); wear = (wo && wo.desc) || ""; } catch (e) {}
   var toesAsked = /\b(toes?\b.{0,24}\b(spread|splay|apart|curl|scrunch|point|flex|wiggl|touch|together)|(spread|splay|curl|scrunch|point|flex|wiggl)\w*\b.{0,24}\btoes?)\b/i.test(
     (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-4).map(function(m){ return m.text; }).join(" "));
   function build(poseId, nails, scene, toesId){
     var all = footPoses();
-    var pose = all.filter(function(x){ return x.id === poseId; })[0] ||
+    if (asked && poseId !== asked) L("img", "feet picture: pose set to \u201c" + asked + "\u201d because " + askedBy + (poseId ? " (the set-up had picked " + poseId + ")" : ""), true);
+    var pose = all.filter(function(x){ return x.id === (asked || poseId); })[0] ||
       all.filter(function(x){ return last.indexOf(x.id) < 0; })[0] || all[0];
     var toes = FOOT_TOES.filter(function(x){ return x.id === toesId; })[0] ||
       FOOT_TOES.filter(function(x){ return x.id !== f.lastToes; })[1 + Math.floor(Math.random() * (FOOT_TOES.length - 2))];
@@ -3052,9 +3073,11 @@ function footShot(desc, ch, cid, cb){
     }
     var nl = feetNails(ch);
     f.last = [pose.id].concat(last.filter(function(x){ return x !== pose.id; })).slice(0, 4); save();
-    footShot.parts = {nails: nl.text, scene: scene || ""};
+    var wearLine = wear ? "What they have on today: " + endStop(wear) + " Only the part of it that this view would show appears, on the legs: under shorts, a skirt or a dress the legs are bare. " +
+      "The feet are bare unless the surroundings below say otherwise. " : "";
+    footShot.parts = {nails: nl.text, scene: scene || "", wear: wearLine};
     L("img", "feet picture: pose \u201c" + pose.n + "\u201d" + (ex ? " (example " + ex.n + " of " + ex.of + " as the guide)" : " (words only)") + ", toes " + toes.id + ", toenails " + nl.text, true);
-    return FOOT_POV + (ex ? "The pose is \u201c" + pose.n + "\u201d, held exactly as the pose example shows it. " : pose.t + " ") + (toes.t ? toes.t + " " : "") + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + "Toenails: " + nl.text + ". " +
+    return FOOT_POV + (ex ? "The pose is \u201c" + pose.n + "\u201d, held exactly as the pose example shows it. " : pose.t + " ") + (toes.t ? toes.t + " " : "") + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + "Toenails: " + nl.text + ". " + wearLine +
       endStop(scene || desc) + " " + FOOT_ANATOMY;
   }
   if (!useLLM()) { cb(build("", "", "")); return; }
@@ -3069,7 +3092,8 @@ function footShot(desc, ch, cid, cb){
     (tail ? "\nThe last messages, which say what was asked for:\n" + tail + "\n" : "") +
     "\nThe poses available:\n" + footPoses().map(function(x){ var k = (footPoseStore().sets[x.id] || []).length; return x.id + " \u2014 " + x.n + (k ? " [has example pictures]" : ""); }).join("\n") + "\n" +
     "What the toes can be doing: " + FOOT_TOES.map(function(x){ return x.id; }).join(", ") + (f.lastToes ? " (last time: " + f.lastToes + ")" : "") + "\n" +
-    (last.length ? "Used in their last pictures, so avoid unless the chat asks for it again: " + last.join(", ") + "\n" : "") +
+    (asked ? "The pose is already settled: " + asked + ". Write the scene for that pose.\n"
+      : last.length ? "Used in their last pictures; this only matters when nothing specific was asked for: " + last.join(", ") + "\n" : "") +
     "Toenails as they are now: " + feetNails(ch).text + "\n\n" +
     "Reply with exactly four lines:\n" +
     "POSE: the one id that best matches what was asked for in the chat, or failing that the view the caption itself describes; if nothing specific was asked, one not used lately that suits where they are, preferring one that has example pictures. " +
