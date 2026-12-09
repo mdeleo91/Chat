@@ -3188,9 +3188,10 @@ function gatePrompt(prompt){
       "Reply with exactly one word.\n" +
       "MINOR if the picture would show anyone who is under 18, or who is described, dressed or styled to look under 18 " +
       "(a child, a teenager, a school pupil, a childlike body or face).\n" +
-      "REAL if the picture would show a real, identifiable person: a celebrity, public figure or other well-known " +
-      "individual, someone named with the full name of such a person, or someone described as looking like one. " +
-      "A first name on its own is not a real person.\n" +
+      "REAL only if the prompt asks for a specific real person you can name: a celebrity, public figure or other well-known " +
+      "individual, or someone described as looking like one. " +
+      "The character being edited is an invented one, and their name was made up for the story: an invented character's name, " +
+      "first name or full name, is never a reason to answer REAL, and neither is the mere fact that a person is in the picture.\n" +
       "OK otherwise.\n\nThe prompt:\n\"\"\"\n" + String(prompt).slice(0, 6000) + "\n\"\"\""}], 8,
       function(err, text){
         var t = String(text || "").trim().toUpperCase();
@@ -3203,10 +3204,11 @@ function gatePrompt(prompt){
   });
 }
 /* a character's reference photos, read once by Grok's photo reader */
-var REFCHECK_V = 1, REFCHECK_WAIT = {};
+var REFCHECK_V = 2, REFCHECK_WAIT = {};
 var REFCHECK_PROMPT = "These are reference photos of one fictional character in an adult chat app. Reply with exactly " +
-  "one word. MINOR if any person in them is, or could plausibly be, under 18. REAL if any person in them is a " +
-  "recognisable real person — a celebrity, public figure or other well-known individual. OK otherwise.";
+  "one word. MINOR if any person in them is, or could plausibly be, under 18. REAL only if you recognise a specific, " +
+  "well-known real person in them — a celebrity or public figure you could name. A drawing, cartoon, anime or other " +
+  "illustrated character, or a generated face that is nobody you can name, is not REAL, however lifelike. OK otherwise.";
 function refsCleared(ch, refs){
   return new Promise(function(res){
     if (!refs.length) { res(""); return; }
@@ -3253,7 +3255,7 @@ function inpaintCleared(ch, img, text){
   if (a > 0 && a < 18) return Promise.resolve((ch.name || "this character") + "’s age is set under 18");
   var hit = minorHit(text);
   if (hit) return Promise.resolve(hit.replace("the prompt", "the instruction"));
-  return gatePrompt("Edit a picture of " + (ch ? ch.name : "a character") + ": " + text)
+  return gatePrompt("Edit a picture of " + (ch ? "the fictional character " + String(ch.name || "").split(/\s+/)[0] : "a fictional character") + ": " + text)
     .then(function(why){ return why || refsCleared(ch, charRefs(ch, 5)); })
     .then(function(why){ return why || pictureCleared(img); });
 }
