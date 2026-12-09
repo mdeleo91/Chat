@@ -2797,7 +2797,7 @@ function skinNote(ch, cb){
   var sig = refStyleSig(ch);
   if (ch.skinNote !== undefined && ch.skinSig === sig) { cb(ch.skinNote); return; }
   if (!xaiReady() || !charRefs(ch, 1).length) { cb(""); return; }
-  var done = false, t = setTimeout(function(){ if (!done) { done = true; cb(""); } }, 12000);
+  var done = false, t = setTimeout(function(){ if (!done) { done = true; cb(""); } }, 30000);
   grokSee(charRefs(ch, 3), SKIN_PROMPT, 90, function(txt){
     var note = txt ? String(txt).replace(/\s+/g, " ").trim().slice(0, 240) : "";
     if (txt) { ch.skinNote = note; ch.skinSig = sig; save(); L("img", "skin tone read from " + ch.name + "\u2019s photos: " + note, true); }
@@ -3409,12 +3409,13 @@ function photoRefPlan(o){
     (drawn ? " Those place pictures are real photographs, there only to show what the place contains: redraw the place in the " +
       "character’s art style. Their photographic look must not change the style of the picture." : "") : "";
   var sAt = o.styleAt || 1, guided = o.poseAt && nMine >= o.poseAt && !mate;
-  var sEnd = o.feetAt ? Math.max(sAt, o.feetAt - 1) : sAt;
+  var sEnd = o.feetAt ? Math.max(sAt, o.feetAt - 1) : (o.traced ? Math.max(sAt, nMine) : sAt);
   var sLbl = sEnd > sAt ? "reference pictures " + sAt + (sEnd === sAt + 1 ? " and " : " to ") + sEnd : "reference picture " + sAt;
   var lead = guided && o.traced ? "Reference picture " + o.poseAt + " is this picture, already laid out. Keep it exactly as it is: the same camera angle and framing, the same " +
-    "position of both legs, both feet, both ankles and every toe, and the same surroundings. Do not re-pose or re-frame anything. Each foot keeps showing the side it shows there: a sole stays a sole, the top of a foot stays the top. Finish it: the feet take the size, width, toe lengths and proportions of this character\u2019s own" +
+    "position of both legs, both feet, both ankles and every toe, and the same surroundings. Do not re-pose or re-frame anything. Each foot keeps showing the side it shows there: a sole stays a sole, the top of a foot stays the top. Finish it: the feet take the size, width, toe lengths and proportions described below as this character\u2019s own" +
     (o.feetAt ? " (reference picture " + o.feetAt + ", which shows them from above: take their shape from it, never its angle, and do not turn the feet toward that view)" : "") + ". Then re-render the whole picture: reference picture " + o.poseAt + " is a flat draft, and its colouring is not kept. The skin tone and its depth, the shading, the light and the " +
-    "line work are those of the character" + (nMine > 1 ? " in " + sLbl : "") + " \u2014 the same darkness of skin, the same soft modelling, the same finish, as if it were one more picture from that set. Where the words below and reference picture " + o.poseAt + " disagree about the pose, the picture wins. "
+    "line work are those of the character" + (nMine > 1 ? " in " + sLbl : "") + " \u2014 the same darkness of skin, the same soft modelling, the same finish, as if it were one more picture from that set. Those pictures give colour and finish only: nothing about how they are posed or framed is used. " +
+    "Re-rendering changes the paint, never the drawing: every outline of the legs, feet and toes stays where reference picture " + o.poseAt + " has it. Where the words below and reference picture " + o.poseAt + " disagree about the pose, the picture wins. "
     : guided ? "Redraw reference picture " + o.poseAt + " as a new picture. Reference picture " + o.poseAt + " is the composition to keep: the same camera angle and " +
     "framing, and the same position of both legs, both feet, both ankles and every toe \u2014 which foot is nearer, which way each sole or top faces, how the " +
     "feet overlap or touch, how the toes are held. Everything else changes: the feet become this character\u2019s own" + (o.feetAt ? " (reference picture " + o.feetAt + ")" : "") +
@@ -3534,6 +3535,8 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
         (reasons.length ? "\nearlier tries:\n" + reasons.join("\n") : ""), true, 2000);
       /* the traced pose rides along as a second version, so it can be seen which step lost a pose */
       grokImage.traceUrl = traceUrl;
+      /* a working picture, not one of theirs: it never goes into their photos, whichever version is showing */
+      if (traceUrl) try { (S.galSeen = S.galSeen || {})[galSig(traceUrl)] = 1; } catch (e) {}
       cb(u, traceUrl ? [u, traceUrl] : [u]);
     }
     next(1);
@@ -3586,6 +3589,10 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
       if (!g || mine.length >= 4) { go(); return; }
       if (cid) setStage(cid, "tracing the pose");
       tracePose(g, ch, function(u){
+        /* Their feet reference shows two feet from above. Handed to step two beside a traced pose, it is the
+           picture that step redraws: a traced sole came back as the tops of both feet. With a trace, the shape
+           of their feet comes from the words and the pose from the trace alone. */
+        if (u && feetAt) { mine = mine.filter(function(x, i){ return i !== feetAt - 1; }); feetAt = 0; L("img", "feet picture, step 2 of 2 \u2014 their feet reference is left out so the traced pose is the only feet in view", true); }
         mine = [u || g].concat(mine); poseAt = 1; if (feetAt) feetAt++; poseTraced = !!u; traceUrl = u || "";
         go();
       });
