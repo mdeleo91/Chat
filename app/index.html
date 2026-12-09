@@ -700,6 +700,14 @@
   .ft-chip i{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
   .ft-chip.on{background:var(--acc-soft);border-color:transparent;color:var(--acc-deep)}
   .ft-chip.add{padding-left:9px;color:var(--mist)}
+  .poserow{display:flex;align-items:center;gap:12px;padding:8px 18px}
+  .posetile{width:54px;height:54px;border-radius:12px;flex-shrink:0;object-fit:cover;display:flex;align-items:center;justify-content:center;
+    background:var(--card2);color:var(--mist);border:0;cursor:pointer}
+  .posetile.add{border:2px dashed var(--line);background:none}
+  .posem{flex:1;min-width:0}
+  .posem b{display:block;font-size:14px;line-height:1.25}
+  .posem span{display:block;font-size:12px;color:var(--mist)}
+  .poserow .lx{background:none;border:none;color:var(--mist);cursor:pointer;padding:4px}
   .lacts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
   .lact{display:inline-flex;align-items:center;gap:5px;border:none;background:var(--acc-soft);
     color:var(--acc-deep);font-family:inherit;font-size:13px;font-weight:700;border-radius:999px;
@@ -1442,10 +1450,13 @@ div.vpick{justify-content:center}
         <div class="ft-dots" id="nc-feet-now"></div>
         <div class="ft-sub">Colours they pick from <span id="nc-feet-likes-hint"></span></div>
         <div class="ft-chips" id="nc-feet-likes"></div>
+        <div class="ft-sub">Poses <span>shared by every character</span></div>
+        <div class="lacts" style="margin-top:0"><button class="lact" id="nc-feet-poses"><span class="msr">image</span>Pose pictures</button></div>
         <select id="nc-feet-every" hidden><option value="0"></option><option value="7"></option><option value="14"></option><option value="21"></option><option value="30"></option></select>
         <input id="nc-feet-colours" type="hidden"><input id="nc-feet-polish" type="hidden"><div id="nc-feet-state" hidden></div>
 </div>
       <input type="file" accept="image/*" id="nc-feet-file" style="display:none">
+      <input type="file" accept="image/*" id="nc-pose-file" style="display:none">
       <div class="field lfield"><label>STYLE &amp; WARDROBE</label>
         <div class="phint">How {{char}} dresses. Their wardrobe is written from this and the outfit in their reference pictures, and what they wear follows their day: sleepwear at night and first thing, clothes that fit what they're doing, a change for a night out. An outfit stays on until it's time to change; ask for a different one in chat and they'll change.</div>
         <textarea id="nc-fashion" rows="2" placeholder="e.g. Thrifted and comfy: baggy jeans, band tees, chunky sneakers. All black when she dresses up."></textarea>
@@ -1735,7 +1746,7 @@ function fetchManifest(cb, err){
    to avoid colliding with it, and just "profile" in anything the user sees.) */
 var KEY = "pocketai.v1";
 var AKEYS = ["priv","glm","xai","venice","mode","accent","wall","theme","workspaces","activeWorkspace"];
-var PKEYS = ["lenAll","chars","msgs","mems","memts","groups","gseeded","gopen2","gal","galSeen","galAuto","sums","scenes",
+var PKEYS = ["footPoses","lenAll","chars","msgs","mems","memts","groups","gseeded","gopen2","gal","galSeen","galAuto","sums","scenes",
              "modes","lens","clock","removed","adult","seeded","onboarded","profile","kin1","cast2","lessons","guides",
              "duos","social","world","placeInfo"];
 function wsKey(id){ return KEY + ".ws." + id; }
@@ -2909,20 +2920,87 @@ function feetKind(desc, cid){
   return SELF_FACE.test(d) ? "mix" : "only";
 }
 function feetWanted(desc, cid){ return feetKind(desc, cid) === "only"; }
+/* what the toes are doing: the difference between a plain picture and one with some life in it */
+var FOOT_TOES = [
+  {id: "relaxed", t: "Toes relaxed and natural."},
+  {id: "spread", t: "Toes spread wide apart, clear gaps between every toe."},
+  {id: "curled", t: "Toes curled tightly under, scrunched, the knuckles of the toes raised."},
+  {id: "pointed", t: "Feet pointed like a dancer\u2019s, toes together and stretched long."},
+  {id: "flexed", t: "Feet flexed back hard, toes pulled toward the shins and fanned."},
+  {id: "touching", t: "Feet turned inward, big toes touching each other, heels apart."},
+  {id: "stacked", t: "One foot resting on top of the other, toes of the top foot draped over."},
+  {id: "wiggle", t: "Toes caught mid-wiggle: some lifted, some pressed down, uneven and playful."}
+];
+/* the poses on offer: the built-in ones and any the user has added, each
+   with an optional picture that is sent as a pose guide */
+function footPoseStore(){ var p = S.footPoses = S.footPoses || {}; p.imgs = p.imgs || {}; p.custom = p.custom || []; return p; }
+function footPoses(){ return FOOT_POSES.concat(footPoseStore().custom.map(function(c){ return {id: c.id, n: c.n, t: c.t, custom: true}; })); }
+var FOOT_POSE_IMG = "";
+/* a guide with nothing to leak: no skin, no colour, no room */
+function drawPoseGuide(pose, cb){
+  var prompt = "A plain pose guide and nothing else: two feet and lower legs sculpted in smooth pale grey clay, like an artist\u2019s anatomy model, " +
+    "on a flat white background. No skin colour, no nail polish, no jewellery, no shoes, no room, no furniture, no text. " + pose.t + " " + FOOT_ANATOMY;
+  imgResponse(fetch(XAI_GEN_URL, {method: "POST", headers: xaiHeaders(), body: JSON.stringify({model: xaiIModel(), prompt: prompt, n: 1, response_format: "b64_json", aspect_ratio: "3:4"})}),
+    "pose guide", function(u){ cb(u || null); }, function(why){ L("img", "pose guide not drawn: " + why, true); cb(null); });
+}
+function openPoseSheet(){
+  var sh = $("asheet"), st = footPoseStore();
+  function paint(busy){
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg">Pose pictures \u2014 used for every character</div>' +
+      '<div class="phint" style="padding:0 18px 8px">A pose with a picture sends that picture as a guide for the position and camera angle only. ' +
+      'A plain grey model works best; a real drawing can bleed its skin tone and style into the result.</div>' +
+      footPoses().map(function(x){
+        var img = st.imgs[x.id];
+        return '<div class="poserow" data-id="' + x.id + '">' +
+          (busy === x.id ? '<div class="posetile">…</div>' : img ? '<img class="posetile" src="' + img + '" alt="">' : '<button class="posetile add" data-op="pick"><span class="msr">add</span></button>') +
+          '<div class="posem"><b>' + esc(x.n.replace(/^./, function(m){ return m.toUpperCase(); })) + '</b>' +
+          '<span>' + (img ? "Picture guide on" : "Words only") + (x.custom ? " · yours" : "") + '</span></div>' +
+          '<button class="lact" data-op="draw"' + (busy ? " disabled" : "") + '>' + (img ? "Redraw" : "Draw guide") + '</button>' +
+          (img || x.custom ? '<button class="lx" data-op="rm" title="Remove"><span class="msr">close</span></button>' : '') + '</div>'; }).join("") +
+      '<button class="as-btn" id="pose-new"><span class="msr">add</span>Add a pose of your own<span class="hint">a name, how it looks, and a picture if you have one</span></button>';
+    sh.querySelectorAll(".poserow").forEach(function(row){
+      var id = row.dataset.id, pose = footPoses().filter(function(x){ return x.id === id; })[0];
+      row.querySelectorAll("[data-op]").forEach(function(b){ b.onclick = function(){
+        var op = b.dataset.op;
+        if (op === "pick") { FOOT_POSE_IMG = id; $("nc-pose-file").click(); }
+        else if (op === "rm") {
+          if (st.imgs[id]) delete st.imgs[id]; else st.custom = st.custom.filter(function(c){ return c.id !== id; });
+          save(); paint();
+        } else if (op === "draw") {
+          if (!imagesReady()) { toast("Add a picture key in Settings first"); return; }
+          paint(id);
+          drawPoseGuide(pose, function(u){ if (u) { st.imgs[id] = u; save(); } else toast("The guide didn\u2019t come through \u2014 try again"); if (sh.classList.contains("on")) paint(); });
+        }
+      }; });
+      var im = row.querySelector("img.posetile"); if (im) im.onclick = function(){ openViewer(st.imgs[id], {}); };
+    });
+    sh.querySelector("#pose-new").onclick = function(){
+      var n = prompt("Name the pose, e.g. toes over the edge of the bed"); if (!n || !n.trim()) return;
+      var t = prompt("Describe it as the camera sees it: where the view is from, and how the feet, ankles and toes are placed.", "Seen from the person\u2019s own eyes: "); if (!t || t.trim().length < 12) return;
+      st.custom.push({id: "p" + Date.now().toString(36), n: n.trim().slice(0, 60), t: endStop(t.trim().slice(0, 400))}); save(); paint();
+    };
+  }
+  openPoseSheet.paint = paint;
+  paint(); sh.style.maxHeight = "84vh"; sh.style.overflowY = "auto"; openSheet();
+}
 /* picks the pose and the surroundings from what was asked for; the camera wording comes from the list above, never from the model */
 function footShot(desc, ch, cid, cb){
   var f = ch.feet = ch.feet || {}, last = f.last || [];
-  function build(poseId, nails, scene){
-    var pose = FOOT_POSES.filter(function(x){ return x.id === poseId; })[0] ||
-      FOOT_POSES.filter(function(x){ return last.indexOf(x.id) < 0; })[0] || FOOT_POSES[0];
+  function build(poseId, nails, scene, toesId){
+    var all = footPoses();
+    var pose = all.filter(function(x){ return x.id === poseId; })[0] ||
+      all.filter(function(x){ return last.indexOf(x.id) < 0; })[0] || all[0];
+    var toes = FOOT_TOES.filter(function(x){ return x.id === toesId; })[0] ||
+      FOOT_TOES.filter(function(x){ return x.id !== f.lastToes; })[1 + Math.floor(Math.random() * (FOOT_TOES.length - 2))];
+    f.lastToes = toes.id; footShot.guide = footPoseStore().imgs[pose.id] || "";
     if (nails && !/^(same|unknown|n\/?a)$/i.test(nails)) {
       var nv = /^(none|bare|natural|unpainted)$/i.test(nails) ? "" : nails.replace(/\s*(nail\s*)?polish$/i, "");
       if (nv.toLowerCase() !== String(f.polish || "").toLowerCase()) setNails(ch, nv);
     }
     var nl = feetNails(ch);
     f.last = [pose.id].concat(last.filter(function(x){ return x !== pose.id; })).slice(0, 4); save();
-    L("img", "feet picture: pose \u201c" + pose.n + "\u201d, toenails " + nl.text, true);
-    return FOOT_POV + pose.t + " " + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + "Toenails: " + nl.text + ". " +
+    L("img", "feet picture: pose \u201c" + pose.n + "\u201d" + (footShot.guide ? " (with its picture guide)" : "") + ", toes " + toes.id + ", toenails " + nl.text, true);
+    return FOOT_POV + pose.t + " " + toes.t + " " + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + "Toenails: " + nl.text + ". " +
       endStop(scene || desc) + " " + FOOT_ANATOMY;
   }
   if (!useLLM()) { cb(build("", "", "")); return; }
@@ -2935,13 +3013,15 @@ function footShot(desc, ch, cid, cb){
     cn + " is sending " + u + " a picture of their own feet, taken by themselves. Set the shot up.\n\n" +
     cn + "\u2019s caption: \u201c" + desc + "\u201d\n" + (where ? "Where " + cn + " is right now: " + where + "\n" : "") +
     (tail ? "\nThe last messages, which say what was asked for:\n" + tail + "\n" : "") +
-    "\nThe poses available:\n" + FOOT_POSES.map(function(x){ return x.id + " \u2014 " + x.n; }).join("\n") + "\n" +
+    "\nThe poses available:\n" + footPoses().map(function(x){ return x.id + " \u2014 " + x.n; }).join("\n") + "\n" +
+    "What the toes can be doing: " + FOOT_TOES.map(function(x){ return x.id; }).join(", ") + (f.lastToes ? " (last time: " + f.lastToes + ")" : "") + "\n" +
     (last.length ? "Used in their last pictures, so avoid unless the chat asks for it again: " + last.join(", ") + "\n" : "") +
     "Toenails as they are now: " + feetNails(ch).text + "\n\n" +
-    "Reply with exactly three lines:\n" +
+    "Reply with exactly four lines:\n" +
     "POSE: the one id that best matches what was asked for; if nothing specific was asked, one not used lately that suits where they are. " +
     "Under a desk or table with shoes off, the feet are on the floor: use down, stretched, soles, toes or shoe, never crossed.\n" +
     "NAILS: \u201csame\u201d, unless the chat or caption says they have just painted their toenails a new colour (then that colour) or taken the polish off (then \u201cnone\u201d)\n" +
+    "TOES: the one word from the list that fits what was asked for or the mood of the chat (playful, teasing, lazy, showing off); vary it, and use relaxed only when nothing else fits\n" +
     "SCENE: one sentence, under 35 words, of what is around and on the feet (ignore anything in the caption about their face, hair, upper body or phone: none of that is in this picture) \u2014 the surface they rest on, what would really be in view from " +
     "there (under a desk: its underside, chair legs, a bag), bare or in socks or sandals as asked, any anklet or shoes lying beside them. Bare " +
     "feet when the chat asked for shoes off. No phone, no camera, no face, no other people, and no view that could not be seen from that spot. " +
@@ -2951,7 +3031,7 @@ function footShot(desc, ch, cid, cb){
       if (done) return; done = true; clearTimeout(t);
       var g = function(k){ var m = String(text || "").match(new RegExp(k + "\\s*:\\s*(.+)", "i")); return m ? m[1].replace(/[\u201c\u201d"]/g, "").trim() : ""; };
       var sc = g("SCENE"); if (/\b(phone|smartphone|selfie)\b/i.test(sc)) sc = "";
-      cb(build(err ? "" : g("POSE").toLowerCase().split(/[^a-z]/)[0], err ? "" : g("NAILS"), sc));
+      cb(build(err ? "" : g("POSE").toLowerCase().split(/[^a-z0-9]/)[0], err ? "" : g("NAILS"), sc, err ? "" : g("TOES").toLowerCase().split(/[^a-z]/)[0]));
     });
 }
 /* a close shot of their own body is what the lens saw, not a picture of someone using a phone */
@@ -3236,7 +3316,9 @@ function photoRefPlan(o){
         (o.feetRef ? " Reference picture 1 shows this " + (drawn ? "character\u2019s" : "person\u2019s") + " own feet: keep exactly that shape, width, arch, toe lengths and proportions, seen from the new angle described. Do not copy its plain background or its framing." : "") : "") +
       (o.feetAt && nMine >= o.feetAt ? " Reference picture " + o.feetAt + " shows only this " + (drawn ? "character\u2019s" : "person\u2019s") +
         " own feet, for their shape only: their feet in the picture match it. It is not a second person, and its plain background, flat lighting and simple " +
-        "rendering are NOT the look to copy" + (o.feetAt > 1 ? ": the shading, line work, colour and depth of the picture follow reference picture 1" : "") + "." : "") + locNote + (o.overridden ? "" : wxForPhoto(ch));
+        "rendering are NOT the look to copy" + (o.feetAt > 1 ? ": the shading, line work, colour and depth of the picture follow reference picture 1" : "") + "." : "") +
+      (o.poseAt && nMine >= o.poseAt ? " Reference picture " + o.poseAt + " is a pose guide only: copy the position of the feet, ankles, legs and every toe, and the " +
+        "camera angle, exactly from it. Take nothing else from it \u2014 not its grey colour, its material, its background or its style." : "") + locNote + (o.overridden ? "" : wxForPhoto(ch));
   return {refs: refs, faces: faces, nMine: nMine, nTheirs: nTheirs, locs: locs, text: text};
 }
 /* Grok won't paint nudity, so a nude picture is dressed in a micro bikini
@@ -3287,7 +3369,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   }
   var selfIn = feetForce || feetMix || (!isSelfie && selfShown(promptOverride != null ? promptOverride : desc, mate));
   var mine = isSelfie ? charRefs(ch, 5) : selfIn ? bodyRefs(ch, promptOverride != null ? promptOverride : desc) : [], theirs = mate ? charRefs(mate, 2) : [];
-  var bodyOnly = feetForce || (!feetMix && selfIn && !SELF_FACE.test(promptOverride != null ? promptOverride : desc)), directed = false, feetRefOn = false, feetAt = 0;
+  var bodyOnly = feetForce || (!feetMix && selfIn && !SELF_FACE.test(promptOverride != null ? promptOverride : desc)), directed = false, feetRefOn = false, feetAt = 0, poseAt = 0;
   if (feetMix) {
     mine = charRefs(ch, 2);
     if (!FEET_NOREF && ch.feet && ch.feet.ref) { mine = mine.concat([ch.feet.ref]); feetAt = mine.length; }
@@ -3300,7 +3382,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront && !directed, isMature, styleNote, isSelfie);
     var plan = photoRefPlan({ch: ch, mate: mate, mine: mine, theirs: theirs, locs: locs, locName: locName, scene: scene,
       drawn: drawn, isSelfie: isSelfie, overridden: promptOverride != null, cap: 5,
-      bodyOnly: bodyOnly, feetRef: feetRefOn, feetAt: feetAt});
+      bodyOnly: bodyOnly, feetRef: feetRefOn, feetAt: feetAt, poseAt: poseAt});
     locs = plan.locs; faces = plan.faces; refs = plan.refs;
     var withRefs = plan.text;
     /* why each attempt failed, and the last prompt actually sent — so a photo
@@ -3385,7 +3467,11 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     mine = (styleRef ? [styleRef] : []).concat([ch.feet.ref]); feetAt = mine.length;
   }
   if (feetShot && promptOverride == null)
-    footShot(desc, ch, cid, function(d){ desc = d; directed = true; go(); });
+    footShot(desc, ch, cid, function(d){
+      desc = d; directed = true;
+      if (footShot.guide && mine.length < 4) { mine = mine.concat([footShot.guide]); poseAt = mine.length; }
+      go();
+    });
   else if (bodyOnly && promptOverride == null && useLLM())
     directShot(desc, ch, cid, function(d){
       if (d) { L("img", "shot set up from the chat \u2193\n" + d, true, 1200); desc = d; directed = true; }
@@ -16673,6 +16759,11 @@ $("nc-feet-ref").addEventListener("click", function(e){
   if (e.target.closest && e.target.closest("img")) { openViewer(editFeetRef, {}); return; }
   if (e.target.closest && e.target.closest("button.ft-add")) $("nc-feet-file").click();
 });
+$("nc-feet-poses").onclick = openPoseSheet;
+$("nc-pose-file").onchange = function(){
+  var f = this.files && this.files[0], id = FOOT_POSE_IMG; this.value = "";
+  if (f && id) readChatPhoto(f, function(dataUrl){ footPoseStore().imgs[id] = dataUrl; save(); if (openPoseSheet.paint) openPoseSheet.paint(); });
+};
 $("nc-feet-seg").addEventListener("click", function(e){
   var b = e.target.closest ? e.target.closest("button") : null; if (!b) return;
   $("nc-feet-every").value = b.dataset.v; renderFeetUI();
