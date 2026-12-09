@@ -2677,6 +2677,23 @@ function charRefs(ch, n){
   return out.slice(0, n || 5);
 }
 /* who else is in the picture: anyone named in the description, or whoever they are with right now */
+/* is the sender's own body in a picture that is not a selfie? */
+var SELF_ME = /\b(i|i'm|im|me|my|myself|mine)\b/i;
+var SELF_BODY = /\b(feet|foot|toes?|toenails?|soles?|ankles?|legs?|thighs?|knees?|calves|hands?|fingers?|nails?|manicure|pedicure|lap|arms?|wrists?|shoulders?|collarbones?|neck|stomach|belly|tummy|midriff|waist|hips?|chest|cleavage|butt|tattoos?|piercings?|hair|face|lips|eyes?|smile|outfit|wearing|dressed|mirror|reflection)\b/i;
+var SELF_FACE = /\b(face|lips|eyes?|smile|smiling|smirk|looking|hair|head|mirror|reflection|portrait|expression|glasses)\b/i;
+var OTHER_SUBJ = /\b(dog|puppy|cat|kitten|baby|stranger|professor|teacher|classmates?|coworkers?|crowd|people|man|woman|guy|girl|boy|friend'?s|someone)\b/i;
+function selfShown(desc, mate){
+  var d = String(desc || "");
+  if (SELF_ME.test(d) && SELF_BODY.test(d)) return true;
+  if (mate) return false;
+  return SELF_BODY.test(d) && !OTHER_SUBJ.test(d);
+}
+/* for a shot without the face, the body pictures lead and one face stays for skin tone and look */
+function bodyRefs(ch, desc){
+  if (SELF_FACE.test(String(desc || ""))) return charRefs(ch, 4);
+  var slots = ch.refimgs || [], pick = [3, 2, 0, 4, 1].map(function(i){ return slots[i]; }).filter(Boolean);
+  return pick.length ? pick.slice(0, 3) : charRefs(ch, 3);
+}
 function photoMates(ch, desc){
   var d = String(desc || ""), out = [];
   var plural = /\b(we|us|our|together|both|the two of us|friends?|bestie|with (?:her|him|them))\b/i.test(d);
@@ -3027,7 +3044,9 @@ function photoRefPlan(o){
     (drawn ? " Those place pictures are real photographs, there only to show what the place contains: redraw the place in the " +
       "character’s art style. Their photographic look must not change the style of the picture." : "") : "";
   var text = (mate ? who + "The scene: " : faces ? "The same " + (drawn ? "character, in the same art style," : "person") + " as in the " + (locs.length ? "first " + (faces > 1 ? faces + " reference photos" : "reference photo")
-      : "reference photo" + (faces > 1 ? "s" : "")) + ", in this pose and scene: " : "") + scene + locNote + (o.overridden ? "" : wxForPhoto(ch));
+      : "reference photo" + (faces > 1 ? "s" : "")) + ", in this pose and scene: " : "") + scene +
+      (o.bodyOnly && faces ? " Only what the description names is in the frame. The reference pictures are there for this " +
+        (drawn ? "character\u2019s" : "person\u2019s") + " skin tone, build and art style; do not add their face or the rest of their body unless the description says so." : "") + locNote + (o.overridden ? "" : wxForPhoto(ch));
   return {refs: refs, faces: faces, nMine: nMine, nTheirs: nTheirs, locs: locs, text: text};
 }
 /* Grok won't paint nudity, so a nude picture is dressed in a micro bikini
@@ -3059,14 +3078,20 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   if (hit) { L("img", gk + " NOT generated — " + hit, true, 2000); cb(null); return; }
   /* a picture of someone else is taken with the back of the phone, not the selfie camera */
   if (isFront && !isSelfie && mate && !/\b(i|me|my|myself|mine)\b/i.test(desc)) isFront = false;
-  var mine = isSelfie ? charRefs(ch, 5) : [], theirs = mate ? charRefs(mate, 2) : [];
+  /* a "photo" can still be of the sender — their feet under a desk, their
+     outfit, their hand holding a cup. Without their own reference pictures
+     that body belongs to whoever the image model invents. */
+  var selfIn = !isSelfie && selfShown(promptOverride != null ? promptOverride : desc, mate);
+  var mine = isSelfie ? charRefs(ch, 5) : selfIn ? bodyRefs(ch, promptOverride != null ? promptOverride : desc) : [], theirs = mate ? charRefs(mate, 2) : [];
+  if (selfIn) L("img", "this photo shows " + ch.name.split(/\s+/)[0] + " — " + (mine.length ? mine.length + " of their reference pictures sent" : "they have no reference pictures, so it is drawn from words"), true);
   var refs = mine, faces = refs.length, locs = [], locName = "";
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
   function run(styleNote){
     var drawn = styleDrawn(styleNote);
     var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront, isMature, styleNote, isSelfie);
     var plan = photoRefPlan({ch: ch, mate: mate, mine: mine, theirs: theirs, locs: locs, locName: locName, scene: scene,
-      drawn: drawn, isSelfie: isSelfie, overridden: promptOverride != null, cap: 5});
+      drawn: drawn, isSelfie: isSelfie, overridden: promptOverride != null, cap: 5,
+      bodyOnly: selfIn && !SELF_FACE.test(promptOverride != null ? promptOverride : desc)});
     locs = plan.locs; faces = plan.faces; refs = plan.refs;
     var withRefs = plan.text;
     /* why each attempt failed, and the last prompt actually sent — so a photo
