@@ -1,6 +1,6 @@
 {
-  "versionCode": 345,
-  "versionName": "1.0.30",
+  "versionCode": 346,
+  "versionName": "1.0.31",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Chat pictures: one place for everything. Tap a picture for Retry, Edit, Profile pic, Save and Share; a long press now just points there. Pictures a character sends are saved to their photos automatically."
+  "notes": "Characters now know when each part of a chat happened, so something from days ago is no longer called last night. In a group, a character remembers what you texted them privately, even after a long talk with another character. Day breaks now show in every chat."
 }

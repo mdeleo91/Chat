@@ -4084,7 +4084,7 @@ function ctxLog(ch, msgs){
    to recency. So the other room is now spliced into the transcript itself,
    as a bracketed interlude at the point in time it happened: after the old
    messages, before the new one. */
-var ROOM_TAIL = 30, ROOM_BUDGET = 4000, ROOM_LINE = 400;
+var ROOM_TAIL = 30, ROOM_BUDGET = 6000, ROOM_LINE = 400;
 /* ---- where this conversation sits in the sequence ----
    Every message carries a timestamp, so the order conversations happened in
    has always been knowable — it was simply never said. Without it a
@@ -4154,12 +4154,27 @@ function roomSpeaker(room, m, ch){
   if (room.grp) { var by = getChar(m.by); return by ? by.name : "Someone"; }
   return ch.name;
 }
-function roomLines(room, ch){
-  return room.msgs.slice(-ROOM_TAIL).map(function(m){
-    var t = m.text || (m.img ? "[sent a photo]" : "");
-    if (!t) return "";
-    return roomSpeaker(room, m, ch) + ": " + String(t).slice(0, ROOM_LINE);
-  }).filter(Boolean).join("\n");
+function roomLines(room, ch, max){
+  var out = [], used = 0, tail = room.msgs.slice(-ROOM_TAIL);
+  /* newest first, so when the room is too long for its share it is the old
+     end that goes */
+  for (var i = tail.length - 1; i >= 0; i--) {
+    var m = tail[i], t = m.text || (m.img ? "[sent a photo]" : "");
+    if (!t) continue;
+    var line = roomSpeaker(room, m, ch) + ": " + String(t).slice(0, ROOM_LINE);
+    if (max && used + line.length > max && out.length >= 4) break;
+    out.unshift({st: msgStory(m), who: m.who, line: line}); used += line.length + 1;
+  }
+  var prev = 0, lines = [];
+  out.forEach(function(o){
+    if (o.who === "me" || o.who === "them") {
+      if (!prev || gapWorthSaying(prev, o.st))
+        lines.push("(" + storyStampFull(o.st + tzShift(ch, o.st)) + " \u2014 " + storyWhen(o.st) + ":)");
+      prev = o.st;
+    }
+    lines.push(o.line);
+  });
+  return lines.join("\n");
 }
 /* the rooms this character may carry in here, newest first, each as the
    interlude text buildMessages splices into the transcript and the story
@@ -4197,11 +4212,18 @@ function roomInterludes(ch, convo){
       note: userName() + " was not part of this and has not seen it; it is yours to mention or to keep to yourself"});
   });
   rooms.forEach(function(r){ r.st = msgStory(r.msgs[r.msgs.length - 1]); });
-  rooms.sort(function(a, b){ return b.st - a.st; });   // newest gets the budget first
+  /* what was said with the user comes first, then newest: a long talk
+     between two characters used to take the whole allowance and leave this
+     morning's private chat out of the group entirely */
+  rooms.sort(function(a, b){
+    var da = a.grp && a.grp.duo ? 1 : 0, db = b.grp && b.grp.duo ? 1 : 0;
+    return da - db || b.st - a.st;
+  });
   var out = [], used = 0;
-  rooms.forEach(function(r){
+  rooms.forEach(function(r, ri){
     if (used >= ROOM_BUDGET) return;
-    var lines = roomLines(r, ch);
+    var left = ROOM_BUDGET - used - 400;
+    var lines = roomLines(r, ch, Math.max(600, ri < rooms.length - 1 ? Math.min(left, ROOM_BUDGET * 0.6) : left));
     if (!lines) return;
     var text = "[Elsewhere, " + storyWhen(r.st) + " — " + r.label + ", " +
       roomModeWord(r.msgs) + ". " + r.note + ":\n" +
@@ -4357,6 +4379,13 @@ function memoryBlocks(ch, convo){
    folded into the rolling summary. Boundary is a timestamp, not an index,
    so rewind/delete/edit of messages can't corrupt it. */
 var HIST_CAP = 48, EVICT_CHUNK = 20, HIST_HARD = 72;
+/* worth a dated line: the first thing in view when it is not from just now,
+   a new day, or a break of three hours or more */
+function gapWorthSaying(prev, st){
+  if (!st) return false;
+  if (!prev) return storyNow() - st > 3 * 36e5;
+  return st - prev > 3 * 36e5 || new Date(prev).toDateString() !== new Date(st).toDateString();
+}
 function histWindow(convo){
   var arr = S.msgs[convo.id] || [];
   var sm = S.sums[convo.id];
@@ -4388,8 +4417,22 @@ function buildMessages(ch, convo, nudge){
   /* and what they saw for themselves while they were with someone else */
   var inter = roomsOnly.concat(sawInterludes(ch, convo)).sort(function(a, b){ return a.st - b.st; }), ii = 0;
   var lastSaid = 0;   // the newest thing the character said in *this* room
+  /* a transcript has no dates of its own: a line from four days ago sits
+     directly above one from this morning and reads as the same evening. So
+     wherever the story jumped, the line that follows says when it is. */
+  var prevSt = 0, gaps = 0, texting = effectiveMode(convo, ch) !== "person";
   w.forEach(function(m){
     while (ii < inter.length && inter[ii].st <= msgStory(m)) add("user", inter[ii++].text);
+    if (m.who === "me" || m.who === "them") {
+      var gst = msgStory(m);
+      if (gapWorthSaying(prevSt, gst)) {
+        add("user", "[" + (texting ? charStampFull(ch, gst) : storyStampFull(gst)) + " \u2014 " +
+          (prevSt ? "time has passed since the lines above; what follows was said " : "what follows was said ") +
+          storyWhen(gst) + "]");
+        gaps++;
+      }
+      prevSt = gst;
+    }
     if (m.who !== "me" && m.who !== "scene" && m.who !== "time" && (!convo.grp || m.by === ch.id))
       lastSaid = msgStory(m);
     if (m.who === "scene") add("user", "[Scene: " + m.text + "]");
@@ -4465,7 +4508,9 @@ function buildMessages(ch, convo, nudge){
       "the history. " : "") +
     "It is " + (effectiveMode(convo, ch) === "person" ? storyStampFull() : charStampFull(ch)) + " right now. Any time you name — reading a clock, saying " +
     "how late it is, how long you have waited — must match that exactly. Do not invent a " +
-    "different one." + sinceHere});
+    "different one." + (gaps ? " The bracketed dated lines in the transcript say when each part of it was " +
+      "said. Go by them when you refer back: something from days ago is not \u201clast night\u201d, and " +
+      "something from this morning already happened today." : "") + sinceHere});
   return msgs;
 }
 /* ---- rolling summary of evicted history ---- */
@@ -7709,13 +7754,13 @@ function renderStream(){
       }
       st.appendChild(sc); return;
     }
+    var dsh = c.duo ? tzShift(getChar(c.a), msgStory(msg)) : 0, dk = new Date(msgStory(msg) + dsh).toDateString();
+    if (dk !== lastDay) {
+      lastDay = dk;
+      var db = document.createElement("div"); db.className = "day daybreak";
+      db.textContent = dayBreakLabel(msgStory(msg) + dsh, dsh); st.appendChild(db);
+    }
     if (c.duo) {
-      var dsh = tzShift(getChar(c.a), msgStory(msg)), dk = new Date(msgStory(msg) + dsh).toDateString();
-      if (dk !== lastDay) {
-        lastDay = dk;
-        var db = document.createElement("div"); db.className = "day daybreak";
-        db.textContent = dayBreakLabel(msgStory(msg) + dsh, dsh); st.appendChild(db);
-      }
       if (mark && !markEl && msg.ts === mark.ts) {
         markEl = document.createElement("div"); markEl.className = "unreadbreak";
         markEl.innerHTML = "<span>" + mark.n + " unread message" + (mark.n === 1 ? "" : "s") + "</span>";
