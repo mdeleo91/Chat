@@ -1,6 +1,6 @@
 {
-  "versionCode": 359,
-  "versionName": "1.0.44",
+  "versionCode": 360,
+  "versionName": "1.0.45",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Feet pictures: toe expressions (spread, curled, pointed, touching and more) and optional pose pictures. In a character's Feet section, tap Pose pictures to draw a plain guide for a pose, add your own picture, or add a pose of your own."
+  "notes": "Feet pictures: pose sets. Each pose can hold several example pictures; the pose is chosen from the chat and one example from its set guides the position and camera angle. Find it in a character's Feet section under Pose sets."
 }
