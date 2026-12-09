@@ -1,6 +1,6 @@
 {
-  "versionCode": 344,
-  "versionName": "1.0.29",
+  "versionCode": 345,
+  "versionName": "1.0.30",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Picture edits now land where you paint. Before, the painted area was read at the wrong size, so the edit was taken from the top left corner of the picture."
+  "notes": "Chat pictures: one place for everything. Tap a picture for Retry, Edit, Profile pic, Save and Share; a long press now just points there. Pictures a character sends are saved to their photos automatically."
 }

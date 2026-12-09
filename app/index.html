@@ -1014,10 +1014,13 @@ div.vpick{justify-content:center}
   .lbox #lb-prev{left:10px} .lbox #lb-next{right:10px}
   .lbox .lbcount{position:absolute;top:24px;left:0;right:0;text-align:center;color:#fff;font-size:13.5px;
     font-weight:600;opacity:.8;pointer-events:none}
-  .lbox .lbacts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;padding:16px 12px}
-  .lbox .lbacts button{border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.09);
-    color:#fff;font:inherit;font-size:13px;font-weight:600;border-radius:999px;padding:9px 16px;
-    cursor:pointer;display:flex;align-items:center;gap:6px}
+  .lbox .lbnote{color:#fff;opacity:.6;font-size:11.5px;text-align:center;padding-top:10px;min-height:14px}
+  .lbox .lbacts{display:flex;gap:2px;justify-content:center;padding:10px 6px calc(14px + env(safe-area-inset-bottom))}
+  .lbox .lbacts button{border:none;background:none;color:#fff;font:inherit;font-size:11px;font-weight:600;
+    cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 2px;flex:1;max-width:76px}
+  .lbox .lbacts button .msr{width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.13);font-size:21px;
+    display:flex;align-items:center;justify-content:center}
+  .lbox .lbacts button:active .msr{background:rgba(255,255,255,.26)}
   .lbox .lbx{position:absolute;top:14px;right:14px;width:40px;height:40px;border-radius:50%;
     border:none;background:rgba(255,255,255,.14);color:#fff;cursor:pointer;
     display:flex;align-items:center;justify-content:center}
@@ -1530,6 +1533,7 @@ div.vpick{justify-content:center}
     <button class="lbnav" id="lb-prev"><span class="msr">arrow_back_ios_new</span></button>
     <button class="lbnav" id="lb-next"><span class="msr">chevron_right</span></button>
     <div class="lbcount" id="lb-count"></div>
+    <div class="lbnote" id="lb-note"></div>
     <div class="lbacts" id="lb-acts"></div>
   </div>
 
@@ -1645,7 +1649,7 @@ function fetchManifest(cb, err){
    to avoid colliding with it, and just "profile" in anything the user sees.) */
 var KEY = "pocketai.v1";
 var AKEYS = ["glm","xai","venice","mode","accent","wall","theme","workspaces","activeWorkspace"];
-var PKEYS = ["chars","msgs","mems","memts","groups","gseeded","gopen2","gal","sums","scenes",
+var PKEYS = ["chars","msgs","mems","memts","groups","gseeded","gopen2","gal","galSeen","galAuto","sums","scenes",
              "modes","lens","clock","removed","adult","seeded","onboarded","profile","kin1","cast2","lessons","guides",
              "duos","social","world","placeInfo"];
 function wsKey(id){ return KEY + ".ws." + id; }
@@ -3327,7 +3331,7 @@ function openInpaint(m, c){
   ov.innerHTML = '<div class="inp-top"><button class="iconbtn" id="inp-x"><span class="msr">close</span></button>' +
     '<span class="inp-t">Paint over what to change</span></div>' +
     '<div class="inp-stage"><div class="inp-wrap"><img id="inp-img"><canvas id="inp-mask"></canvas></div></div>' +
-    '<div class="inp-bar"><div class="inp-row"><span class="msr">brush</span><input type="range" id="inp-size" min="8" max="90" value="34">' +
+    '<div class="inp-bar"><div class="inp-row"><span class="msr">stylus_note</span><input type="range" id="inp-size" min="8" max="90" value="34">' +
     '<button class="btn ghost" id="inp-clear">Clear</button></div>' +
     '<textarea class="as-edit" id="inp-text" rows="2" placeholder="What should change in the painted part?"></textarea>' +
     '<div class="inp-st" id="inp-st"></div>' +
@@ -7058,6 +7062,7 @@ function cycleMsg(idx, dir){
    — fine for a new incoming message, but wrong for stepping through a
    carousel on a photo or reply that may be scrolled well above the bottom. */
 function patchMsg(m){
+  try { galSync(cur); } catch (e) {}
   var arr = S.msgs[cur] || []; var idx = arr.indexOf(m);
   if (idx >= 0) patchMsgBubble(idx);
 }
@@ -7667,6 +7672,7 @@ function watchMediaSize(el, msg){
   }, {passive: true});
 })();
 function renderStream(){
+  try { galSync(cur); } catch (e) {}
   var st = $("stream"); var c = getConvo(cur);
   st.innerHTML = '<div class="day"><span class="msr" style="font-size:12px">cloud</span> ' +
     (glmReady() ? esc(glm().model) + " · Z.ai" : "no API key") + '</div>';
@@ -8741,11 +8747,11 @@ function openMsgSheet(idx){
     '<button class="as-btn" data-act="copy"><span class="msr">content_copy</span>Copy text</button>' +
     (mine ? '<button class="as-btn" data-act="edit"><span class="msr">edit</span>Edit message</button>'
           : (m.text ? '<button class="as-btn" data-act="regen"><span class="msr">refresh</span>Regenerate reply</button>' : "") +
-            (m.img ? '<button class="as-btn" data-act="retryimg"><span class="msr">refresh</span>Retry photo</button>' : "") +
-            (m.img && !m.vid && /^data:image\//.test(m.img) ? '<button class="as-btn" data-act="inpaint"><span class="msr">brush</span>Edit part of picture' +
-              '<span class="hint">Venice</span></button>' : "") +
+            (m.img && m.vid ? '<button class="as-btn" data-act="retryimg"><span class="msr">refresh</span>Retry</button>' : "") +
             "") +
-    (m.img ? '<button class="as-btn" data-act="savephone"><span class="msr">download</span>Save to phone' +
+    (m.img && !m.vid ? '<button class="as-btn" data-act="pic"><span class="msr">image</span>Picture options' +
+        '<span class="hint">' + (mine ? "save, share" : "retry, edit, save, share") + '</span></button>' : "") +
+    (m.img && m.vid ? '<button class="as-btn" data-act="savephone"><span class="msr">download</span>Save to phone' +
         '<span class="hint">' + (m.vid && m.vidSrc ? "video" : "photo") + ' to your gallery</span></button>' +
       '<button class="as-btn" data-act="sharemedia"><span class="msr">send</span>Share…' +
         '<span class="hint">Google Photos, Drive, Files…</span></button>' : "") +
@@ -8766,6 +8772,7 @@ function openMsgSheet(idx){
 function msgAction(act, idx){
   var arr = S.msgs[cur] || []; var m = arr[idx]; if (!m) { closeSheet(); return; }
   var c = getConvo(cur);
+  if (act === "pic") { closeSheet(); setTimeout(function(){ openMsgPhoto(m); }, 180); return; }
   if (act === "savephone" || act === "sharemedia") {
     closeSheet();
     var mby = getChar(m.by) || (c && !c.grp ? c : null), msrc = (m.vid && m.vidSrc) || m.img;
@@ -9353,6 +9360,35 @@ function openProfile(id){
    slides up over the chat, shows the picture big, and puts the things you
    actually reach for — their photos, their memories — one tap away. */
 function galOf(id){ return (S.gal && S.gal[id]) || []; }
+function galSig(src){ src = String(src || ""); return src.length + ":" + src.slice(-40); }
+function galHas(id, src){ var g = galSig(src); return galOf(id).some(function(x){ return galSig(x.src) === g; }); }
+/* Pictures a character sends are kept in their photos without being asked. Each one is taken once: a picture
+   deleted from their photos afterwards stays deleted. Web pictures, videos and the user's own photos are not theirs. */
+function galEach(cid, fn){
+  var c = getConvo(cid); if (!c || c.duo) return;
+  (S.msgs[cid] || []).forEach(function(m){
+    if (m.who !== "them" || m.web || m.vid) return;
+    var ow = getChar(m.by) || (!c.grp ? getChar(c.id) : null); if (!ow) return;
+    var srcs = [m.img]; (m.alts || []).forEach(function(a){ if (a && a.img && !a.web && !a.vid) srcs.push(a.img); });
+    srcs.forEach(function(u){ if (/^data:image\//.test(String(u || ""))) fn(ow, u, m); });
+  });
+}
+function galSync(cid){
+  var seen = S.galSeen = S.galSeen || {}, added = 0;
+  if (!S.galAuto) {
+    /* the first time: what is already in the chats is left as it was, only new pictures are collected */
+    S.chars.concat(S.groups || []).forEach(function(c){ galEach(c.id, function(ow, u){ seen[galSig(u)] = 1; }); });
+    S.galAuto = 1; save(); return 0;
+  }
+  galEach(cid, function(ow, u, m){
+    var g = galSig(u); if (seen[g]) return; seen[g] = 1;
+    if (galHas(ow.id, u)) return;
+    var arr = (S.gal = S.gal || {})[ow.id] = galOf(ow.id).slice();
+    arr.push({id: picId(), src: u, ts: m.ts || Date.now()}); added++;
+  });
+  if (added) { save(); L("img", added + " picture" + (added === 1 ? "" : "s") + " added to their photos automatically", true); }
+  return added;
+}
 /* a picture in the thread opens full-screen, and if a character sent it,
    offers to keep it — which is where most of a gallery comes from */
 /* a sideways swipe, told apart from a scroll and from a tap. The tap that
@@ -9378,9 +9414,16 @@ function wirePhoto(el, msg){
   el.onclick = function(e){
     e.stopPropagation();
     if (justSwiped()) return;
+    openMsgPhoto(msg);
+  };
+}
+/* a picture in a chat, full screen, with everything that can be done to it in one place */
+function openMsgPhoto(msg){
+  {
     var c = getConvo(cur);
     var owner = msg.who === "them" ? (msg.by || (c && !c.grp ? c.id : null)) : null;
     var o = owner && getChar(owner) ? {owner: owner} : {};
+    o.msg = msg; o.convo = c;
     /* every version of this picture comes along, so the full-screen view
        swipes through the same carousel — and the chat follows it */
     var at = [];
@@ -9393,7 +9436,7 @@ function wirePhoto(el, msg){
       };
     }
     openViewer(msg.img, o);
-  };
+  }
 }
 function picId(){ return "p-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 /* the app already has one bottom sheet, with its own scrim, animation and
@@ -9450,6 +9493,7 @@ function fmtSize(n){
 }
 function openGallery(id){
   var ch = getChar(id); if (!ch) return;
+  try { galSync(id); (S.groups || []).forEach(function(g){ if ((g.members || []).indexOf(id) >= 0) galSync(g.id); }); } catch (e) {}
   galId = id;
   var g = galOf(id);
   $("gal-title").textContent = ch.name + "'s photos";
@@ -9585,15 +9629,15 @@ function viewerShow(src){
   $("lb-count").textContent = n > 1 ? (opts.i + 1) + " / " + n : "";
   $("lb-prev").style.display = n > 1 && opts.i > 0 ? "flex" : "none";
   $("lb-next").style.display = n > 1 && opts.i < n - 1 ? "flex" : "none";
-  var acts = $("lb-acts"), html = "";
-  html += '<button data-op="phone"><span class="msr" style="font-size:17px">download</span>Save to phone</button>' +
-    '<button data-op="share"><span class="msr" style="font-size:17px">send</span>Share…</button>';
-  if (opts.owner) {
-    html += '<button data-op="av"><span class="msr" style="font-size:17px">person</span>' +
-      'Make this their picture</button>';
-    if (opts.pid) html += '<button data-op="del"><span class="msr" style="font-size:17px">delete</span>Delete</button>';
-    else html += '<button data-op="keep"><span class="msr" style="font-size:17px">image</span>Save to their photos</button>';
-  }
+  var acts = $("lb-acts"), html = "", ow = getChar(opts.owner), m = opts.msg;
+  var btn = function(op, icon, label){ return '<button data-op="' + op + '"><span class="msr">' + icon + '</span>' + label + '</button>'; };
+  var theirs = m && m.who === "them" && ow && !(opts.convo && opts.convo.duo);
+  if (theirs && !m.vid) html += btn("retry", "refresh", "Retry");
+  if (theirs && !m.vid && /^data:image\//.test(src)) html += btn("edit", "auto_fix_high", "Edit");
+  if (ow) html += btn("av", "account_circle", "Profile pic");
+  html += btn("phone", "download", "Save") + btn("share", "send", "Share");
+  if (ow && opts.pid) html += btn("del", "delete", "Delete");
+  $("lb-note").textContent = m && ow && galHas(ow.id, src) ? "In " + ow.name.split(/\s+/)[0] + "\u2019s photos" : "";
   acts.innerHTML = html;
   acts.querySelectorAll("[data-op]").forEach(function(b){
     b.onclick = function(){ viewerAct(b.getAttribute("data-op"), src); };
@@ -9613,6 +9657,13 @@ function viewerAct(op, src){
   var o = lbCtx || {}, ch = getChar(o.owner);
   if (op === "phone") { saveMediaToPhone(src, ch && ch.name); return; }
   if (op === "share") { shareMedia(src, ch && ch.name); return; }
+  if (op === "retry" || op === "edit") {
+    var mm = o.msg, cc = o.convo, ix = cc ? (S.msgs[cc.id] || []).indexOf(mm) : -1;
+    closeViewer();
+    if (!mm || !cc || cur !== cc.id || ix < 0) return;
+    if (op === "retry") msgAction("retryimg", ix); else openInpaint(mm, cc);
+    return;
+  }
   if (!ch) return;
   if (op === "av") {
     /* the avatar is a 256px square crop, not the full picture */
@@ -14600,7 +14651,7 @@ function openVoiceSheet(who){
       row("voice-key", "lock", "ElevenLabs key", "saved");
     h += row("call-save", "save_alt", "Save calls", callSaving() ? "on" : "off — no trace");
     h += row("call-model", "volume_up", "Voice model", (xai().elModel || "").trim() || (EL_MODEL ? "automatic — " + EL_MODEL : "automatic — fastest expressive"));
-    if (elevenKey()) h += row("voice-steady", "graphic_eq", "Accent & tone", voiceSteady(ch) ? "steady — holds the accent" : "natural — more expressive");
+    if (elevenKey()) h += row("voice-steady", "waves", "Accent & tone", voiceSteady(ch) ? "steady — holds the accent" : "natural — more expressive");
     h += row("call-hq", "mic", "Headphones sound", xai().callHQ ? "on — full quality" : "off — speaker-safe");
     h += row("call-eager", "more_horiz", "Reply timing", {patient: "patient — waits longer", normal: "normal", eager: "eager — jumps in sooner"}[agEager()]);
     h += row("call-focus", "volume_down", "Background voices", {off: "let through", on: "filtered", strong: "filtered hard"}[callFocus()]);
