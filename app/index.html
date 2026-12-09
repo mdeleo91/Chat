@@ -995,6 +995,11 @@ div.vpick{justify-content:center}
   .sh-mem .nm{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* ---- gallery ---- */
   #gal-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+  body.priv .lcard img{display:none}
+  body.priv .galgrid img, body.priv .refthumb img{opacity:0}
+  body.priv .galgrid, body.priv .refthumb{background:var(--card2)}
+  body.priv .galgrid{background:none}
+  body.priv .galgrid img{outline:1px solid var(--line);outline-offset:-1px}
   .galgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px}
   .galgrid img{width:100%;aspect-ratio:1/1;object-fit:cover;border-radius:8px;cursor:pointer;display:block}
   .galnote{font-size:12px;color:var(--mist);padding:10px 18px 4px;text-align:center}
@@ -1028,7 +1033,7 @@ div.vpick{justify-content:center}
     display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font-size:10.5px;
     font-weight:700;color:var(--mist);background:var(--chatbg);font-family:inherit}
   .wallthumb.on{border-color:var(--acc)}
-.view.ro .composer,.view.ro .scenebar,.view.ro #chat-menu,.view.ro #chat-call,.view.ro #stagewrap,.view.ro #atbar{display:none!important}
+.view.ro .composer,.view.ro .scenebar,.view.ro #stagewrap,.view.ro #atbar{display:none!important}
 .duoav{position:relative;width:48px;height:48px;flex:none}
 .duoav .avatar{position:absolute;width:32px;height:32px;font-size:12px}
 .duoav .avatar:first-child{left:0;top:0}
@@ -1130,6 +1135,8 @@ div.vpick{justify-content:center}
         <button class="srow" id="set-spend"><span class="ic msr">history_edu</span><span class="lbl">Spending</span>
           <span class="val" id="set-spend-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="infocard" id="spendcard"></div>
+        <button class="srow" id="set-len"><span class="ic msr">edit</span><span class="lbl">Reply length</span>
+          <span class="val" id="set-len-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="sechead">CHARACTERS</div>
         <button class="srow" id="set-rel"><span class="ic msr">person</span><span class="lbl">Relationships</span>
           <span class="val" id="set-rel-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
@@ -1145,6 +1152,9 @@ div.vpick{justify-content:center}
         <div class="sechead">APP</div>
         <button class="srow" id="set-themes"><span class="ic msr">palette</span><span class="lbl">Themes</span>
           <span class="val" id="set-theme-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <button class="srow" id="set-priv"><span class="ic msr">image</span><span class="lbl">Private mode</span>
+          <span class="val" id="set-priv-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <div class="infocard" id="privcard" style="display:block">Hides every picture and profile photo in the app. Tap a picture to see it.</div>
         <button class="srow" id="set-lock"><span class="ic msr">lock</span><span class="lbl">App lock</span>
           <span class="val" id="set-lock-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-update"><span class="ic msr" id="set-update-ic">download</span>
@@ -1188,10 +1198,6 @@ div.vpick{justify-content:center}
       <div class="avatar sm" id="chat-av"></div>
       <div class="cwrap" id="chat-contact"><div class="cname" id="chat-name"></div>
         <div class="cstat" id="chat-stat"></div></div>
-      <button class="icb" id="chat-call" title="Voice call">
-        <span class="msr" style="font-size:19px">call</span></button>
-      <button class="icb" id="chat-menu" title="Conversation options">
-        <span class="msr" style="font-size:19px">settings</span></button>
     </div>
     <div class="scenebar"><button class="scenepill" id="mode-pill"></button>
       <button class="scenepill" id="scene-pill"></button></div>
@@ -1648,8 +1654,8 @@ function fetchManifest(cb, err){
    below — S.profile — so the switchable thing is called a workspace in code
    to avoid colliding with it, and just "profile" in anything the user sees.) */
 var KEY = "pocketai.v1";
-var AKEYS = ["glm","xai","venice","mode","accent","wall","theme","workspaces","activeWorkspace"];
-var PKEYS = ["chars","msgs","mems","memts","groups","gseeded","gopen2","gal","galSeen","galAuto","sums","scenes",
+var AKEYS = ["priv","glm","xai","venice","mode","accent","wall","theme","workspaces","activeWorkspace"];
+var PKEYS = ["lenAll","chars","msgs","mems","memts","groups","gseeded","gopen2","gal","galSeen","galAuto","sums","scenes",
              "modes","lens","clock","removed","adult","seeded","onboarded","profile","kin1","cast2","lessons","guides",
              "duos","social","world","placeInfo"];
 function wsKey(id){ return KEY + ".ws." + id; }
@@ -6836,20 +6842,20 @@ function avColor(c){
   return AVCOLORS[h % AVCOLORS.length];
 }
 function avInner(c){
-  if (c && c.photo) return '<img src="' + c.photo + '" alt="">';
+  if (c && c.photo && !privOn()) return '<img src="' + c.photo + '" alt="">';
   return esc(initialsOf(c && c.name));
 }
 /* markup for list rows */
 function avatarEl(c, cls){
   return '<div class="avatar' + (cls ? " " + cls : "") + '" style="--ring:' +
-    ((c && c.ring) || "transparent") + ';background:' + (c && c.photo ? "var(--card2)" : avColor(c)) +
+    ((c && c.ring) || "transparent") + ';background:' + (c && c.photo && !privOn() ? "var(--card2)" : avColor(c)) +
     '">' + avInner(c) + '</div>';
 }
 /* for the fixed avatar elements already in the page */
 function setAvatar(el, c){
   if (!el) return;
   el.innerHTML = avInner(c);
-  el.style.background = c && c.photo ? "var(--card2)" : avColor(c);
+  el.style.background = c && c.photo && !privOn() ? "var(--card2)" : avColor(c);
   el.style.setProperty("--ring", (c && c.ring) || "var(--acc)");
 }
 /* shrink whatever the picker returns to a square thumbnail we can keep in
@@ -7422,8 +7428,17 @@ function renderContacts(){
    message timestamp, because indices move when messages are deleted or
    rewound and an index-keyed set would reveal the wrong picture. */
 var IMGHIDE = {}, IMGSHOWN = {};
+/* private mode: no picture and no face shows until it is tapped */
+function privOn(){ return !!S.priv; }
+function setPriv(on){
+  S.priv = !!on; IMGSHOWN = {}; save();
+  document.body.classList.toggle("priv", privOn());
+  try { renderHome(); } catch (e) {}
+  try { renderMeAvatar(); } catch (e) {}
+  try { if (cur) { setAvatar($("chat-av"), getConvo(cur)); renderStream(); } } catch (e) {}
+}
 function imgHidden(cid, m){
-  return !!IMGHIDE[cid] && !(IMGSHOWN[cid] && IMGSHOWN[cid][m.ts]);
+  return (privOn() || !!IMGHIDE[cid]) && !(IMGSHOWN[cid] && IMGSHOWN[cid][m.ts]);
 }
 function setImgHide(cid, on){ IMGHIDE[cid] = !!on; IMGSHOWN[cid] = {}; }
 function convoHasImages(cid){
@@ -7462,7 +7477,6 @@ function openChat(id, hideImages){
     $("chat-stat").innerHTML = esc(c.members.map(function(m){ var x=getChar(m); return x?x.name:""; }).filter(Boolean).join(", "));
   else
     $("chat-stat").innerHTML = '<span class="on">online</span> · ' + esc(fill(c.status, c));
-  $("chat-call").style.display = c.grp ? "none" : "flex";
   setStaged(null);
   renderStream(); scenePill(); modePill(); descBtn(); show("v-chat"); updateChatStat();
   if (c.grp) (c.members || []).forEach(function(m){ ensureRoutine(getChar(m)); ensureCalendar(getChar(m)); rollLife(getChar(m)); });
@@ -8007,7 +8021,14 @@ var LENGTHS = [
    scene:"several paragraphs — take your time with the scene"}
 ];
 function chatLen(cid){
-  var k = S.lens && S.lens[cid];
+  /* one setting for every chat now. The first time, it takes whatever most
+     chats had been set to, so nothing changes under anyone's feet. */
+  if (!S.lenAll) {
+    var cnt = {}, best = LENGTHS[1].k, bn = 0;
+    Object.keys(S.lens || {}).forEach(function(i){ var v = S.lens[i]; cnt[v] = (cnt[v] || 0) + 1; if (cnt[v] > bn) { bn = cnt[v]; best = v; } });
+    S.lenAll = best;
+  }
+  var k = S.lenAll;
   for (var i = 0; i < LENGTHS.length; i++) if (LENGTHS[i].k === k) return LENGTHS[i];
   return LENGTHS[1];                       // Short, which is how it always behaved
 }
@@ -8416,8 +8437,7 @@ function saveGroup(){
   toast("Group created");
 }
 function openLengthSheet(){
-  if (!cur) return;
-  var now = chatLen(cur).k, sh = $("asheet");
+  var now = chatLen().k, sh = $("asheet");
   sh.innerHTML = '<div class="grip"></div><div class="as-msg">How long should replies run?</div>' +
     LENGTHS.map(function(l){
       return '<button class="as-btn" data-len="' + l.k + '">' +
@@ -8427,8 +8447,8 @@ function openLengthSheet(){
     }).join("");
   sh.querySelectorAll(".as-btn").forEach(function(b){
     b.onclick = function(){
-      S.lens[cur] = b.dataset.len; save(); closeSheet();
-      toast("Replies here will be " + chatLen(cur).n.toLowerCase());
+      S.lenAll = b.dataset.len; save(); closeSheet(); try { initSettings(); } catch (e) {}
+      toast("Replies will be " + chatLen().n.toLowerCase());
     };
   });
   openSheet();
@@ -8632,9 +8652,6 @@ function openConvoSheet(cid){
   var sh = $("asheet");
   sh.innerHTML = '<div class="grip"></div>' +
     '<div class="as-msg">' + esc(c.name) + '</div>' +
-    (convoHasImages(cid)
-      ? '<button class="as-btn" data-act="hidden"><span class="msr">lock</span>' +
-        'Open with hidden images<span class="hint">tap any photo to reveal it</span></button>' : '') +
     '<button class="as-btn" data-act="open"><span class="msr">chat_bubble</span>Open</button>' +
     '<button class="as-btn" data-act="clear"><span class="msr">delete_sweep</span>' +
       'Clear conversation<span class="hint">keeps the chat, removes every message</span></button>' +
@@ -8644,46 +8661,9 @@ function openConvoSheet(cid){
     b.onclick = function(){
       var a = b.dataset.act;
       closeSheet();
-      if (a === "hidden") openChat(cid, true);
-      else if (a === "open") openChat(cid);
+      if (a === "open") openChat(cid);
       else if (a === "clear") clearConvo(cid);
       else if (a === "del") deleteConvo(cid);
-    };
-  })(btns[i]);
-  openSheet();
-}
-/* ---- the menu inside a chat ---- */
-function openChatMenu(){
-  if (!cur) return;
-  var c = getConvo(cur); if (!c) return;
-  var has = convoHasImages(cur);
-  var sh = $("asheet");
-  sh.innerHTML = '<div class="grip"></div>' +
-    '<div class="as-msg">' + esc(c.name) + '</div>' +
-    '<button class="as-btn" data-act="len"><span class="msr">edit</span>Reply length' +
-      '<span class="hint">' + esc(chatLen(cur).n) + '</span></button>' +
-    (c.grp ? '<button class="as-btn" data-act="members"><span class="msr">group</span>' +
-      'Name &amp; members<span class="hint">' + c.members.length + ' in this group</span></button>' : '') +
-    (has ? (IMGHIDE[cur]
-      ? '<button class="as-btn" data-act="show"><span class="msr">image</span>Show all images</button>'
-      : '<button class="as-btn" data-act="hide"><span class="msr">lock</span>Hide all images' +
-        '<span class="hint">tap any photo to reveal it again</span></button>') : '') +
-    (c.grp ? '' : '<button class="as-btn" data-act="listen"><span class="msr">volume_up</span>Listen mode' +
-      '<span class="hint">a call where they do the talking</span></button>') +
-    '<button class="as-btn" data-act="clear"><span class="msr">delete_sweep</span>' +
-      'Clear conversation<span class="hint">keeps the chat, removes every message</span></button>' +
-    '<button class="as-btn danger" data-act="del"><span class="msr">delete</span>Delete conversation</button>';
-  var btns = sh.querySelectorAll(".as-btn");
-  for (var i = 0; i < btns.length; i++) (function(b){
-    b.onclick = function(){
-      var a = b.dataset.act;
-      closeSheet();
-      if (a === "len") openLengthSheet();
-      else if (a === "members") openGroupForm(cur);
-      else if (a === "hide" || a === "show") { setImgHide(cur, a === "hide"); renderStream(); }
-      else if (a === "clear") clearConvo(cur);
-      else if (a === "del") deleteConvo(cur);
-      else if (a === "listen") { if (!CALL) startCall(cur, true); }
     };
   })(btns[i]);
   openSheet();
@@ -15085,6 +15065,9 @@ function openTimelineSheet(){
 }
 function initSettings(){
   paintLockVal();
+  $("set-len-val").textContent = chatLen().n;
+  $("set-priv-val").textContent = privOn() ? "On" : "Off";
+  document.body.classList.toggle("priv", privOn());
   spendVal();
   $("set-sub").textContent = "Version " + MY_VN + (IS_APK ? "" : " · web");
   var curWs = (S.workspaces || []).filter(function(x){ return x.id === S.activeWorkspace; })[0];
@@ -15373,7 +15356,7 @@ $("q-mem").oninput = renderMemHub;
 
 $("scene-pill").onclick = openSceneSheet;
 $("chat-back").onclick = function(){ hide("v-chat"); cur=null; renderHome(); };
-$("chat-contact").onclick = function(){ var c = getConvo(cur); if (c && !c.grp) openProfile(c.id); };
+$("chat-contact").onclick = function(){ var c = getConvo(cur); if (!c) return; if (c.grp) openContact(c.id); else openProfile(c.id); };
 $("chat-av").onclick = function(){
   if (!cur) return;
   var c = getConvo(cur);
@@ -15427,14 +15410,14 @@ $("callbar-end").onclick = function(e){ e.stopPropagation(); endCall(); };
 document.addEventListener("keydown", function(e){ if (e.key === "Escape") pocketBack(); });
 /* tap to call; hold to start a call you only listen to */
 (function(){
-  var b = $("chat-call"), t = 0, held = false;
+  var b = $("mic"), t = 0, held = false;
   function clear(){ clearTimeout(t); t = 0; }
-  b.addEventListener("pointerdown", function(){ held = false; clear(); t = setTimeout(function(){ held = true; if (cur && !CALL) { try { navigator.vibrate && navigator.vibrate(12); } catch (e) {} startCall(cur, true); } }, 480); });
+  b.addEventListener("pointerdown", function(){ held = false; clear(); t = setTimeout(function(){ held = true; if (cur && !CALL && !getConvo(cur).grp) { try { navigator.vibrate && navigator.vibrate(12); } catch (e) {} startCall(cur, true); } }, 480); });
   ["pointerup", "pointerleave", "pointercancel"].forEach(function(e){ b.addEventListener(e, clear); });
   b.addEventListener("contextmenu", function(e){ e.preventDefault(); });
-  b.onclick = function(){ if (held) { held = false; return; } if (cur) startCall(cur); };
+  b.onclick = function(){ if (held) { held = false; return; }
+    if (cur && !getConvo(cur).grp) startCall(cur); else toast("Voice calls are 1-on-1 for now"); };
 })();
-$("mic").onclick = function(){ if (cur && !getConvo(cur).grp) startCall(cur); else toast("Voice calls are 1-on-1 for now"); };
 $("send").onclick = sendCurrent;
 $("attach").onclick = function(){
   if (!cur) return;
@@ -15537,7 +15520,6 @@ $("input").addEventListener("input", renderAtBar);
 $("input").addEventListener("blur", function(){
   setTimeout(function(){ var b = $("atbar"); if (b) { b.classList.remove("on"); b.innerHTML = ""; } }, 180);
 });
-$("chat-menu").onclick = openChatMenu;
 $("mode-pill").onclick = openNowSheet;
 $("set-rel").onclick = function(){ renderRel(); show("v-rel"); };
 $("set-social").onclick = openSocialSheet;
@@ -16240,6 +16222,8 @@ $("set-wipe").onclick = function(){
   if (confirm("Erase ALL data on this device? Every profile — chats, characters, memories and pictures — will be gone for good.")) eraseEverything();
 };
 $("set-lock").onclick = openLockSheet;
+$("set-len").onclick = openLengthSheet;
+$("set-priv").onclick = function(){ setPriv(!privOn()); try { initSettings(); } catch (e) {} toast(privOn() ? "Private mode is on" : "Private mode is off"); };
 /* the views parked off to the right make the shell technically scrollable;
    a repaint under a focused field can nudge it sideways, so pin it */
 $("shell").addEventListener("scroll", function(){ if (this.scrollLeft) this.scrollLeft = 0; });
