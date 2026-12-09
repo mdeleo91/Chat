@@ -3012,6 +3012,26 @@ function openPoseSheet(){
   openPoseSheet.paint = paint;
   paint(); sh.style.maxHeight = "84vh"; sh.style.overflowY = "auto"; openSheet();
 }
+/* Step one of a guided feet picture. One picture in, the same picture out in the
+   character's style and setting: the image model holds a composition far better
+   when it edits a single picture than when it is handed three and told which
+   one is the pose. The character's own feet and skin go on in step two. */
+function tracePose(guide, ch, cb){
+  refStyleNote(ch, function(note){
+    var drawn = styleDrawn(note), fs = footShot.parts || {};
+    var prompt = "Redraw this exact picture" + (drawn ? " as an illustration" : "") + ". Keep the composition exactly as it is: the same camera angle and framing, and the same " +
+      "position of both legs, both feet, both ankles and every toe \u2014 which foot is nearer, which way each sole or top faces, how the feet overlap or touch, how the toes are held. " +
+      "Do not move, straighten, mirror or re-pose anything. " +
+      (drawn ? "Change the look: " + endStop(note) + " It is NOT a photograph. " : "") +
+      "Bare feet and legs only: no shoes or socks on the feet, no jewellery, no tattoos, no face. " +
+      (fs.nails ? "Toenails: " + fs.nails + ". " : "") +
+      (fs.scene ? "Replace the surroundings with these, fitted around the pose without changing it: " + endStop(fs.scene) + " " : "") + FOOT_ANATOMY;
+    L("img", "feet picture, step 1 of 2 \u2014 tracing the pose example \u2193\n" + prompt, true, 2500);
+    imgResponse(fetch(XAI_EDIT_URL, {method: "POST", headers: xaiHeaders(), body: JSON.stringify({model: xaiIModel(), prompt: prompt, n: 1,
+        response_format: "b64_json", aspect_ratio: "3:4", image: {url: guide, type: "image_url"}})}),
+      "pose trace", function(u){ cb(u || null); }, function(why){ L("img", "pose trace not made (" + why + ") \u2014 using the example itself as the guide", true); cb(null); });
+  });
+}
 /* picks the pose and the surroundings from what was asked for; the camera wording comes from the list above, never from the model */
 function footShot(desc, ch, cid, cb){
   var f = ch.feet = ch.feet || {}, last = f.last || [];
@@ -3032,6 +3052,7 @@ function footShot(desc, ch, cid, cb){
     }
     var nl = feetNails(ch);
     f.last = [pose.id].concat(last.filter(function(x){ return x !== pose.id; })).slice(0, 4); save();
+    footShot.parts = {nails: nl.text, scene: scene || ""};
     L("img", "feet picture: pose \u201c" + pose.n + "\u201d" + (ex ? " (example " + ex.n + " of " + ex.of + " as the guide)" : " (words only)") + ", toes " + toes.id + ", toenails " + nl.text, true);
     return FOOT_POV + (ex ? "The pose is \u201c" + pose.n + "\u201d, held exactly as the pose example shows it. " : pose.t + " ") + (toes.t ? toes.t + " " : "") + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + "Toenails: " + nl.text + ". " +
       endStop(scene || desc) + " " + FOOT_ANATOMY;
@@ -3343,7 +3364,11 @@ function photoRefPlan(o){
     (drawn ? " Those place pictures are real photographs, there only to show what the place contains: redraw the place in the " +
       "character’s art style. Their photographic look must not change the style of the picture." : "") : "";
   var sAt = o.styleAt || 1, guided = o.poseAt && nMine >= o.poseAt && !mate;
-  var lead = guided ? "Redraw reference picture " + o.poseAt + " as a new picture. Reference picture " + o.poseAt + " is the composition to keep: the same camera angle and " +
+  var lead = guided && o.traced ? "Reference picture " + o.poseAt + " is this picture, already laid out. Keep it exactly as it is: the same camera angle and framing, the same " +
+    "position of both legs, both feet, both ankles and every toe, and the same surroundings. Do not re-pose or re-frame anything. Finish it: the feet take the exact shape of this character\u2019s own" +
+    (o.feetAt ? " (reference picture " + o.feetAt + ")" : "") + ", and the skin tone, shading and line work match the character" + (nMine > 1 ? " (reference picture " + sAt + ")" : "") +
+    ". Where the words below and reference picture " + o.poseAt + " disagree about the pose, the picture wins. "
+    : guided ? "Redraw reference picture " + o.poseAt + " as a new picture. Reference picture " + o.poseAt + " is the composition to keep: the same camera angle and " +
     "framing, and the same position of both legs, both feet, both ankles and every toe \u2014 which foot is nearer, which way each sole or top faces, how the " +
     "feet overlap or touch, how the toes are held. Everything else changes: the feet become this character\u2019s own" + (o.feetAt ? " (reference picture " + o.feetAt + ")" : "") +
     ", the skin tone and art style are the character\u2019s" + (nMine > 1 ? " (reference picture " + sAt + ")" : "") + ", and the surroundings are the ones described below, fitted around that pose. " +
@@ -3356,7 +3381,7 @@ function photoRefPlan(o){
       (o.feetAt && nMine >= o.feetAt ? " Reference picture " + o.feetAt + " shows only this " + (drawn ? "character\u2019s" : "person\u2019s") +
         " own feet, for their shape only: their feet in the picture match it. It is not a second person, and its plain background, flat lighting and simple " +
         "rendering are NOT the look to copy" + (o.feetAt > 1 ? ": the shading, line work, colour and depth of the picture follow reference picture " + sAt : "") + "." : "") +
-      (o.poseAt && nMine >= o.poseAt ? " Reference picture " + o.poseAt + " shows someone else and is there for the pose and camera angle only. Take nothing else from it \u2014 not its skin tone, foot shape, " +
+      (o.poseAt && nMine >= o.poseAt && !o.traced ? " Reference picture " + o.poseAt + " shows someone else and is there for the pose and camera angle only. Take nothing else from it \u2014 not its skin tone, foot shape, " +
         "nail colour, jewellery, clothing, material, background, lighting or photographic look. The finished picture is that exact pose, drawn with this character\u2019s own feet in the art style above." : "") + locNote + (o.overridden ? "" : wxForPhoto(ch));
   return {refs: refs, faces: faces, nMine: nMine, nTheirs: nTheirs, locs: locs, text: text};
 }
@@ -3408,7 +3433,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   }
   var selfIn = feetForce || feetMix || (!isSelfie && selfShown(promptOverride != null ? promptOverride : desc, mate));
   var mine = isSelfie ? charRefs(ch, 5) : selfIn ? bodyRefs(ch, promptOverride != null ? promptOverride : desc) : [], theirs = mate ? charRefs(mate, 2) : [];
-  var bodyOnly = feetForce || (!feetMix && selfIn && !SELF_FACE.test(promptOverride != null ? promptOverride : desc)), directed = false, feetRefOn = false, feetAt = 0, poseAt = 0;
+  var bodyOnly = feetForce || (!feetMix && selfIn && !SELF_FACE.test(promptOverride != null ? promptOverride : desc)), directed = false, feetRefOn = false, feetAt = 0, poseAt = 0, poseTraced = false;
   if (feetMix) {
     mine = charRefs(ch, 2);
     if (!FEET_NOREF && ch.feet && ch.feet.ref) { mine = mine.concat([ch.feet.ref]); feetAt = mine.length; }
@@ -3421,7 +3446,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront && !directed, isMature, styleNote, isSelfie);
     var plan = photoRefPlan({ch: ch, mate: mate, mine: mine, theirs: theirs, locs: locs, locName: locName, scene: scene,
       drawn: drawn, isSelfie: isSelfie, overridden: promptOverride != null, cap: 5,
-      bodyOnly: bodyOnly, feetRef: feetRefOn, feetAt: feetAt, poseAt: poseAt, styleAt: poseAt ? 2 : 1});
+      bodyOnly: bodyOnly, feetRef: feetRefOn, feetAt: feetAt, poseAt: poseAt, styleAt: poseAt ? 2 : 1, traced: poseTraced});
     locs = plan.locs; faces = plan.faces; refs = plan.refs;
     var withRefs = plan.text;
     /* why each attempt failed, and the last prompt actually sent — so a photo
@@ -3509,8 +3534,13 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     footShot(desc, ch, cid, function(d){
       desc = d; directed = true;
       /* the example leads: the picture is a redraw of it, not a new pose that happens to have a guide attached */
-      if (footShot.guide && mine.length < 4) { mine = [footShot.guide].concat(mine); poseAt = 1; if (feetAt) feetAt++; }
-      go();
+      var g = footShot.guide;
+      if (!g || mine.length >= 4) { go(); return; }
+      if (cid) setStage(cid, "tracing the pose");
+      tracePose(g, ch, function(u){
+        mine = [u || g].concat(mine); poseAt = 1; if (feetAt) feetAt++; poseTraced = !!u;
+        go();
+      });
     });
   else if (bodyOnly && promptOverride == null && useLLM())
     directShot(desc, ch, cid, function(d){

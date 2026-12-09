@@ -1,6 +1,6 @@
 {
-  "versionCode": 363,
-  "versionName": "1.0.48",
+  "versionCode": 364,
+  "versionName": "1.0.49",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Feet pictures: a pose example now leads the request and is redrawn as the character. Troubleshooting logs: copy only the pictures, calls, memory or world part from the last hour, or just the last 15 minutes."
+  "notes": "Feet pictures with a pose example are now made in two steps: the example is redrawn on its own first to lock the pose, then the character's own feet, skin tone and art style are applied."
 }
