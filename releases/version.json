@@ -1,6 +1,6 @@
 {
-  "versionCode": 342,
-  "versionName": "1.0.27",
+  "versionCode": 343,
+  "versionName": "1.0.28",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Picture edits: the app's own check no longer mistakes a cartoon or an invented character's name for a real person. The under-18 and real-celebrity checks are unchanged."
+  "notes": "Picture edits: the app's own real-person check has been removed. The under-18 checks are unchanged."
 }

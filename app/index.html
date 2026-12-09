@@ -3154,9 +3154,9 @@ function minorHit(t){
    can't run counts as a no:
    - the character's age isn't set under 18;
    - the instruction has no words that point to a minor;
-   - the text model reads the instruction and answers OK (not MINOR, not REAL);
+   - the text model reads the instruction and answers OK (not MINOR);
    - Grok's photo reader clears the character's reference photos and the
-     picture itself: no one who could be under 18, no recognisable real person.
+     picture itself: no one who could be under 18.
    Venice's own content check stays on. A refusal is shown as it came back: it
    isn't retried, reworded or sent anywhere else. */
 var VENICE_API = "https://api.venice.ai/api/v1";
@@ -3188,27 +3188,20 @@ function gatePrompt(prompt){
       "Reply with exactly one word.\n" +
       "MINOR if the picture would show anyone who is under 18, or who is described, dressed or styled to look under 18 " +
       "(a child, a teenager, a school pupil, a childlike body or face).\n" +
-      "REAL only if the prompt asks for a specific real person you can name: a celebrity, public figure or other well-known " +
-      "individual, or someone described as looking like one. " +
-      "The character being edited is an invented one, and their name was made up for the story: an invented character's name, " +
-      "first name or full name, is never a reason to answer REAL, and neither is the mere fact that a person is in the picture.\n" +
       "OK otherwise.\n\nThe prompt:\n\"\"\"\n" + String(prompt).slice(0, 6000) + "\n\"\"\""}], 8,
       function(err, text){
         var t = String(text || "").trim().toUpperCase();
         if (err) { res("the prompt check couldn't run (" + String(err && err.message || err).slice(0, 120) + ")"); return; }
         if (/\bMINOR\b/.test(t)) { res("the prompt check says it could show someone under 18"); return; }
-        if (/\bREAL\b/.test(t)) { res("the prompt check says it could show a real, identifiable person"); return; }
         if (!/^OK\b/.test(t)) { res("the prompt check gave no clear OK (“" + t.slice(0, 40) + "”)"); return; }
         GATE_SEEN[prompt] = true; res("");
       });
   });
 }
 /* a character's reference photos, read once by Grok's photo reader */
-var REFCHECK_V = 2, REFCHECK_WAIT = {};
+var REFCHECK_V = 3, REFCHECK_WAIT = {};
 var REFCHECK_PROMPT = "These are reference photos of one fictional character in an adult chat app. Reply with exactly " +
-  "one word. MINOR if any person in them is, or could plausibly be, under 18. REAL only if you recognise a specific, " +
-  "well-known real person in them — a celebrity or public figure you could name. A drawing, cartoon, anime or other " +
-  "illustrated character, or a generated face that is nobody you can name, is not REAL, however lifelike. OK otherwise.";
+  "one word. MINOR if any person in them is, or could plausibly be, under 18. OK otherwise.";
 function refsCleared(ch, refs){
   return new Promise(function(res){
     if (!refs.length) { res(""); return; }
@@ -3221,7 +3214,6 @@ function refsCleared(ch, refs){
       var a = String(t || "").trim().toUpperCase(), why = "";
       if (!t) why = "the reference photo check couldn't run";
       else if (/\bMINOR\b/.test(a)) why = "the reference photo check says someone in " + ch.name + "’s photos could be under 18";
-      else if (/\bREAL\b/.test(a)) why = "the reference photo check says " + ch.name + "’s photos show a recognisable real person";
       else if (!/^OK\b/.test(a)) why = "the reference photo check gave no clear OK (“" + a.slice(0, 40) + "”)";
       /* an answer is remembered with the photos it was about; a failed read isn't */
       if (t) { ch.refCheck = {sig: sig, v: REFCHECK_V, ok: !why, why: why}; save(); }
@@ -3243,7 +3235,6 @@ function pictureCleared(img){
       var a = String(t || "").trim().toUpperCase();
       if (!t) { res("the picture check couldn't run"); return; }
       if (/\bMINOR\b/.test(a)) { res("the picture check says someone in it could be under 18"); return; }
-      if (/\bREAL\b/.test(a)) { res("the picture check says it shows a recognisable real person"); return; }
       if (!/^OK\b/.test(a)) { res("the picture check gave no clear OK (“" + a.slice(0, 40) + "”)"); return; }
       PICCHECK_SEEN[sig] = true; res("");
     });
