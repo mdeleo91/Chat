@@ -1686,8 +1686,14 @@ function L(tag, msg, now, keep){
   clearTimeout(logFlushT);
   logFlushT = setTimeout(flushLogs, 400);
 }
-function logText(){
-  return LOGS.map(function(x){
+/* kind: a list of tags to keep (empty = all); mins: only that many minutes back (0 = all) */
+function logText(kind, mins){
+  var since = mins ? Date.now() - mins * 60000 : 0;
+  var all = !mins && !(kind && kind.length), lastBoot = -1;
+  LOGS.forEach(function(x, i){ if (x.g === "boot") lastBoot = i; });
+  /* a narrowed copy still carries the newest version line, so it says which build it came from */
+  return LOGS.filter(function(x, i){ return all || i === lastBoot || ((!kind || !kind.length || kind.indexOf(x.g) >= 0) && x.t >= since); })
+    .map(function(x){
     return new Date(x.t).toISOString() + " [" + x.g + "] " + x.m;
   }).join("\n") || "(no log entries)";
 }
@@ -15875,6 +15881,10 @@ function renderLogCard(){
       '<span class="msr" style="font-size:16px">content_copy</span> Copy all</button>' +
     '<button class="btn ghost" id="log-clear" style="padding:9px 18px;font-size:13.5px">' +
       '<span class="msr" style="font-size:16px">delete_sweep</span> Clear</button></div>' +
+    '<div class="ds" style="padding-top:10px">Or copy only the part about one problem, from the last hour:</div>' +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:6px">' +
+    [["img", "Pictures"], ["call", "Calls"], ["mem,ctx", "Memory"], ["world,social,gen", "World"], ["", "Last 15 min"]].map(function(k){
+      return '<button class="lact" data-logk="' + k[0] + '">' + k[1] + '</button>'; }).join("") + '</div>' +
     '<div class="ds" style="padding-top:8px">Logs stay on this device. Attach them when reporting a problem.</div>' +
     '<div class="ds" style="padding-top:8px">' + esc(storageBrief()) + '</div>';
   var dl = card.querySelector("#log-dl");
@@ -15887,9 +15897,9 @@ function renderLogCard(){
     setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     L("logs", "downloaded");
   };
-  card.querySelector("#log-copy").onclick = function(){
-    var txt = logText();
-    var finish = function(ok){ toast(ok ? "Logs copied" : "Copy failed"); };
+  var copyLogs = function(txt){
+    var n = txt.split("\n").length;
+    var finish = function(ok){ toast(ok ? "Copied " + n + (n === 1 ? " line" : " lines") : "Copy failed"); };
     if (navigator.clipboard && navigator.clipboard.writeText)
       navigator.clipboard.writeText(txt).then(function(){ finish(true); }, function(){ finish(false); });
     else {
@@ -15899,6 +15909,9 @@ function renderLogCard(){
       ta.remove(); finish(ok);
     }
   };
+  card.querySelector("#log-copy").onclick = function(){ copyLogs(logText()); };
+  card.querySelectorAll("[data-logk]").forEach(function(b){ b.onclick = function(){
+    var k = b.dataset.logk; copyLogs(k ? logText(k.split(","), 60) : logText(null, 15)); }; });
   card.querySelector("#log-clear").onclick = function(){
     LOGS = []; try { localStorage.setItem(LOGKEY, "[]"); } catch(e){}
     renderLogCard();

@@ -1,6 +1,6 @@
 {
-  "versionCode": 362,
-  "versionName": "1.0.47",
+  "versionCode": 363,
+  "versionName": "1.0.48",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Feet pictures: a pose example now leads the request, which asks for that exact picture redrawn as the character. The written pose no longer competes with the example."
+  "notes": "Feet pictures: a pose example now leads the request and is redrawn as the character. Troubleshooting logs: copy only the pictures, calls, memory or world part from the last hour, or just the last 15 minutes."
 }
