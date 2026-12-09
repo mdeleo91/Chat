@@ -1,6 +1,6 @@
 {
-  "versionCode": 352,
-  "versionName": "1.0.37",
+  "versionCode": 353,
+  "versionName": "1.0.38",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Shared memories: when a character tells you they are with another character, what happened there is also saved to the other one's memory. Close body pictures are now the camera's own view, with no phone and no outside view of the person."
+  "notes": "Feet pictures: each character can have their own feet description, toenail colour and feet reference picture (in the character editor). Pictures of their feet use those, with a set of fixed poses that vary from one picture to the next."
 }
