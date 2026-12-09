@@ -1,6 +1,6 @@
 {
-  "versionCode": 349,
-  "versionName": "1.0.34",
+  "versionCode": 350,
+  "versionName": "1.0.35",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "A photo that shows the character themselves (feet, hands, an outfit) now uses their reference pictures, so it is the same person as in their selfies."
+  "notes": "Close pictures of a character's own body (feet, hands, legs) are now set up from what was asked for in the chat: where the camera is, what fills the frame, and what is around it. The place photo is no longer used for these shots."
 }
