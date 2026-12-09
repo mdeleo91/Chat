@@ -3497,6 +3497,21 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
       bodyOnly: bodyOnly, feetRef: feetRefOn, feetAt: feetAt, poseAt: poseAt, styleAt: poseAt ? 2 : 1, traced: poseTraced});
     locs = plan.locs; faces = plan.faces; refs = plan.refs;
     var withRefs = plan.text;
+    /* Step two with several pictures is a new picture: twice it threw the traced pose away and drew two feet
+       from above. Editing ONE picture is what held the pose in step one, so the finish is the same kind of
+       request: the trace alone, and only its colouring changes. */
+    if (poseTraced && traceUrl) {
+      var fp = footShot.parts || {};
+      refs = [traceUrl]; locs = []; faces = 0;
+      withRefs = "Keep this picture exactly as it is. Every outline stays where it is: the camera angle and framing, the position of the legs, " +
+        "the feet and every toe, which side of each foot shows, the clothing and the surroundings. Do not redraw, re-pose, straighten or turn anything, " +
+        "and do not add or remove anything: no extra foot, no extra toes, no toenails where none show now. " +
+        "Change only the colouring and finish of what is already there. " + (fp.skin || "") +
+        "Shade the skin with depth: soft gradients, warm light, real shadow, a gentle highlight, not one flat colour. " +
+        (drawn ? "The finish is this: " + endStop(styleNote) + " It is NOT a photograph. " : "") +
+        (fp.nails ? "Any toenail already visible: " + fp.nails + ". " : "");
+      L("img", "feet picture, step 2 of 2 \u2014 finishing the traced picture on its own: only its colouring changes", true);
+    }
     /* why each attempt failed, and the last prompt actually sent — so a photo
        that never arrives leaves one entry saying why and what was asked,
        instead of a bare "gave up" far below the prompt it was about */
@@ -3592,7 +3607,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
         /* Their feet reference shows two feet from above. Handed to step two beside a traced pose, it is the
            picture that step redraws: a traced sole came back as the tops of both feet. With a trace, the shape
            of their feet comes from the words and the pose from the trace alone. */
-        if (u && feetAt) { mine = mine.filter(function(x, i){ return i !== feetAt - 1; }); feetAt = 0; L("img", "feet picture, step 2 of 2 \u2014 their feet reference is left out so the traced pose is the only feet in view", true); }
+        if (u && feetAt) { mine = mine.filter(function(x, i){ return i !== feetAt - 1; }); feetAt = 0; }
         mine = [u || g].concat(mine); poseAt = 1; if (feetAt) feetAt++; poseTraced = !!u; traceUrl = u || "";
         go();
       });

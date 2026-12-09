@@ -1,6 +1,6 @@
 {
-  "versionCode": 368,
-  "versionName": "1.0.53",
+  "versionCode": 369,
+  "versionName": "1.0.54",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Feet pictures: the second step no longer redraws the pose from the character's feet reference, the skin tone is now actually applied, and the traced working picture stays out of their photos."
+  "notes": "Feet pictures with a pose example: the second step now finishes the traced picture on its own, changing only its colouring, so the traced pose is no longer redrawn."
 }
