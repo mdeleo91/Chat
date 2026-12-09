@@ -1,6 +1,6 @@
 {
-  "versionCode": 357,
-  "versionName": "1.0.42",
+  "versionCode": 358,
+  "versionName": "1.0.43",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Feet pictures come in two kinds now: feet only, as the camera's own view, and pictures that show the character with their feet in them (a foot selfie, a pose). Both use their feet reference and nail polish."
+  "notes": "Feet pictures: the pose and the surroundings now have to agree (no more feet resting on top of a desk they are meant to be under), and the art style comes from the character's own picture, not the plain feet reference."
 }

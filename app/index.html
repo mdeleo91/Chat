@@ -2830,7 +2830,8 @@ var SELFIE_POV = "seen through the phone's own front camera — the viewer IS th
    whose camera wording is known to work, and the nail colour carried from
    one picture to the next. */
 var FEET_RX = /\b(feet|foot|toes?|toenails?|soles?|barefoot|pedicure)\b/i, FEET_NOREF = false;
-var FOOT_ANATOMY = "Each foot has exactly five toes in natural proportion, the big toe on the inner side, one left foot and one right foot.";
+var FOOT_ANATOMY = "Each foot has exactly five toes in natural proportion, the big toe on the inner side, one left foot and one right foot. " +
+  "The legs and feet are in one physically possible position, resting on a single surface: they never pass through, hang over or bend around furniture.";
 var FOOT_POV = "This is the photograph itself, seen through the lens \u2014 the viewer IS the camera. It is NOT a picture of someone taking a photo: " +
   "no phone anywhere in the frame, no hands holding a phone, no view of the person from across the room. Feet and as much leg as the view below gives; no face, no torso. ";
 var FOOT_POSES = [
@@ -2938,11 +2939,14 @@ function footShot(desc, ch, cid, cb){
     (last.length ? "Used in their last pictures, so avoid unless the chat asks for it again: " + last.join(", ") + "\n" : "") +
     "Toenails as they are now: " + feetNails(ch).text + "\n\n" +
     "Reply with exactly three lines:\n" +
-    "POSE: the one id that best matches what was asked for; if nothing specific was asked, one not used lately that suits where they are\n" +
+    "POSE: the one id that best matches what was asked for; if nothing specific was asked, one not used lately that suits where they are. " +
+    "Under a desk or table with shoes off, the feet are on the floor: use down, stretched, soles, toes or shoe, never crossed.\n" +
     "NAILS: \u201csame\u201d, unless the chat or caption says they have just painted their toenails a new colour (then that colour) or taken the polish off (then \u201cnone\u201d)\n" +
     "SCENE: one sentence, under 35 words, of what is around and on the feet (ignore anything in the caption about their face, hair, upper body or phone: none of that is in this picture) \u2014 the surface they rest on, what would really be in view from " +
     "there (under a desk: its underside, chair legs, a bag), bare or in socks or sandals as asked, any anklet or shoes lying beside them. Bare " +
-    "feet when the chat asked for shoes off. No phone, no camera, no face, no other people, and no view that could not be seen from that spot."}], 200,
+    "feet when the chat asked for shoes off. No phone, no camera, no face, no other people, and no view that could not be seen from that spot. " +
+    "The scene must agree with the pose: in crossed the feet rest up on one named surface (the desk top, a chair, the arm of a couch) and nothing is " +
+    "\u201cunder\u201d it; in every other pose the feet are on the floor or on what they sit or lie on, and a desk or table is only seen from beneath, above and behind the feet."}], 200,
     function(err, text){
       if (done) return; done = true; clearTimeout(t);
       var g = function(k){ var m = String(text || "").match(new RegExp(k + "\\s*:\\s*(.+)", "i")); return m ? m[1].replace(/[\u201c\u201d"]/g, "").trim() : ""; };
@@ -3231,7 +3235,8 @@ function photoRefPlan(o){
         (drawn ? "character\u2019s" : "person\u2019s") + " skin tone, build and art style; do not add their face or the rest of their body unless the description says so." +
         (o.feetRef ? " Reference picture 1 shows this " + (drawn ? "character\u2019s" : "person\u2019s") + " own feet: keep exactly that shape, width, arch, toe lengths and proportions, seen from the new angle described. Do not copy its plain background or its framing." : "") : "") +
       (o.feetAt && nMine >= o.feetAt ? " Reference picture " + o.feetAt + " shows only this " + (drawn ? "character\u2019s" : "person\u2019s") +
-        " own feet, for their shape: their feet in the picture match it. It is not a second person and its plain background is not part of the scene." : "") + locNote + (o.overridden ? "" : wxForPhoto(ch));
+        " own feet, for their shape only: their feet in the picture match it. It is not a second person, and its plain background, flat lighting and simple " +
+        "rendering are NOT the look to copy" + (o.feetAt > 1 ? ": the shading, line work, colour and depth of the picture follow reference picture 1" : "") + "." : "") + locNote + (o.overridden ? "" : wxForPhoto(ch));
   return {refs: refs, faces: faces, nMine: nMine, nTheirs: nTheirs, locs: locs, text: text};
 }
 /* Grok won't paint nudity, so a nude picture is dressed in a micro bikini
@@ -3377,7 +3382,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   if (feetShot && !FEET_NOREF && ch.feet && ch.feet.ref) {
     /* their own feet first, then one picture of them for skin tone and style */
     var styleRef = bodyRefs(ch, "")[0];
-    mine = [ch.feet.ref].concat(styleRef ? [styleRef] : []); feetRefOn = true;
+    mine = (styleRef ? [styleRef] : []).concat([ch.feet.ref]); feetAt = mine.length;
   }
   if (feetShot && promptOverride == null)
     footShot(desc, ch, cid, function(d){ desc = d; directed = true; go(); });
