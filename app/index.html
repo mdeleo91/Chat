@@ -2788,6 +2788,22 @@ function refStyleSig(ch){
   return r.length + ":" + r.reduce(function(a, u){ return a + String(u || "").length; }, 0);
 }
 var STYLE_WAIT = {};
+/* The style note leaves the character out on purpose, so nothing in words says how dark their skin is or how
+   it is lit. A picture of only their feet has no face to carry that, and comes out pale and flat without it. */
+var SKIN_PROMPT = "These are pictures of one drawn or photographed character. In one sentence of at most 30 words, say how an artist would " +
+  "paint their skin: its exact tone and depth (how light or dark), its undertone, and the colours of its highlights and shadows as they " +
+  "appear in these pictures. Only the skin. No name, no face, no clothes.";
+function skinNote(ch, cb){
+  var sig = refStyleSig(ch);
+  if (ch.skinNote !== undefined && ch.skinSig === sig) { cb(ch.skinNote); return; }
+  if (!xaiReady() || !charRefs(ch, 1).length) { cb(""); return; }
+  var done = false, t = setTimeout(function(){ if (!done) { done = true; cb(""); } }, 12000);
+  grokSee(charRefs(ch, 3), SKIN_PROMPT, 90, function(txt){
+    var note = txt ? String(txt).replace(/\s+/g, " ").trim().slice(0, 240) : "";
+    if (txt) { ch.skinNote = note; ch.skinSig = sig; save(); L("img", "skin tone read from " + ch.name + "\u2019s photos: " + note, true); }
+    if (!done) { done = true; clearTimeout(t); cb(note); }
+  });
+}
 function refStyleNote(ch, cb){
   var sig = refStyleSig(ch);
   if (ch.refStyle !== undefined && ch.refStyleV === STYLE_PROMPT_V && ch.refStyleSig === sig) { cb(ch.refStyle); return; }
@@ -3022,7 +3038,8 @@ function tracePose(guide, ch, cb){
     var prompt = "Redraw this exact picture" + (drawn ? " as an illustration" : "") + ". Keep the composition exactly as it is: the same camera angle and framing, and the same " +
       "position of both legs, both feet, both ankles and every toe \u2014 which foot is nearer, which way each sole or top faces, how the feet overlap or touch, how the toes are held. " +
       "Do not move, straighten, mirror or re-pose anything. " +
-      (drawn ? "Change the look: " + endStop(note) + " It is NOT a photograph. " : "") +
+      (drawn ? "Change the look: " + endStop(note) + " It is NOT a photograph. Skin is shaded with depth \u2014 soft gradients, warm light, real shadow \u2014 not filled with one flat colour. " : "") +
+      (fs.skin || "") +
       "Feet and legs only: no shoes or socks on the feet, no jewellery, no tattoos, no face. The clothing in this picture is NOT kept: " +
       (fs.wear ? fs.wear : "the legs are bare. ") +
       "Each foot keeps showing the side it shows now: a sole stays a sole, the top of a foot stays the top. Never turn a foot over to show its toenails. " +
@@ -3051,7 +3068,9 @@ function poseAsked(text){
   return "";
 }
 /* picks the pose and the surroundings from what was asked for; the camera wording comes from the list above, never from the model */
-function footShot(desc, ch, cid, cb){
+function footShot(desc, ch, cid, cb){ skinNote(ch, function(skin){ footShot1(desc, ch, cid, cb, skin); }); }
+function footShot1(desc, ch, cid, cb, skin){
+  var skinLine = skin ? "Their skin: " + endStop(skin) + " Exactly that depth of tone, no lighter and no more orange. " : "";
   var f = ch.feet = ch.feet || {}, last = f.last || [];
   var mineSaid = (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-4).map(function(m){ return m.text; }).join(" ");
   var asked = poseAsked(mineSaid), askedBy = asked ? "you asked for it" : "";
@@ -3077,9 +3096,9 @@ function footShot(desc, ch, cid, cb){
     f.last = [pose.id].concat(last.filter(function(x){ return x !== pose.id; })).slice(0, 4); save();
     var wearLine = wear ? "What they have on today: " + endStop(wear) + " Only the part of it that this view would show appears, on the legs: under shorts, a skirt or a dress the legs are bare. " +
       "The feet are bare unless the surroundings below say otherwise. " : "";
-    footShot.parts = {nails: nl.text, scene: scene || "", wear: wearLine};
+    footShot.parts = {nails: nl.text, scene: scene || "", wear: wearLine, skin: skinLine};
     L("img", "feet picture: pose \u201c" + pose.n + "\u201d" + (ex ? " (example " + ex.n + " of " + ex.of + " as the guide)" : " (words only)") + ", toes " + toes.id + ", toenails " + nl.text, true);
-    return FOOT_POV + (ex ? "The pose is \u201c" + pose.n + "\u201d, held exactly as the pose example shows it. " : pose.t + " ") + (toes.t ? toes.t + " " : "") + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + "Toenails" + (ex ? ", only wherever a nail can actually be seen from this angle" : "") + ": " + nl.text + ". " + wearLine +
+    return FOOT_POV + (ex ? "The pose is \u201c" + pose.n + "\u201d, held exactly as the pose example shows it. " : pose.t + " ") + (toes.t ? toes.t + " " : "") + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + skinLine + "Toenails" + (ex ? ", only wherever a nail can actually be seen from this angle" : "") + ": " + nl.text + ". " + wearLine +
       endStop(scene || desc) + " " + FOOT_ANATOMY;
   }
   if (!useLLM()) { cb(build("", "", "")); return; }
@@ -3390,14 +3409,16 @@ function photoRefPlan(o){
     (drawn ? " Those place pictures are real photographs, there only to show what the place contains: redraw the place in the " +
       "character’s art style. Their photographic look must not change the style of the picture." : "") : "";
   var sAt = o.styleAt || 1, guided = o.poseAt && nMine >= o.poseAt && !mate;
+  var sEnd = o.feetAt ? Math.max(sAt, o.feetAt - 1) : sAt;
+  var sLbl = sEnd > sAt ? "reference pictures " + sAt + (sEnd === sAt + 1 ? " and " : " to ") + sEnd : "reference picture " + sAt;
   var lead = guided && o.traced ? "Reference picture " + o.poseAt + " is this picture, already laid out. Keep it exactly as it is: the same camera angle and framing, the same " +
     "position of both legs, both feet, both ankles and every toe, and the same surroundings. Do not re-pose or re-frame anything. Each foot keeps showing the side it shows there: a sole stays a sole, the top of a foot stays the top. Finish it: the feet take the size, width, toe lengths and proportions of this character\u2019s own" +
-    (o.feetAt ? " (reference picture " + o.feetAt + ", which shows them from above: take their shape from it, never its angle, and do not turn the feet toward that view)" : "") + ", and the skin tone, shading and line work match the character" + (nMine > 1 ? " (reference picture " + sAt + ")" : "") +
-    ". Where the words below and reference picture " + o.poseAt + " disagree about the pose, the picture wins. "
+    (o.feetAt ? " (reference picture " + o.feetAt + ", which shows them from above: take their shape from it, never its angle, and do not turn the feet toward that view)" : "") + ". Then re-render the whole picture: reference picture " + o.poseAt + " is a flat draft, and its colouring is not kept. The skin tone and its depth, the shading, the light and the " +
+    "line work are those of the character" + (nMine > 1 ? " in " + sLbl : "") + " \u2014 the same darkness of skin, the same soft modelling, the same finish, as if it were one more picture from that set. Where the words below and reference picture " + o.poseAt + " disagree about the pose, the picture wins. "
     : guided ? "Redraw reference picture " + o.poseAt + " as a new picture. Reference picture " + o.poseAt + " is the composition to keep: the same camera angle and " +
     "framing, and the same position of both legs, both feet, both ankles and every toe \u2014 which foot is nearer, which way each sole or top faces, how the " +
     "feet overlap or touch, how the toes are held. Everything else changes: the feet become this character\u2019s own" + (o.feetAt ? " (reference picture " + o.feetAt + ")" : "") +
-    ", the skin tone and art style are the character\u2019s" + (nMine > 1 ? " (reference picture " + sAt + ")" : "") + ", and the surroundings are the ones described below, fitted around that pose. " +
+    ", the skin tone and art style are the character\u2019s" + (nMine > 1 ? " (" + sLbl + ")" : "") + ", and the surroundings are the ones described below, fitted around that pose. " +
     "Where the words below and reference picture " + o.poseAt + " disagree about the pose, the picture wins. " : "";
   var text = lead + (mate ? who + "The scene: " : guided ? "" : faces ? "The same " + (drawn ? "character, in the same art style," : "person") + " as in the " + (locs.length ? "first " + (faces > 1 ? faces + " reference photos" : "reference photo")
       : "reference photo" + (faces > 1 ? "s" : "")) + ", in this pose and scene: " : "") + scene +
@@ -3406,7 +3427,7 @@ function photoRefPlan(o){
         (o.feetRef ? " Reference picture 1 shows this " + (drawn ? "character\u2019s" : "person\u2019s") + " own feet: keep exactly that shape, width, arch, toe lengths and proportions, seen from the new angle described. Do not copy its plain background or its framing." : "") : "") +
       (o.feetAt && nMine >= o.feetAt ? " Reference picture " + o.feetAt + " shows only this " + (drawn ? "character\u2019s" : "person\u2019s") +
         " own feet, for their shape only: their feet in the picture match it. It is not a second person, and its plain background, flat lighting and simple " +
-        "rendering are NOT the look to copy" + (o.feetAt > 1 ? ": the shading, line work, colour and depth of the picture follow reference picture " + sAt : "") + "." : "") +
+        "rendering are NOT the look to copy" + (o.feetAt > 1 ? ": the shading, line work, skin colour and depth of the picture follow " + sLbl : "") + "." : "") +
       (o.poseAt && nMine >= o.poseAt && !o.traced ? " Reference picture " + o.poseAt + " shows someone else and is there for the pose and camera angle only. Take nothing else from it \u2014 not its skin tone, foot shape, " +
         "nail colour, jewellery, clothing, material, background, lighting or photographic look. The finished picture is that exact pose, drawn with this character\u2019s own feet in the art style above." : "") + locNote + (o.overridden ? "" : wxForPhoto(ch));
   return {refs: refs, faces: faces, nMine: nMine, nTheirs: nTheirs, locs: locs, text: text};
@@ -3555,8 +3576,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   var feetShot = feetForce || (bodyOnly && FEET_RX.test(promptOverride != null ? promptOverride : desc) && !/\bmirror\b/i.test(desc || ""));
   if (feetShot && !FEET_NOREF && ch.feet && ch.feet.ref) {
     /* their own feet first, then one picture of them for skin tone and style */
-    var styleRef = bodyRefs(ch, "")[0];
-    mine = (styleRef ? [styleRef] : []).concat([ch.feet.ref]); feetAt = mine.length;
+    mine = bodyRefs(ch, "").slice(0, 2).concat([ch.feet.ref]); feetAt = mine.length;
   }
   if (feetShot && promptOverride == null)
     footShot(desc, ch, cid, function(d){

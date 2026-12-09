@@ -1,6 +1,6 @@
 {
-  "versionCode": 366,
-  "versionName": "1.0.51",
+  "versionCode": 367,
+  "versionName": "1.0.52",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Feet pictures: a sole stays a sole (the nail colour no longer turns the feet over), and the traced pose is kept as a second version of the picture so both steps can be seen."
+  "notes": "Feet pictures: closer to the character's art style. Their skin tone is read from their pictures and stated in the request, two of their pictures set the style, and the finished picture is re-rendered to match them."
 }
