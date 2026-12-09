@@ -3027,7 +3027,7 @@ function footShot(desc, ch, cid, cb){
     var nl = feetNails(ch);
     f.last = [pose.id].concat(last.filter(function(x){ return x !== pose.id; })).slice(0, 4); save();
     L("img", "feet picture: pose \u201c" + pose.n + "\u201d" + (ex ? " (example " + ex.n + " of " + ex.of + " as the guide)" : " (words only)") + ", toes " + toes.id + ", toenails " + nl.text, true);
-    return FOOT_POV + pose.t + " " + (toes.t ? toes.t + " " : "") + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + "Toenails: " + nl.text + ". " +
+    return FOOT_POV + (ex ? "The pose is \u201c" + pose.n + "\u201d, held exactly as the pose example shows it. " : pose.t + " ") + (toes.t ? toes.t + " " : "") + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + "Toenails: " + nl.text + ". " +
       endStop(scene || desc) + " " + FOOT_ANATOMY;
   }
   if (!useLLM()) { cb(build("", "", "")); return; }
@@ -3045,11 +3045,11 @@ function footShot(desc, ch, cid, cb){
     (last.length ? "Used in their last pictures, so avoid unless the chat asks for it again: " + last.join(", ") + "\n" : "") +
     "Toenails as they are now: " + feetNails(ch).text + "\n\n" +
     "Reply with exactly four lines:\n" +
-    "POSE: the one id that best matches what was asked for; if nothing specific was asked, one not used lately that suits where they are, preferring one that has example pictures. " +
+    "POSE: the one id that best matches what was asked for in the chat, or failing that the view the caption itself describes; if nothing specific was asked, one not used lately that suits where they are, preferring one that has example pictures. " +
     "Under a desk or table with shoes off, the feet are on the floor: use down, stretched, soles, toes or shoe, never crossed.\n" +
     "NAILS: \u201csame\u201d, unless the chat or caption says they have just painted their toenails a new colour (then that colour) or taken the polish off (then \u201cnone\u201d)\n" +
     "TOES: the one word from the list that fits what was asked for or the mood of the chat (playful, teasing, lazy, showing off); vary it, and use relaxed only when nothing else fits\n" +
-    "SCENE: one sentence, under 35 words, of what is around and on the feet (ignore anything in the caption about their face, hair, upper body or phone: none of that is in this picture) \u2014 the surface they rest on, what would really be in view from " +
+    "SCENE: one sentence, under 35 words, of what is around and on the feet, never how the feet, soles or toes are positioned or which way they face (the pose covers that) (ignore anything in the caption about their face, hair, upper body or phone: none of that is in this picture) \u2014 the surface they rest on, what would really be in view from " +
     "there (under a desk: its underside, chair legs, a bag), bare or in socks or sandals as asked, any anklet or shoes lying beside them. Bare " +
     "feet when the chat asked for shoes off. No phone, no camera, no face, no other people, and no view that could not be seen from that spot. " +
     "The scene must agree with the pose: in crossed the feet rest up on one named surface (the desk top, a chair, the arm of a couch) and nothing is " +
@@ -3336,17 +3336,22 @@ function photoRefPlan(o){
     "any people who appear in it." +
     (drawn ? " Those place pictures are real photographs, there only to show what the place contains: redraw the place in the " +
       "character’s art style. Their photographic look must not change the style of the picture." : "") : "";
-  var text = (mate ? who + "The scene: " : faces ? "The same " + (drawn ? "character, in the same art style," : "person") + " as in the " + (locs.length ? "first " + (faces > 1 ? faces + " reference photos" : "reference photo")
+  var sAt = o.styleAt || 1, guided = o.poseAt && nMine >= o.poseAt && !mate;
+  var lead = guided ? "Redraw reference picture " + o.poseAt + " as a new picture. Reference picture " + o.poseAt + " is the composition to keep: the same camera angle and " +
+    "framing, and the same position of both legs, both feet, both ankles and every toe \u2014 which foot is nearer, which way each sole or top faces, how the " +
+    "feet overlap or touch, how the toes are held. Everything else changes: the feet become this character\u2019s own" + (o.feetAt ? " (reference picture " + o.feetAt + ")" : "") +
+    ", the skin tone and art style are the character\u2019s" + (nMine > 1 ? " (reference picture " + sAt + ")" : "") + ", and the surroundings are the ones described below, fitted around that pose. " +
+    "Where the words below and reference picture " + o.poseAt + " disagree about the pose, the picture wins. " : "";
+  var text = lead + (mate ? who + "The scene: " : guided ? "" : faces ? "The same " + (drawn ? "character, in the same art style," : "person") + " as in the " + (locs.length ? "first " + (faces > 1 ? faces + " reference photos" : "reference photo")
       : "reference photo" + (faces > 1 ? "s" : "")) + ", in this pose and scene: " : "") + scene +
       (o.bodyOnly && faces ? " Only what the description names is in the frame. The reference pictures are there for this " +
         (drawn ? "character\u2019s" : "person\u2019s") + " skin tone, build and art style; do not add their face or the rest of their body unless the description says so." +
         (o.feetRef ? " Reference picture 1 shows this " + (drawn ? "character\u2019s" : "person\u2019s") + " own feet: keep exactly that shape, width, arch, toe lengths and proportions, seen from the new angle described. Do not copy its plain background or its framing." : "") : "") +
       (o.feetAt && nMine >= o.feetAt ? " Reference picture " + o.feetAt + " shows only this " + (drawn ? "character\u2019s" : "person\u2019s") +
         " own feet, for their shape only: their feet in the picture match it. It is not a second person, and its plain background, flat lighting and simple " +
-        "rendering are NOT the look to copy" + (o.feetAt > 1 ? ": the shading, line work, colour and depth of the picture follow reference picture 1" : "") + "." : "") +
-      (o.poseAt && nMine >= o.poseAt ? " Reference picture " + o.poseAt + " is a pose guide only, and shows someone else: copy the position of the feet, ankles, legs and every toe, and the " +
-        "camera angle and framing, exactly from it. Take nothing else from it \u2014 not its skin tone, foot shape, nail colour, jewellery, clothing, " +
-        "material, background, lighting or art style. Redraw that same pose with this character\u2019s own feet, in the art style of the other reference pictures." : "") + locNote + (o.overridden ? "" : wxForPhoto(ch));
+        "rendering are NOT the look to copy" + (o.feetAt > 1 ? ": the shading, line work, colour and depth of the picture follow reference picture " + sAt : "") + "." : "") +
+      (o.poseAt && nMine >= o.poseAt ? " Reference picture " + o.poseAt + " shows someone else and is there for the pose and camera angle only. Take nothing else from it \u2014 not its skin tone, foot shape, " +
+        "nail colour, jewellery, clothing, material, background, lighting or photographic look. The finished picture is that exact pose, drawn with this character\u2019s own feet in the art style above." : "") + locNote + (o.overridden ? "" : wxForPhoto(ch));
   return {refs: refs, faces: faces, nMine: nMine, nTheirs: nTheirs, locs: locs, text: text};
 }
 /* Grok won't paint nudity, so a nude picture is dressed in a micro bikini
@@ -3410,7 +3415,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront && !directed, isMature, styleNote, isSelfie);
     var plan = photoRefPlan({ch: ch, mate: mate, mine: mine, theirs: theirs, locs: locs, locName: locName, scene: scene,
       drawn: drawn, isSelfie: isSelfie, overridden: promptOverride != null, cap: 5,
-      bodyOnly: bodyOnly, feetRef: feetRefOn, feetAt: feetAt, poseAt: poseAt});
+      bodyOnly: bodyOnly, feetRef: feetRefOn, feetAt: feetAt, poseAt: poseAt, styleAt: poseAt ? 2 : 1});
     locs = plan.locs; faces = plan.faces; refs = plan.refs;
     var withRefs = plan.text;
     /* why each attempt failed, and the last prompt actually sent — so a photo
@@ -3497,7 +3502,8 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   if (feetShot && promptOverride == null)
     footShot(desc, ch, cid, function(d){
       desc = d; directed = true;
-      if (footShot.guide && mine.length < 4) { mine = mine.concat([footShot.guide]); poseAt = mine.length; }
+      /* the example leads: the picture is a redraw of it, not a new pose that happens to have a guide attached */
+      if (footShot.guide && mine.length < 4) { mine = [footShot.guide].concat(mine); poseAt = 1; if (feetAt) feetAt++; }
       go();
     });
   else if (bodyOnly && promptOverride == null && useLLM())

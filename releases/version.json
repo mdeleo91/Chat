@@ -1,6 +1,6 @@
 {
-  "versionCode": 361,
-  "versionName": "1.0.46",
+  "versionCode": 362,
+  "versionName": "1.0.47",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Feet pose sets moved to Settings, under Characters. Fixed the Picture edits icon in Settings and removed the note under Private mode."
+  "notes": "Feet pictures: a pose example now leads the request, which asks for that exact picture redrawn as the character. The written pose no longer competes with the example."
 }
