@@ -1,6 +1,6 @@
 {
-  "versionCode": 356,
-  "versionName": "1.0.41",
+  "versionCode": 357,
+  "versionName": "1.0.42",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "A feet picture is now drawn as one even when the character tags it as a selfie, so it no longer comes out as a view of them from outside holding their phone."
+  "notes": "Feet pictures come in two kinds now: feet only, as the camera's own view, and pictures that show the character with their feet in them (a foot selfie, a pose). Both use their feet reference and nail polish."
 }

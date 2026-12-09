@@ -2893,14 +2893,21 @@ function nailsBlock(ch){
    feet and nothing of the face, or the user has just asked for a foot
    picture and the caption is about feet, shoes or legs at all. */
 var FEET_NEAR = /\b(feet|foot|toes?|toenails?|soles?|barefoot|pedicure|shoes?|sandals?|heels|socks?|legs?|under (?:the|my) (?:desk|table))\b/i;
-function feetWanted(desc, cid){
+/* asked for with the rest of them in it: a foot selfie, a foot by their face, a pose */
+var FEET_MIX = /\b(selfie|face|cheek|mouth|lips|head|you with|with you|of you\b|whole body|full.?body|body|pos(?:e|ing)|smil\w*|looking at|both)\b/i;
+/* "only": feet and nothing else, the camera's own view. "mix": their feet
+   are in a picture that also shows them. "": not about feet. What was asked
+   for comes before how the character captioned it. */
+function feetKind(desc, cid){
   var d = String(desc || "");
-  if (/\bmirror\b/i.test(d)) return false;
-  if (FEET_RX.test(d) && !SELF_FACE.test(d)) return true;
-  var asked = (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-4)
-    .some(function(m){ return /\b(foot|feet|toes?|soles?)\b/i.test(m.text); });
-  return asked && FEET_NEAR.test(d);
+  if (/\bmirror\b/i.test(d)) return FEET_RX.test(d) ? "mix" : "";
+  var ask = (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-4)
+    .filter(function(m){ return /\b(foot|feet|toes?|soles?)\b/i.test(m.text); }).pop();
+  if (ask && (FEET_RX.test(d) || FEET_NEAR.test(d) || SELF_FACE.test(d))) return FEET_MIX.test(ask.text) ? "mix" : "only";
+  if (!FEET_RX.test(d)) return "";
+  return SELF_FACE.test(d) ? "mix" : "only";
 }
+function feetWanted(desc, cid){ return feetKind(desc, cid) === "only"; }
 /* picks the pose and the surroundings from what was asked for; the camera wording comes from the list above, never from the model */
 function footShot(desc, ch, cid, cb){
   var f = ch.feet = ch.feet || {}, last = f.last || [];
@@ -3222,7 +3229,9 @@ function photoRefPlan(o){
       : "reference photo" + (faces > 1 ? "s" : "")) + ", in this pose and scene: " : "") + scene +
       (o.bodyOnly && faces ? " Only what the description names is in the frame. The reference pictures are there for this " +
         (drawn ? "character\u2019s" : "person\u2019s") + " skin tone, build and art style; do not add their face or the rest of their body unless the description says so." +
-        (o.feetRef ? " Reference picture 1 shows this " + (drawn ? "character\u2019s" : "person\u2019s") + " own feet: keep exactly that shape, width, arch, toe lengths and proportions, seen from the new angle described. Do not copy its plain background or its framing." : "") : "") + locNote + (o.overridden ? "" : wxForPhoto(ch));
+        (o.feetRef ? " Reference picture 1 shows this " + (drawn ? "character\u2019s" : "person\u2019s") + " own feet: keep exactly that shape, width, arch, toe lengths and proportions, seen from the new angle described. Do not copy its plain background or its framing." : "") : "") +
+      (o.feetAt && nMine >= o.feetAt ? " Reference picture " + o.feetAt + " shows only this " + (drawn ? "character\u2019s" : "person\u2019s") +
+        " own feet, for their shape: their feet in the picture match it. It is not a second person and its plain background is not part of the scene." : "") + locNote + (o.overridden ? "" : wxForPhoto(ch));
   return {refs: refs, faces: faces, nMine: nMine, nTheirs: nTheirs, locs: locs, text: text};
 }
 /* Grok won't paint nudity, so a nude picture is dressed in a micro bikini
@@ -3249,7 +3258,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   /* a feet picture is a feet picture whatever tag the character put on it.
      Tagged as a selfie it used to go down the selfie road: her face, the
      phone in her hand, the building behind her. */
-  var feetForce = promptOverride == null && feetWanted(desc, cid);
+  var fk = promptOverride == null ? feetKind(desc, cid) : "", feetForce = fk === "only", feetMix = fk === "mix", mixWide = false;
   if (feetForce && (isSelfie || isFront)) { L("img", "this is a feet picture, so it is drawn as one, not as a " + (isSelfie ? "selfie" : "front-camera shot"), true); isSelfie = false; isFront = false; }
   var mates = promptOverride != null || feetForce ? [] : photoMates(ch, desc), mate = mates[0] || null;
   /* hard stops before anything is sent: a character set under 18, or words that point to a minor */
@@ -3262,9 +3271,22 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   /* a "photo" can still be of the sender — their feet under a desk, their
      outfit, their hand holding a cup. Without their own reference pictures
      that body belongs to whoever the image model invents. */
-  var selfIn = feetForce || (!isSelfie && selfShown(promptOverride != null ? promptOverride : desc, mate));
+  if (feetMix) {
+    /* their feet in a picture that also shows them: a selfie's close framing would cut the feet off */
+    L("img", "their feet are in this picture along with them", true);
+    if (isSelfie) mixWide = true;
+    isSelfie = false; isFront = false;
+    var fn = feetNails(ch);
+    desc = (mixWide && !/\bmirror\b/i.test(desc) ? "A picture they took of themselves, the phone propped up or held out far enough to show everything described; the phone itself is not in the picture. " : "") +
+      endStop(desc) + (ch.feet && ch.feet.desc ? " Their feet: " + endStop(ch.feet.desc) : "") + " Toenails: " + fn.text + ". " + FOOT_ANATOMY;
+  }
+  var selfIn = feetForce || feetMix || (!isSelfie && selfShown(promptOverride != null ? promptOverride : desc, mate));
   var mine = isSelfie ? charRefs(ch, 5) : selfIn ? bodyRefs(ch, promptOverride != null ? promptOverride : desc) : [], theirs = mate ? charRefs(mate, 2) : [];
-  var bodyOnly = feetForce || (selfIn && !SELF_FACE.test(promptOverride != null ? promptOverride : desc)), directed = false, feetRefOn = false;
+  var bodyOnly = feetForce || (!feetMix && selfIn && !SELF_FACE.test(promptOverride != null ? promptOverride : desc)), directed = false, feetRefOn = false, feetAt = 0;
+  if (feetMix) {
+    mine = charRefs(ch, 2);
+    if (!FEET_NOREF && ch.feet && ch.feet.ref) { mine = mine.concat([ch.feet.ref]); feetAt = mine.length; }
+  }
   if (selfIn) L("img", "this photo shows " + ch.name.split(/\s+/)[0] + " — " + (mine.length ? mine.length + " of their reference pictures sent" : "they have no reference pictures, so it is drawn from words"), true);
   var refs = mine, faces = refs.length, locs = [], locName = "";
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
@@ -3273,7 +3295,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront && !directed, isMature, styleNote, isSelfie);
     var plan = photoRefPlan({ch: ch, mate: mate, mine: mine, theirs: theirs, locs: locs, locName: locName, scene: scene,
       drawn: drawn, isSelfie: isSelfie, overridden: promptOverride != null, cap: 5,
-      bodyOnly: bodyOnly, feetRef: feetRefOn});
+      bodyOnly: bodyOnly, feetRef: feetRefOn, feetAt: feetAt});
     locs = plan.locs; faces = plan.faces; refs = plan.refs;
     var withRefs = plan.text;
     /* why each attempt failed, and the last prompt actually sent — so a photo
