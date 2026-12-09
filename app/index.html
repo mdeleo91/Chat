@@ -670,6 +670,36 @@
   .ldate small{display:block;font-size:9.5px;font-weight:800;letter-spacing:.6px;color:var(--danger)}
   .ldate b{display:block;font-size:17px;font-weight:800;line-height:1.1}
   .lempty{padding:14px 12px;font-size:13px;color:var(--mist);text-align:center}
+  .ft-top{display:flex;gap:14px;align-items:stretch;margin-top:10px}
+  .ft-ref{position:relative;width:96px;height:96px;flex-shrink:0}
+  .ft-ref img{width:100%;height:100%;object-fit:cover;border-radius:16px;display:block;cursor:zoom-in}
+  .ft-ref .rx{position:absolute;top:-7px;right:-7px;width:24px;height:24px;border-radius:50%;border:none;background:var(--ink);color:var(--surface);
+    display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .ft-ref .ft-add{width:100%;height:100%;border-radius:16px;border:2px dashed var(--line);background:none;color:var(--mist);font:inherit;
+    font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;line-height:1.2}
+  .ft-ref .ft-add .msr{font-size:22px}
+  .ft-stat{flex:1;min-width:0;background:var(--card2);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;justify-content:center;gap:7px}
+  .ft-nails{display:flex;align-items:flex-end;gap:5px;height:26px}
+  .ft-nail{border-radius:46% 46% 38% 38% / 62% 62% 32% 32%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+  .ft-stat b{font-size:14.5px;line-height:1.2;text-transform:capitalize}
+  .ft-stat span{font-size:12px;color:var(--mist);line-height:1.3}
+  .ft-bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+  .ft-bar i{display:block;height:100%;background:var(--acc);border-radius:2px}
+  .ft-sub{font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--mist);margin:16px 0 7px}
+  .ft-sub span{font-weight:500;text-transform:none;letter-spacing:0;margin-left:6px}
+  .lfield .seg{background:var(--card2);border:0}
+  .ft-dots{display:flex;gap:9px;overflow-x:auto;padding:3px 2px 6px;scrollbar-width:none}
+  .ft-dots::-webkit-scrollbar{display:none}
+  .ft-dot{width:34px;height:34px;border-radius:50%;flex-shrink:0;border:0;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14);position:relative;
+    display:flex;align-items:center;justify-content:center;color:var(--mist)}
+  .ft-dot.on{outline:2.5px solid var(--acc);outline-offset:2.5px}
+  .ft-dot.bare{background:var(--card2)}
+  .ft-chips{display:flex;flex-wrap:wrap;gap:7px}
+  .ft-chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:none;color:var(--ink);font:inherit;font-size:12.5px;
+    font-weight:600;border-radius:999px;padding:5px 11px 5px 6px;cursor:pointer;text-transform:capitalize}
+  .ft-chip i{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
+  .ft-chip.on{background:var(--acc-soft);border-color:transparent;color:var(--acc-deep)}
+  .ft-chip.add{padding-left:9px;color:var(--mist)}
   .lacts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
   .lact{display:inline-flex;align-items:center;gap:5px;border:none;background:var(--acc-soft);
     color:var(--acc-deep);font-family:inherit;font-size:13px;font-weight:700;border-radius:999px;
@@ -1396,27 +1426,25 @@ div.vpick{justify-content:center}
         <div class="phint">One picture per slot, of {{char}} alone. These decide how they look in every picture; the two face slots matter most and are the only ones used when they appear in someone else's photo. A whole character sheet works poorly here — crop single poses out of it. Fictional or AI-generated only — never a real person.</div>
         <div class="refrow" id="nc-refs"></div></div>
       <input type="file" accept="image/*" id="nc-ref-file" style="display:none">
-      <div class="field"><label>FEET</label>
-        <div class="phint">Used for every picture of their feet, so they stay the same from one picture to the next and differ from everyone else's.</div>
+      <div class="field lfield"><label>FEET</label>
+        <div class="phint">How their feet look in every picture: the same shape each time, and their own.</div>
+        <div class="ft-top">
+          <div id="nc-feet-ref"></div>
+          <div class="ft-stat" id="nc-feet-stat"></div>
+        </div>
+        <div class="lacts"><button class="lact" id="nc-feet-draw"><span class="msr">image</span>Draw a reference from the shape</button></div>
+        <div class="ft-sub">Shape</div>
         <textarea id="nc-feet" rows="3" placeholder="e.g. Small, narrow feet, US size 6. High arches, slim ankles. Second toe a little longer than the big toe, short rounded nails."></textarea>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:8px">
-          <button class="btn ghost" id="nc-feet-write" style="padding:9px 16px;font-size:13px">Write it for me</button></div>
-        <label style="margin-top:12px">TOENAIL POLISH</label>
-        <div class="phint">Polish wears with the story clock: fresh, then worn at the tips, then chipped, until they repaint in a new colour.</div>
-        <select id="nc-feet-every" style="margin-top:8px">
-          <option value="0">Doesn't paint them</option><option value="7">Repaints every week</option>
-          <option value="14">Repaints every 2 weeks</option><option value="21">Repaints every 3 weeks</option>
-          <option value="30">Repaints once a month</option></select>
-        <label style="margin-top:12px">COLOURS THEY LIKE</label>
-        <input id="nc-feet-colours" placeholder="e.g. red, black, pale pink — empty for any">
-        <label style="margin-top:12px">COLOUR ON NOW</label>
-        <input id="nc-feet-polish" placeholder="Empty lets them choose">
-        <div class="phint" id="nc-feet-state" style="padding-top:6px"></div>
-        <label style="margin-top:12px">FEET REFERENCE PICTURE</label>
-        <div class="phint">One clear picture of both bare feet. This is what keeps the shape the same every time.</div>
-        <div class="refrow" id="nc-feet-ref"></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:8px">
-          <button class="btn ghost" id="nc-feet-draw" style="padding:9px 16px;font-size:13px">Draw one from the description</button></div></div>
+        <div class="lacts"><button class="lact" id="nc-feet-write"><span class="msr">auto_awesome</span>Write it with AI</button></div>
+        <div class="ft-sub">Repaints their toenails</div>
+        <div class="seg" id="nc-feet-seg"></div>
+        <div class="ft-sub">On now <span>tap a colour for a fresh coat</span></div>
+        <div class="ft-dots" id="nc-feet-now"></div>
+        <div class="ft-sub">Colours they pick from <span id="nc-feet-likes-hint"></span></div>
+        <div class="ft-chips" id="nc-feet-likes"></div>
+        <select id="nc-feet-every" hidden><option value="0"></option><option value="7"></option><option value="14"></option><option value="21"></option><option value="30"></option></select>
+        <input id="nc-feet-colours" type="hidden"><input id="nc-feet-polish" type="hidden"><div id="nc-feet-state" hidden></div>
+</div>
       <input type="file" accept="image/*" id="nc-feet-file" style="display:none">
       <div class="field lfield"><label>STYLE &amp; WARDROBE</label>
         <div class="phint">How {{char}} dresses. Their wardrobe is written from this and the outfit in their reference pictures, and what they wear follows their day: sleepwear at night and first thing, clothes that fit what they're doing, a change for a night out. An outfit stays on until it's time to change; ask for a different one in chat and they'll change.</div>
@@ -2842,10 +2870,10 @@ function feetNails(ch, t){
     if (!f.polish) { f.polish = nailPick(f); f.paintedAt = t - Math.floor(Math.random() * every * 0.5) * D; changed = true; }
     else if (t - f.paintedAt >= every * D) {
       var was = f.polish; f.paintedAt += Math.floor((t - f.paintedAt) / (every * D)) * every * D; f.polish = nailPick(f); changed = true;
-      L("gen", ch.name + " repainted their toenails: " + was + " \u2192 " + f.polish, true);
+      if (!ch._preview) L("gen", ch.name + " repainted their toenails: " + was + " \u2192 " + f.polish, true);
     }
   } else if (f.polish && t - f.paintedAt >= NAIL_SPAN * D) { f.polish = ""; changed = true; }
-  if (changed) save();
+  if (changed && !ch._preview) save();
   if (!f.polish) return {colour: "", wear: "", days: 0, text: "bare, unpainted"};
   var days = Math.floor((t - f.paintedAt) / D), frac = (t - f.paintedAt) / ((every || NAIL_SPAN) * D);
   var wear = frac < 0.25 ? "freshly painted, glossy and neat" : frac < 0.5 ? "a few days old, slightly worn at the tips"
@@ -12677,11 +12705,66 @@ function refsPacked(){
   return a.some(Boolean) ? a : [];
 }
 var editFeetRef = "";
+var NAIL_HEX = {"red": "#d62839", "dark blue": "#1f2a63", "black": "#17171a", "white": "#f6f4ef", "pale pink": "#f6c9d4", "burgundy": "#6d1330",
+  "nude": "#dcb49c", "lavender": "#b9a3e3", "forest green": "#1f5a3a", "coral": "#ff6f61", "sky blue": "#86c5f0", "deep purple": "#46215e",
+  "hot pink": "#ff3d8b", "mint green": "#a6e3c6"};
+var NAIL_BARE = "#efd2c4";
+function nailHex(name){
+  var n = String(name || "").trim().toLowerCase(); if (!n) return "";
+  if (NAIL_HEX[n]) return NAIL_HEX[n];
+  var t = document.createElement("i"); t.style.color = ""; t.style.color = n.replace(/\s+/g, "");
+  if (!t.style.color) { var w = n.split(/\s+/).pop(); t.style.color = w; }
+  return t.style.color || "#9aa0a6";
+}
+/* five toenails, big toe first, drawn at their present wear */
+function nailsHTML(colour, frac){
+  var hex = nailHex(colour), sizes = [[22, 24], [16, 19], [15, 18], [14, 16], [12, 13]];
+  var tip = !colour ? 0 : frac < 0.25 ? 0 : frac < 0.5 ? 12 : frac < 0.8 ? 30 : 44, base = colour && frac >= 0.8 ? 16 : 0;
+  return '<div class="ft-nails">' + sizes.map(function(z, i){
+    var bg = !colour ? NAIL_BARE
+      : "linear-gradient(to bottom," + NAIL_BARE + " 0 " + Math.max(0, tip - (i % 2 ? 6 : 0)) + "%," + hex + " " + Math.max(0, tip - (i % 2 ? 6 : 0)) + "% " + (100 - base) + "%," + NAIL_BARE + " " + (100 - base) + "% 100%)";
+    return '<div class="ft-nail" style="width:' + z[0] + 'px;height:' + z[1] + 'px;background:' + bg + '"></div>'; }).join("") + '</div>';
+}
+/* the polish as the editor has it right now, saved or not */
+function feetPreview(){
+  var v = feetEditorValues() || {every: 0};
+  var n = feetNails({name: "", feet: {polish: v.polish, every: v.every, colours: v.colours, paintedAt: v.paintedAt}, _preview: 1});
+  var every = +v.every || 0, span = (every || NAIL_SPAN) * 864e5;
+  n.frac = n.colour && v.paintedAt ? Math.max(0, Math.min(1, (storyNow() - v.paintedAt) / span)) : 0;
+  n.every = every; n.picked = !!v.polish;
+  return n;
+}
+var FEET_BUSY = false;
 function renderFeetRef(busy){
-  var row = $("nc-feet-ref"); if (!row) return;
-  row.innerHTML = '<div class="refslot">' + (busy ? '<div class="refadd" style="display:flex;align-items:center;justify-content:center;font-size:10.5px;color:var(--mist)">drawing…</div>'
-    : editFeetRef ? '<div class="refthumb"><img src="' + editFeetRef + '"><button class="rx"><span class="msr" style="font-size:13px">close</span></button></div>'
-    : '<button class="refadd" title="Add a picture of their feet"><span class="msr">add</span></button>') + '<div class="reflab">Feet</div></div>';
+  FEET_BUSY = !!busy;
+  var box = $("nc-feet-ref"); if (!box) return;
+  box.innerHTML = '<div class="ft-ref">' + (busy ? '<div class="ft-add" style="cursor:default"><span class="msr">image</span>Drawing…</div>'
+    : editFeetRef ? '<img src="' + editFeetRef + '" alt=""><button class="rx" title="Remove"><span class="msr" style="font-size:14px">close</span></button>'
+    : '<button class="ft-add"><span class="msr">add</span>Reference picture</button>') + '</div>';
+  renderFeetUI();
+}
+function renderFeetUI(){
+  if (!$("nc-feet-stat")) return;
+  var every = +$("nc-feet-every").value || 0, on = $("nc-feet-polish").value.trim().toLowerCase();
+  var likes = $("nc-feet-colours").value.split(/[,;\n]+/).map(function(x){ return x.trim().toLowerCase(); }).filter(Boolean);
+  var n = feetPreview();
+  $("nc-feet-stat").innerHTML = nailsHTML(n.colour, n.frac) +
+    '<b>' + (n.colour ? esc(n.colour) + " · " + esc(n.word) : "Bare nails") + '</b>' +
+    '<span>' + (n.colour
+      ? (n.picked ? "Painted " + (n.days < 1 ? "today" : n.days === 1 ? "yesterday" : n.days + " days ago") : "Their own pick once saved") +
+        (n.left != null ? " · repaints in " + (n.left <= 1 ? "a day" : n.left + " days") : " · wears off, not redone")
+      : every ? "They will pick a colour" : "Doesn’t paint them") + '</span>' +
+    (n.colour ? '<div class="ft-bar"><i style="width:' + Math.round(n.frac * 100) + '%"></i></div>' : '');
+  $("nc-feet-seg").innerHTML = [[0, "Never"], [7, "Weekly"], [14, "2 weeks"], [21, "3 weeks"], [30, "Monthly"]].map(function(o){
+    return '<button data-v="' + o[0] + '"' + (o[0] === every ? ' class="on"' : '') + '>' + o[1] + '</button>'; }).join("");
+  var all = NAIL_COLOURS.concat(likes.filter(function(c){ return NAIL_COLOURS.indexOf(c) < 0; }));
+  if (on && all.indexOf(on) < 0) all.push(on);
+  $("nc-feet-now").innerHTML = '<button class="ft-dot bare' + (on ? "" : " on") + '" data-c="" title="Bare"><span class="msr" style="font-size:16px">close</span></button>' +
+    all.map(function(c){ return '<button class="ft-dot' + (c === on ? " on" : "") + '" data-c="' + esc(c) + '" title="' + esc(c) + '" style="background:' + nailHex(c) + '"></button>'; }).join("");
+  $("nc-feet-likes").innerHTML = all.map(function(c){
+    return '<button class="ft-chip' + (likes.indexOf(c) >= 0 ? " on" : "") + '" data-c="' + esc(c) + '"><i style="background:' + nailHex(c) + '"></i>' + esc(c) + '</button>'; }).join("") +
+    '<button class="ft-chip add" data-add="1"><span class="msr" style="font-size:16px">add</span>Other</button>';
+  $("nc-feet-likes-hint").textContent = likes.length ? likes.length + " chosen" : "none chosen means any of these";
 }
 function feetEditorValues(){
   var d = $("nc-feet").value.trim(), pz = $("nc-feet-polish").value.trim(), old = editId && getChar(editId) && getChar(editId).feet;
@@ -12732,9 +12815,7 @@ function openCharForm(id){
   $("nc-feet-every").value = String(ch && ch.feet ? nailEvery(ch.feet) : 0);
   if ($("nc-feet-every").selectedIndex < 0) $("nc-feet-every").value = "14";
   $("nc-feet-colours").value = ch && ch.feet ? (ch.feet.colours || "") : "";
-  $("nc-feet-state").textContent = nl0 && nl0.colour ? "Now: " + nl0.colour + ", " + nl0.word + " \u2014 painted " +
-    (nl0.days < 1 ? "today" : nl0.days === 1 ? "yesterday" : nl0.days + " days ago") +
-    (nl0.left != null ? ", repaint due in " + (nl0.left <= 0 ? "less than a day" : nl0.left + (nl0.left === 1 ? " day" : " days")) : "") : "";
+  renderFeetUI();
   editFeetRef = ch && ch.feet ? (ch.feet.ref || "") : ""; renderFeetRef();
   renderRefRow();
   $("nc-fashion").value = ch ? (ch.fashion || "") : "";
@@ -16545,8 +16626,26 @@ $("ev-ai").onclick = function(){
 };
 $("nc-feet-ref").addEventListener("click", function(e){
   if (e.target.closest && e.target.closest(".rx")) { editFeetRef = ""; renderFeetRef(); return; }
-  if (e.target.closest && e.target.closest(".refthumb")) { openViewer(editFeetRef, {}); return; }
-  if (e.target.closest && e.target.closest("button.refadd")) $("nc-feet-file").click();
+  if (e.target.closest && e.target.closest("img")) { openViewer(editFeetRef, {}); return; }
+  if (e.target.closest && e.target.closest("button.ft-add")) $("nc-feet-file").click();
+});
+$("nc-feet-seg").addEventListener("click", function(e){
+  var b = e.target.closest ? e.target.closest("button") : null; if (!b) return;
+  $("nc-feet-every").value = b.dataset.v; renderFeetUI();
+});
+$("nc-feet-now").addEventListener("click", function(e){
+  var b = e.target.closest ? e.target.closest(".ft-dot") : null; if (!b) return;
+  $("nc-feet-polish").value = b.dataset.c; renderFeetUI();
+});
+$("nc-feet-likes").addEventListener("click", function(e){
+  var b = e.target.closest ? e.target.closest(".ft-chip") : null; if (!b) return;
+  var likes = $("nc-feet-colours").value.split(/[,;\n]+/).map(function(x){ return x.trim().toLowerCase(); }).filter(Boolean), c = b.dataset.c;
+  if (b.dataset.add) {
+    c = prompt("Name a polish colour, e.g. emerald green or gold"); if (!c) return;
+    c = c.trim().toLowerCase().slice(0, 30); if (!c) return;
+    if (likes.indexOf(c) < 0) likes.push(c);
+  } else if (likes.indexOf(c) >= 0) likes = likes.filter(function(x){ return x !== c; }); else likes.push(c);
+  $("nc-feet-colours").value = likes.join(", "); renderFeetUI();
 });
 $("nc-feet-file").onchange = function(){
   var f = this.files && this.files[0]; this.value = "";
@@ -16556,7 +16655,7 @@ $("nc-feet-write").onclick = function(){
   if (!useLLM()) { toast("Add a text model key in Settings first"); return; }
   var b = this, name = $("nc-name").value.trim() || "this character", look = [$("nc-back").value, $("nc-age").value ? "Age " + $("nc-age").value : ""].filter(Boolean).join(" ").slice(0, 700);
   var others = S.chars.filter(function(c){ return c.id !== editId && c.feet && c.feet.desc; }).map(function(c){ return "- " + c.feet.desc; }).slice(0, 8).join("\n");
-  b.disabled = true; b.textContent = "Writing…";
+  var lbl = b.innerHTML; b.disabled = true; b.lastChild.textContent = "Writing…";
   completeOnce(REMOTE, [{role: "user", content:
     "Describe the feet of a fictional adult character called " + name + " for an illustrator, so they can be drawn the same way every time. " +
     (look ? "What is known about them: " + look + "\n" : "") +
@@ -16565,7 +16664,7 @@ $("nc-feet-write").onclick = function(){
     "Do not mention nail polish colour or skin colour. " +
     (others ? "They must be clearly different from these other characters' feet:\n" + others + "\n" : "") +
     "Reply with the description only."}], 200, function(err, text){
-      b.disabled = false; b.textContent = "Write it for me";
+      b.disabled = false; b.innerHTML = lbl;
       var t = String(text || "").replace(/\s+/g, " ").trim();
       if (err || t.length < 20) { toast("Couldn't write it — try again"); return; }
       $("nc-feet").value = t.slice(0, 500);
@@ -16575,7 +16674,7 @@ $("nc-feet-draw").onclick = function(){
   var ch = editId && getChar(editId), d = $("nc-feet").value.trim(), b = this;
   if (!ch) { toast("Save the character first, then come back to draw this"); return; }
   if (!imagesReady()) { toast("Add a picture key in Settings first"); return; }
-  if (!d) { toast("Describe their feet first, or tap Write it for me"); return; }
+  if (!d) { toast("Describe their shape first, or tap Write it with AI"); return; }
   var pz = $("nc-feet-polish").value.trim();
   var prompt = "A plain reference picture of this character's two bare feet and nothing else: both feet side by side, flat on a pale plain floor, " +
     "seen from directly above and a little in front, evenly lit, all ten toes clearly visible, legs cut off just above the ankles. " + endStop(d) +

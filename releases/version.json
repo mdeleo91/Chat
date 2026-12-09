@@ -1,6 +1,6 @@
 {
-  "versionCode": 354,
-  "versionName": "1.0.39",
+  "versionCode": 355,
+  "versionName": "1.0.40",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Toenail polish now wears with the story clock: fresh, worn, chipped, then repainted in a new colour. Each character has their own repaint schedule (or never paints them) and favourite colours, in the Feet section of their editor."
+  "notes": "The Feet section of the character editor is redesigned: a live picture of their toenails and how worn the polish is, colour swatches, and a simple repaint schedule."
 }
