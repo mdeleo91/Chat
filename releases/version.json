@@ -1,6 +1,6 @@
 {
-  "versionCode": 340,
-  "versionName": "1.0.25",
+  "versionCode": 341,
+  "versionName": "1.0.26",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "In a group chat, tapping Send with nothing typed now opens a cleaner \"Who speaks next?\" list with each person's picture, name and online status, plus an Anyone option."
+  "notes": "Edit part of a picture: open a picture's menu, paint the spot to change and say what to change; Venice redraws just that spot (paste your Venice key under Settings, Picture edits \u00b7 Venice). Grok now tries pictures one at a time and stops at the first that works, so most pictures cost one try instead of three."
 }
