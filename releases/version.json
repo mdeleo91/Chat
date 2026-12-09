@@ -1,6 +1,6 @@
 {
-  "versionCode": 350,
-  "versionName": "1.0.35",
+  "versionCode": 351,
+  "versionName": "1.0.36",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Close pictures of a character's own body (feet, hands, legs) are now set up from what was asked for in the chat: where the camera is, what fills the frame, and what is around it. The place photo is no longer used for these shots."
+  "notes": "A character who is with the one you are texting now sees what that character does (getting a coffee, taking their shoes off), not only that the two of you are texting."
 }

@@ -7954,15 +7954,16 @@ function fmtBody(t){
    When you text one of them, the other sees that it is happening — not what is
    said, unless it is about them or they are in the picture being sent. Kept on
    the one who saw it, and told to them in their own chat with you. */
-function sawNote(o, by, kind, bit){
+function sawNote(o, by, kind, bit, act){
   o.saw = o.saw || [];
   var now = storyNow(), last = o.saw[o.saw.length - 1];
   if (kind === "texting" && last && last.kind === "texting" && last.by === by.id && now - (last.st2 || last.st) < 45 * 6e4) {
     last.n = (last.n || 1) + 1; last.st2 = now;
     if (bit) last.bits = (last.bits || []).concat([bit]).slice(-3);
+    if (act) last.acts = (last.acts || []).concat([act]).slice(-4);
     return;
   }
-  o.saw.push({st: now, by: by.id, kind: kind, n: 1, bits: bit ? [bit] : []});
+  o.saw.push({st: now, by: by.id, kind: kind, n: 1, bits: bit ? [bit] : [], acts: act ? [act] : []});
   if (o.saw.length > 12) o.saw = o.saw.slice(-12);
 }
 function withNow(c){
@@ -7973,12 +7974,24 @@ function withNow(c){
   });
   return out;
 }
+/* what someone in the room could see for themselves: the thing the
+   character says they are physically doing, or an action written into the
+   scene. Not what was typed about anything else. */
+var ACT_VERB = "(?:get|gett|grab|order|buy|pick|walk|leav|head|go|com|sit|sat|stand|stood|eat|ate|drink|drank|sip|pack|put|tak|took|mak|made|pour|cook|clean|chang|dress|driv|run|ran|mov|open|clos|lay|lie|lying|stretch|kick|carry|bring|brought|pull|push|step|wash|brush|shower|danc|wav|spill|drop|pay|paid|park|bik|jog)";
+var ACT_RX = new RegExp("\\b(?:i'?m|i am|i just|just|brb|gonna|going to|about to|i'?ll|lemme|let me)\\s+(?:\\w+\\s+){0,2}" + ACT_VERB + "\\w*\\b", "i");
+function seenAction(text){
+  var t = String(text || ""), star = t.match(/\*([^*]{4,200})\*/g);
+  if (star) return star.map(function(x){ return x.replace(/\*/g, "").trim(); }).join("; ").slice(0, 200);
+  var hit = t.split(/[.!?\n]+\s*/).filter(function(x){ return ACT_RX.test(x) && !/\b(yesterday|last night|earlier|tomorrow|later|tonight|next week|when i was|used to)\b/i.test(x); })[0];
+  return hit ? clip(hit.trim(), 160) : "";
+}
 function witnessText(id, who, text){
   var c = getChar(id); if (!c || !text) return;
+  var act = who === "them" ? seenAction(text) : "";
   withNow(c).forEach(function(o){
     var first = String(o.name || "").split(/\s+/)[0].replace(/[^\w]/g, "");
     var named = first.length > 1 && new RegExp("\\b" + first + "\\b", "i").test(text);
-    sawNote(o, c, "texting", named ? (who === "me" ? userName() : c.name.split(/\s+/)[0]) + " wrote: “" + clip(text, 140) + "”" : "");
+    sawNote(o, c, "texting", named ? (who === "me" ? userName() : c.name.split(/\s+/)[0]) + " wrote: “" + clip(text, 140) + "”" : "", act);
   });
 }
 function witnessPhoto(ch, desc, isSelfie){
@@ -7999,6 +8012,7 @@ function sawInterludes(ch, convo){
       ? "[" + storyWhen(x.st) + " — you were with " + bn + ", and saw " + bn + " on the phone texting back and forth with " + u + (x.n > 2 ? " for a while" : "") + ". " +
         "You were not reading over a shoulder: you know the two of them were talking, not what was said" +
         (bits.length ? " — except the part that touched you, which " + bn + " said out loud or showed you: " + bits.join(" / ") : "") + ". " +
+        ((x.acts || []).length ? "What you could see " + bn + " doing meanwhile, with your own eyes (in " + bn + "’s own words): " + x.acts.join(" / ") + ". You watched that happen. " : "") +
         "This is something you simply know. If " + u + " brings it up or asks, you recognise it at once; you may mention it yourself if it comes up naturally.]"
       : "[" + storyWhen(x.st) + " — you were with " + bn + " when " + bn + " took a " + (x.kind === "selfie" ? "selfie of the two of you" : "picture with you in it") + " and sent it to " + u + ": " + bits.join(" ") + ". " +
         "You were there for it and know " + u + " has that picture. If " + u + " mentions it, you know exactly which one.]";
