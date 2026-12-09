@@ -1,6 +1,6 @@
 {
-  "versionCode": 360,
-  "versionName": "1.0.45",
+  "versionCode": 361,
+  "versionName": "1.0.46",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Feet pictures: pose sets. Each pose can hold several example pictures; the pose is chosen from the chat and one example from its set guides the position and camera angle. Find it in a character's Feet section under Pose sets."
+  "notes": "Feet pose sets moved to Settings, under Characters. Fixed the Picture edits icon in Settings and removed the note under Private mode."
 }

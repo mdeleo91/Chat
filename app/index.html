@@ -1219,6 +1219,9 @@ div.vpick{justify-content:center}
           <span class="val" id="set-social-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-world"><span class="ic msr">public</span><span class="lbl">World &amp; places</span>
           <span class="val" id="set-world-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <button class="srow" id="set-poses"><span class="ic msr">image</span><span class="lbl">Feet pose sets</span>
+          <span class="val" id="set-poses-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <input type="file" accept="image/*" multiple id="nc-pose-file" style="display:none">
         <div class="sechead">STORY TIME</div>
         <button class="srow" id="set-clock"><span class="ic msr">sync</span><span class="lbl">Clock</span>
           <span class="val" id="set-clock-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
@@ -1229,7 +1232,6 @@ div.vpick{justify-content:center}
           <span class="val" id="set-theme-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-priv"><span class="ic msr">image</span><span class="lbl">Private mode</span>
           <span class="val" id="set-priv-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
-        <div class="infocard" id="privcard" style="display:block">Hides every picture and profile photo in the app. Tap a picture to see it.</div>
         <button class="srow" id="set-lock"><span class="ic msr">lock</span><span class="lbl">App lock</span>
           <span class="val" id="set-lock-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-update"><span class="ic msr" id="set-update-ic">download</span>
@@ -1457,13 +1459,10 @@ div.vpick{justify-content:center}
         <div class="ft-dots" id="nc-feet-now"></div>
         <div class="ft-sub">Colours they pick from <span id="nc-feet-likes-hint"></span></div>
         <div class="ft-chips" id="nc-feet-likes"></div>
-        <div class="ft-sub">Poses <span>shared by every character</span></div>
-        <div class="lacts" style="margin-top:0"><button class="lact" id="nc-feet-poses"><span class="msr">image</span>Pose sets</button></div>
         <select id="nc-feet-every" hidden><option value="0"></option><option value="7"></option><option value="14"></option><option value="21"></option><option value="30"></option></select>
         <input id="nc-feet-colours" type="hidden"><input id="nc-feet-polish" type="hidden"><div id="nc-feet-state" hidden></div>
 </div>
       <input type="file" accept="image/*" id="nc-feet-file" style="display:none">
-      <input type="file" accept="image/*" multiple id="nc-pose-file" style="display:none">
       <div class="field lfield"><label>STYLE &amp; WARDROBE</label>
         <div class="phint">How {{char}} dresses. Their wardrobe is written from this and the outfit in their reference pictures, and what they wear follows their day: sleepwear at night and first thing, clothes that fit what they're doing, a change for a night out. An outfit stays on until it's time to change; ask for a different one in chat and they'll change.</div>
         <textarea id="nc-fashion" rows="2" placeholder="e.g. Thrifted and comfy: baggy jeans, band tees, chunky sneakers. All black when she dresses up."></textarea>
@@ -2980,7 +2979,7 @@ function openPoseSheet(){
           (busy === x.id ? '<div class="posetile">\u2026</div>' : '') +
           (set.length < POSE_SET_MAX ? '<button class="posetile add" data-op="pick" title="Add pictures"><span class="msr">add</span></button>' : '') + '</div></div>'; }).join("") +
       '<button class="as-btn" id="pose-new"><span class="msr">add</span>Add a pose of your own<span class="hint">a name and how it looks, then its example pictures</span></button>';
-    sh.scrollTop = top;
+    sh.scrollTop = top; poseSetsVal();
     sh.querySelectorAll(".poseset").forEach(function(row){
       var id = row.dataset.id, pose = footPoses().filter(function(x){ return x.id === id; })[0];
       row.querySelectorAll("[data-op]").forEach(function(b){ b.onclick = function(){
@@ -7218,7 +7217,7 @@ function renderModelUI(){
       glmReady() ? glm().model : "no key yet", glmSectionHTML()) +
     accSection("grok", "image", "Images · Grok",
       xaiReady() ? "in use · " + xaiIModel() : "no key yet", xaiSectionHTML()) +
-    accSection("venice", "brush", "Picture edits · Venice",
+    accSection("venice", "auto_awesome", "Picture edits · Venice",
       veniceReady() ? "key added" : "optional", veniceSectionHTML()) +
     accSection("adult", "lock", "Mature roleplay",
       S.adult ? "On" : "Off", adultSectionHTML()) +
@@ -15785,6 +15784,7 @@ function initSettings(){
   $("set-model-val").textContent = friendlyModel();
   paintSocialVal(); paintWorldVal();
   var placed0 = S.chars.filter(function(c){ return (c.family || "").trim(); }).length;
+  try { poseSetsVal(); } catch (e) {}
   $("set-rel-val").textContent = placed0 ? placed0 + " in a family" : "None set";
   $("set-logs-val").textContent = LOGS.length + " entries";
   $("set-timeline-val").textContent = storyStamp();
@@ -16788,7 +16788,12 @@ $("nc-feet-ref").addEventListener("click", function(e){
   if (e.target.closest && e.target.closest("img")) { openViewer(editFeetRef, {}); return; }
   if (e.target.closest && e.target.closest("button.ft-add")) $("nc-feet-file").click();
 });
-$("nc-feet-poses").onclick = openPoseSheet;
+function poseSetsVal(){
+  var st = footPoseStore(), n = 0, k = 0;
+  Object.keys(st.sets).forEach(function(id){ var c = (st.sets[id] || []).length; if (c) { n += c; k++; } });
+  var el = $("set-poses-val"); if (el) el.textContent = n ? n + (n === 1 ? " picture" : " pictures") + " in " + k + (k === 1 ? " pose" : " poses") : "Words only";
+}
+$("set-poses").onclick = openPoseSheet;
 $("nc-pose-file").onchange = function(){
   var fs = [].slice.call(this.files || []), id = FOOT_POSE_IMG, st = footPoseStore(); this.value = "";
   if (!id) return;
