@@ -1,6 +1,6 @@
 {
-  "versionCode": 384,
-  "versionName": "1.0.69",
+  "versionCode": 385,
+  "versionName": "1.0.70",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Each character's settings list the pictures they owe you: time due, what they send, tap to edit, x to remove."
+  "notes": "Owed to you has a Scan chat button: it reads the last 4 days and adds the pictures they said they would send."
 }

@@ -1545,6 +1545,7 @@ div.vpick{justify-content:center}
         <div class="llist" id="ow-rows"></div>
         <div class="lacts">
           <button class="lact" id="ow-new"><span class="msr">add</span>Add</button>
+          <button class="lact" id="ow-ai"><span class="msr">auto_awesome</span>Scan chat</button>
         </div></div>
       <div style="height:24px"></div>
     </div>
@@ -12988,6 +12989,58 @@ function owedSync(c){
   if (changed) save();
   return c.owes;
 }
+function owedGone(c, ts){ c.owedGone = (c.owedGone || []).concat([ts]).slice(-60); }
+/* The wording check only catches a promise said one way. This reads the last few days of the chat with the text
+   model and adds every picture they said they would send and have not: found once, by pressing the button. */
+var OWED_DAYS = 4;
+function owedScan(c, cb){
+  var all = S.msgs[c.id] || [], since = Date.now() - OWED_DAYS * 864e5, u = userName(), first = c.name.split(/\s+/)[0];
+  var arr = all.filter(function(m){ return (m.who === "me" || m.who === "them") && (m.text || m.img) && (m.ts || 0) >= since; }).slice(-160);
+  if (arr.length < 2) { cb(null, 0, 0); return; }
+  var lines = arr.map(function(m, i){
+    return (i + 1) + ". " + (m.who === "me" ? u : first) + ": " + String(m.text || "").replace(/\s+/g, " ").slice(0, 260) + (m.img ? " [SENT A PICTURE]" : "");
+  }).join("\n");
+  completeOnce(REMOTE, [{role: "user", content:
+    "Below is a private chat between " + u + " and " + first + ", oldest first, each line numbered.\n\n" + lines + "\n\n" +
+    "List every picture that " + first + " said they would send " + u + ", or agreed to send when " + u + " asked, and has NOT sent yet. " +
+    "A picture counts as sent if a later line by " + first + " is marked [SENT A PICTURE] and fits it. " +
+    "Leave out anything " + first + " refused, anything " + u + " took back, and pictures already sent.\n" +
+    "Reply with only a JSON array, nothing else. One object per owed picture:\n" +
+    '{"line": the number of the line where ' + first + ' said or agreed to it, "kind": "selfie" or "feet" or "paint", "what": up to 8 words on what the picture is}\n' +
+    '"feet" is a picture of their feet. "paint" is only for a picture promised for the next time they paint their toenails. Everything else is "selfie".\n' +
+    "If nothing is owed reply with []."}], 500,
+    function(err, text){
+      if (err) { cb(err); return; }
+      var t = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, ""), a = t.indexOf("["), z = t.lastIndexOf("]"), found = null;
+      try { found = JSON.parse(t.slice(a, z + 1)); } catch (e) {}
+      if (!Array.isArray(found)) { cb("unreadable"); return; }
+      var lastPic = 0, added = 0, now = Date.now(), gone = c.owedGone || [];
+      try { owedSync(c); } catch (e) {}
+      for (var i = all.length - 1; i >= 0; i--) if (all[i].who === "them" && all[i].img) { lastPic = all[i].ts || 0; break; }
+      c.owes = c.owes || [];
+      found.slice(0, 12).forEach(function(o){
+        var m = o && arr[(+o.line) - 1]; if (!m) return;
+        /* the model points at the user's ask as often as at the answer: the promise is theirs, so take their next line */
+        if (m.who === "me") { m = arr.slice(+o.line).filter(function(x){ return x.who === "them"; })[0]; if (!m) return; }
+        var ts = m.ts || now, kind = /paint/i.test(o.kind) ? "paint" : /feet|foot/i.test(o.kind) ? "feet" : "selfie";
+        if (gone.indexOf(ts) >= 0) return;
+        if (kind === "paint") {
+          var f = c.feet = c.feet || {};
+          if (f.paintPic || (f.paintPicDone || 0) >= ts) return;
+          f.paintPic = {ts: ts, st: m.st || ts, text: String(m.text || o.what || "").slice(0, 240)}; added++; return;
+        }
+        /* the model has seen which pictures came after and still calls it owed: a later picture does not settle it,
+           so it counts from now, and is told apart by when it was said */
+        if (c.owes.some(function(k){ return k.ts === ts || k.said === ts; })) return;
+        c.owes.push({id: "o" + ts + Math.floor(Math.random() * 1e4), feet: kind === "feet", text: String(m.text || o.what || "").slice(0, 240),
+          ts: lastPic > ts ? now : ts, said: ts, st: m.st || ts, at: now + (10 + added * 20) * 6e4, ai: true});
+        if (ts > (c.reachKept || 0)) c.reachKept = ts;
+        added++;
+      });
+      if (added) { L("gen", c.name + ": chat scan found " + added + " picture" + (added === 1 ? "" : "s") + " they owe", true); save(); }
+      cb(null, added, found.length);
+    });
+}
 function owedWaiting(k, now){ return !!(k.sentAt && now - k.sentAt < 15 * 6e4); }
 /* everything owed, across characters, for the list in Settings */
 function owedAll(){
@@ -13071,7 +13124,7 @@ function openOwedItem(x){
       sh.querySelectorAll("[data-f]").forEach(function(b){ b.onclick = function(){ k.feet = b.dataset.f === "1"; save(); paint(); }; });
       sh.querySelectorAll("[data-m]").forEach(function(b){ b.onclick = function(){ fresh(Date.now() + (+b.dataset.m) * 6e4); paint(); }; });
       $("ow-now").onclick = function(){ fresh(Date.now()); closeSheet(); toast(first + " is sending it"); setTimeout(reachTick, 300); if (x.back) setTimeout(renderOwedRows, 600); };
-      $("ow-del").onclick = function(){ c.owes = (c.owes || []).filter(function(o){ return o !== k; }); save(); back(); };
+      $("ow-del").onclick = function(){ owedGone(c, k.said || k.ts); c.owes = (c.owes || []).filter(function(o){ return o !== k; }); save(); back(); };
     }
     $("ow-back").onclick = back;
     if (x.back) renderOwedRows();
@@ -17141,7 +17194,7 @@ function renderOwedRows(){
     row.querySelector(".lx").onclick = function(e){
       e.stopPropagation();
       if (x.paint) { c.feet.paintPicDone = Date.now(); delete c.feet.paintPic; }
-      else c.owes = (c.owes || []).filter(function(o){ return o !== x.k; });
+      else { owedGone(c, x.k.said || x.k.ts); c.owes = (c.owes || []).filter(function(o){ return o !== x.k; }); }
       save(); renderOwedRows();
     };
     box.appendChild(row);
@@ -17459,6 +17512,17 @@ function openLifeSheet(){
 }
 $("rt-add").onclick = function(){ openRoutineSheet(null); };
 $("ev-add").onclick = function(){ openEventSheet(null); };
+$("ow-ai").onclick = function(){
+  var c = editId ? getChar(editId) : null, b = $("ow-ai"); if (!c || b.disabled) return;
+  if (!useLLM()) { toast("Add your Z.ai key in Settings first"); return; }
+  b.disabled = true; b.style.opacity = ".5"; toast("Reading the last " + OWED_DAYS + " days\u2026");
+  owedScan(c, function(err, added, seen){
+    b.disabled = false; b.style.opacity = "";
+    renderOwedRows();
+    toast(err ? "Couldn\u2019t read the chat \u2014 try again" : added ? added + " added \u2014 the first is due in 10 minutes" :
+      seen ? "Nothing new: those are already listed or sent" : "Nothing owed in the last " + OWED_DAYS + " days");
+  });
+};
 $("ow-new").onclick = function(){
   var c = editId ? getChar(editId) : null; if (!c) return;
   var t = Date.now(), k = {id: "o" + t, feet: false, text: "", ts: t, st: storyNow(), at: t + 15 * 6e4, manual: true};
