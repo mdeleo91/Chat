@@ -1,6 +1,6 @@
 {
-  "versionCode": 379,
-  "versionName": "1.0.64",
+  "versionCode": 380,
+  "versionName": "1.0.65",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters can text you first: when you open the app, what they sent while you were away is written and shown at the time they sent it. Texts, selfies and feet pictures, with controls under Settings, Texting you first."
+  "notes": "Texting you first: whether a character reaches out, and with what, now follows who they are and how things stand between you. A picture they said they would send is sent when its time comes, stamped with that time."
 }

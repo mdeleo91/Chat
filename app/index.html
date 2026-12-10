@@ -12872,20 +12872,22 @@ function reachPicsLeft(){
   if (r.day !== day) { r.day = day; r.sent = 0; }
   return r.cap ? Math.max(0, r.cap - (r.sent || 0)) : 99;
 }
-function reachNote(ch, kind, t){
+function reachNote(ch, kind, t, promise){
   var u = userName(), doing = ""; try { doing = routineNow(ch, t).doing || ""; } catch (e) {}
-  var p = "[" + u + " has not texted you. You are texting them first, on your own, because you felt like it" +
-    (doing ? " \u2014 you are " + doing : "") + ". ";
+  var p = "[" + u + " has not texted you since your last message. You are texting them first, on your own" +
+    (doing ? " — right now you are " + doing : "") + ". ";
+  if (promise) p += "Earlier you told them: “" + String(promise.text).slice(0, 200) + "” This is you doing what you said you would. ";
   if (kind === "selfie")
-    p += "Send a selfie of yourself as you are right now, where you are and in what you are wearing, with one short line. " +
-      "End with the [selfie: \u2026] tag exactly as you always do for a picture of yourself.";
+    p += "Send a selfie of yourself as you are right now, where you are and in what you are wearing, with a short line. " +
+      "End with the [selfie: …] tag exactly as you always do for a picture of yourself.";
   else if (kind === "feet")
-    p += "Send a picture of your bare feet from where you are right now, with one short teasing line. End with a [front: \u2026] tag " +
+    p += "Send a picture of your bare feet from where you are right now, with a short line. End with a [front: …] tag " +
       "that describes only your feet and legs, how they are posed and what is around them: no face, no phone.";
   else
     p += "Send one or two short texts: something from your day, a thought about them, or something picked up from the last time you talked. " +
       "No picture this time.";
-  return p + " Do not ask why they have been quiet and do not remark on how long it has been.]";
+  return p + " Write it in your own voice, the way you really are with them: flirty or teasing if that is how things are between you, " +
+    "plain if it is not. Do not ask why they have been quiet and do not remark on how long it has been.]";
 }
 /* a moment in the gap when they could have picked up their phone */
 function reachMoment(ch, from, to){
@@ -12895,16 +12897,91 @@ function reachMoment(ch, from, to){
   }
   return 0;
 }
+/* "I'll send you one after class": said, and then nothing made it happen. A picture they said they would send
+   and have not sent yet is found here, and is sent when its time comes whether or not the app was closed. */
+var PROMISE_RE = /\b(i['’]?ll|i will|i['’]?m (gonna|going to)|gonna|lemme|let me|i can|i promise|you['’]?ll (get|have|see))\b[^.!?\n]{0,70}\b(pics?|pictures?|photos?|selfie|one|it)\b/i;
+var PROMISE_VERB = /\b(send|take|snap|get|show|have|see)\b/i, PIC_TALK = /\b(pics?|pictures?|photos?|selfie|foot|feet|toes|soles)\b/i;
+function reachPromise(c){
+  var arr = S.msgs[c.id] || [], kept = c.reachKept || 0;
+  for (var i = arr.length - 1; i >= Math.max(0, arr.length - 14); i--) {
+    var m = arr[i];
+    if (m.who === "them" && m.img) return null;                       // a picture came after it: kept
+    if (m.who !== "them" || !m.text || (m.ts || 0) <= kept) continue;
+    if (!PROMISE_RE.test(m.text) || !PROMISE_VERB.test(m.text)) continue;
+    var near = arr.slice(Math.max(0, i - 4), i + 1).map(function(x){ return x.text || ""; }).join(" ");
+    if (!PIC_TALK.test(near)) continue;
+    return {ts: m.ts || Date.now(), st: m.st || m.ts || Date.now(), text: m.text, feet: /\b(foot|feet|toes|soles)\b/i.test(near)};
+  }
+  return null;
+}
+/* when they would get to it: once what they are busy with is over, or a little while after saying so */
+function promiseDue(c, p){
+  if (c.reachDue && c.reachDue.ts === p.ts) return c.reachDue.at;
+  var at = p.ts + rnd(6, 20) * 6e4;
+  try {
+    var r = routineNow(c, p.st), left = minsUntilBlockEnd(r, p.st);
+    if (r.state === "busy" && left !== null && left < 600) at = p.ts + (left + rnd(2, 8)) * 6e4;
+    else if (/\b(later|tonight|after|when i|in a (bit|while))\b/i.test(p.text)) at = p.ts + rnd(30, 90) * 6e4;
+  } catch (e) {}
+  c.reachDue = {ts: p.ts, at: at};
+  return at;
+}
+/* whether they would, and what: asked of the text model with who they are and where things stand, not rolled */
+function reachDecide(c, x, allowed, cb){
+  var arr = S.msgs[c.id] || [], u = userName(), first = c.name.split(/\s+/)[0];
+  var tail = arr.filter(function(m){ return (m.who === "me" || m.who === "them") && (m.text || m.img); }).slice(-12)
+    .map(function(m){ return (m.who === "me" ? u : first) + ": " + String(m.text || "").slice(0, 240) + (m.img ? " [sent a picture]" : ""); }).join("\n");
+  var asked = arr.slice(-300).filter(function(m){ return m.who === "me" && /\b(foot|feet|toes|soles)\b/i.test(m.text || ""); }).length;
+  var sentFeet = ((c.feet && c.feet.last) || []).length;
+  var doing = ""; try { doing = routineNow(c, x.t).doing || ""; } catch (e) {}
+  var fallback = function(){
+    if (x.promise && allowed.indexOf("SELFIE") >= 0) return x.promise.feet && allowed.indexOf("FEET") >= 0 ? "feet" : "selfie";
+    var roll = Math.random();
+    return allowed.indexOf("FEET") >= 0 && roll < 0.18 ? "feet" : allowed.indexOf("SELFIE") >= 0 && roll < 0.5 ? "selfie" : "text";
+  };
+  completeOnce(REMOTE, [{role: "user", content:
+    "You decide what a character in a private messaging story does on her or his own.\n\n" +
+    "Character: " + c.name + (c.age ? ", " + c.age : "") + (c.tag ? ", " + fill(c.tag, c) : "") + ".\n" +
+    (c.rel ? "To " + u + " they are: " + c.rel + ".\n" : "") +
+    (c.pers ? "Personality: " + String(fill(c.pers, c)).slice(0, 500) + "\n" : "") +
+    "\nTheir most recent messages:\n" + tail + "\n\n" +
+    "Now: it is " + storyClock(x.t) + (doing ? " and " + first + " is " + doing : "") + ". " + u + " has not written since.\n" +
+    (x.promise ? first + " said: “" + String(x.promise.text).slice(0, 200) + "” and has not sent it yet. " + first +
+      " does what they said: answer with the picture that was promised, never NONE.\n" : "") +
+    (asked ? u + " has asked " + first + " for pictures of their feet " + (asked > 5 ? "many times" : asked + " time" + (asked === 1 ? "" : "s")) +
+      (sentFeet ? ", and " + first + " has sent them" : "") + ". " + first + " knows " + u + " likes them" +
+      (sentFeet ? ", and is someone who might send one unasked" : "") + ".\n" : "") +
+    "\nWould " + first + ", being who they are and with things where they stand between the two of them, reach out right now without being asked? " +
+    "And how?\nReply with one word from this list: NONE, " + allowed.join(", ") + ". Then a dash and a few words of why.\n" +
+    "NONE if they would not: things are cold or tense, it is not like them, or they would wait to be texted. " +
+    "SELFIE or FEET only if they would be glad to send it and where they are makes it possible. Follow who they are, not a quota."}], 60,
+    function(err, text){
+      var t = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(), m = /\b(NONE|TEXT|SELFIE|FEET)\b/.exec(t.toUpperCase());
+      var kind = err || !m ? "" : m[1];
+      if (kind && kind !== "NONE" && allowed.indexOf(kind) < 0) kind = "TEXT";
+      if (x.promise && (kind === "NONE" || kind === "TEXT" || !kind)) kind = "";
+      cb(kind ? kind.toLowerCase() : fallback(), kind ? t.replace(/^[A-Z]+\s*[-—:]*\s*/, "").slice(0, 90) : "the app chose, the text model gave no clear answer");
+    });
+}
 function reachTick(){
-  var r = reach(), now = Date.now(), gap = now - r.seen;
+  var r = reach(), now = Date.now();
   if (!r.on) { r.seen = now; return; }
-  if (REACH_BUSY || !useLLM() || gap < REACH_GAP) return;
+  if (REACH_BUSY || !useLLM()) return;
+  var gap = now - r.seen, away = gap >= REACH_GAP;
   var live = clockLive(), hours = Math.min(gap, 36 * 36e5) / 36e5, from = Math.max(r.seen, now - 36 * 36e5) + 5 * 6e4, to = now - 6e4;
   var plan = [];
   (S.chars || []).forEach(function(c){
     var arr = S.msgs[c.id] || [];
-    if (!c || c.grp || arr.length < 4 || PENDING[c.id] || c.owed) return;
+    if (!c || c.grp || arr.length < 4 || PENDING[c.id]) return;
     try { if (effectiveMode(c, c) === "person") return; } catch (e) {}
+    /* something they said they would send comes first, and nothing else is sent in its place */
+    var p = reachPromise(c);
+    if (p) {
+      var due = promiseDue(c, p);
+      if (now >= due) plan.push({c: c, t: live ? Math.min(due, now) : storyNow(), promise: p});
+      return;
+    }
+    if (!away || c.owed) return;
     var last = null;
     for (var i = arr.length - 1; i >= 0; i--) if (arr[i].who === "me" || arr[i].who === "them") { last = arr[i]; break; }
     if (!last || last.who === "me") return;                         // they owe an answer: that is not texting first
@@ -12913,44 +12990,62 @@ function reachTick(){
     if ((c.reachUn || 0) >= 2) return;
     if (Math.random() > 1 - Math.exp(-hours / REACH_EVERY[r.rate])) return;
     var t = live ? reachMoment(c, from, to) : storyNow();
-    if (!t) return;
-    plan.push({c: c, t: t});
+    if (t) plan.push({c: c, t: t});
   });
-  r.seen = now;
-  if (!plan.length) { save(); return; }
+  if (away) r.seen = now;
+  if (!plan.length) { if (away) save(); return; }
   plan.sort(function(a, b){ return a.t - b.t; });
-  plan = plan.slice(-5);
-  var picsOpen = Math.min(3, reachPicsLeft());
-  plan.forEach(function(x){
-    var roll = Math.random(), kind = "text";
-    if (r.pics && picsOpen > 0 && xaiReady()) {
-      if (r.feet && roll < 0.18) kind = "feet"; else if (roll < 0.5) kind = "selfie";
-    }
-    if (kind !== "text") { picsOpen--; r.sent = (r.sent || 0) + 1; }
-    x.kind = kind;
-  });
+  var kept = plan.filter(function(x){ return x.promise; });
+  plan = kept.concat(plan.filter(function(x){ return !x.promise; }).slice(-5));
   REACH_BUSY = true;
-  L("gen", "while you were away (" + rtSpan(Math.round(hours * 60)) + "): " + plan.map(function(x){
-    return x.c.name.split(/\s+/)[0] + " " + (x.kind === "text" ? "texts" : x.kind === "selfie" ? "sends a selfie" : "sends a feet picture") +
-      (live ? " at " + storyClock(x.t) : "");
-  }).join(" \u00b7 "), true);
+  var picsOpen = Math.min(3, reachPicsLeft()), canPic = r.pics && xaiReady(), left = plan.length, go = [];
   plan.forEach(function(x){
-    var c = x.c, n0 = (S.msgs[c.id] || []).length, back = live && now - x.t > 2 * 6e4;
-    c.reachUn = (c.reachUn || 0) + 1; c.reachAt = now;
-    if (back) ASOF[c.id] = x.t;
-    aiDeliver(c, c, null, reachNote(c, x.kind, x.t));
-    if (back) backdateReply(c, n0, x.t);
+    /* a picture that was promised is not held back by the day's limit */
+    var allowed = ["TEXT"];
+    if (canPic && (x.promise || picsOpen > 0)) { allowed.push("SELFIE"); if (r.feet) allowed.push("FEET"); }
+    reachDecide(x.c, x, allowed, function(kind, why){
+      x.kind = kind; x.why = why;
+      if (kind !== "none") go.push(x);
+      else L("gen", x.c.name.split(/\s+/)[0] + " does not text first this time (" + why + ")", true);
+      if (--left === 0) deliver();
+    });
   });
-  save();
-  (function wait(n){
-    if (plan.some(function(x){ return PENDING[x.c.id]; }) && n < 600) { setTimeout(function(){ wait(n + 1); }, 1000); return; }
-    REACH_BUSY = false; reach().seen = Date.now(); save();
-  })(0);
+  function deliver(){
+    go.sort(function(a, b){ return a.t - b.t; });
+    /* the model may want more pictures than the limit allows: the latest ones become texts */
+    go.forEach(function(x){
+      if (x.kind === "text") return;
+      if (!x.promise && picsOpen <= 0) { x.kind = "text"; return; }
+      if (!x.promise) picsOpen--;
+      r.sent = (r.sent || 0) + 1;
+    });
+    if (go.length)
+      L("gen", (away ? "while you were away (" + rtSpan(Math.round(hours * 60)) + "): " : "") + go.map(function(x){
+        return x.c.name.split(/\s+/)[0] + " " + (x.kind === "text" ? "texts" : x.kind === "selfie" ? "sends a selfie" : "sends a feet picture") +
+          (x.promise ? ", as promised" : "") + (live ? " at " + storyClock(x.t) : "") + (x.why ? " (" + x.why + ")" : "");
+      }).join(" · "), true);
+    go.forEach(function(x){
+      var c = x.c, n0 = (S.msgs[c.id] || []).length, back = live && now - x.t > 2 * 6e4;
+      if (x.promise) c.reachKept = x.promise.ts; else { c.reachUn = (c.reachUn || 0) + 1; c.reachAt = now; }
+      if (back) ASOF[c.id] = x.t;
+      aiDeliver(c, c, null, reachNote(c, x.kind, x.t, x.promise));
+      if (back) backdateReply(c, n0, x.t);
+    });
+    save();
+    (function wait(n){
+      if (go.some(function(x){ return PENDING[x.c.id]; }) && n < 600) { setTimeout(function(){ wait(n + 1); }, 1000); return; }
+      REACH_BUSY = false; if (away) reach().seen = Date.now(); save();
+    })(0);
+  }
 }
 document.addEventListener("visibilitychange", function(){
   if (document.hidden) reachSeen(); else setTimeout(reachTick, 1500);
 });
-setInterval(function(){ if (!document.hidden && Date.now() - reach().seen < REACH_GAP) reachSeen(); }, 60000);
+setInterval(function(){
+  if (document.hidden) return;
+  if (Date.now() - reach().seen < REACH_GAP) reachSeen();
+  reachTick();                                   // a promised picture falls due while the app is open too
+}, 60000);
 setTimeout(reachTick, 4000);
 function openReachSheet(){
   var r = reach(), sh = $("asheet");
