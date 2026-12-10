@@ -1,6 +1,6 @@
 {
-  "versionCode": 377,
-  "versionName": "1.0.62",
+  "versionCode": 378,
+  "versionName": "1.0.63",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Feet pictures: a pose asked for in a correction is now used, more wordings for cross-legged are recognised, and the log says when no pose was named."
+  "notes": "Feet pictures: when a message names more than one pose, the way of sitting wins over what should show. A pose asked for in a correction is used."
 }

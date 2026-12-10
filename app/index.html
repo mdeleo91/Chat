@@ -3107,10 +3107,15 @@ var POSE_WORDS = [
   ["stretched", /\b(stretch(ed|ing)? out|legs? out|laid out|lying down|in bed)\b/i],
   ["down", /\b(look(ing)? (straight )?down (at|on)|from above|top[- ]down|tops? of (my|your|her|his|their) feet)\b/i]
 ];
-function poseAsked(text){
-  for (var i = 0; i < POSE_WORDS.length; i++) if (POSE_WORDS[i][1].test(text || "")) return POSE_WORDS[i][0];
-  return "";
+/* "Sit crisscross in your chair, a picture of your lap with your soles showing" named three poses, and the first
+   in the list won: soles. How they are sitting is the pose; what shows and what they did to get there are details
+   of it. So a way of sitting outranks a view, and taking the shoes off only counts when nothing else was named. */
+var POSE_RANK = ["tucked", "crossed", "stretched", "soles", "side", "toes", "down", "shoe"];
+function posesNamed(text){
+  var hit = POSE_WORDS.filter(function(w){ return w[1].test(text || ""); }).map(function(w){ return w[0]; });
+  return POSE_RANK.filter(function(id){ return hit.indexOf(id) >= 0; });
 }
+function poseAsked(text){ return posesNamed(text)[0] || ""; }
 /* picks the pose and the surroundings from what was asked for; the camera wording comes from the list above, never from the model */
 function footShot(desc, ch, cid, cb){ skinNote(ch, function(skin){ footShot1(desc, ch, cid, cb, skin); }); }
 function footShot1(desc, ch, cid, cb, skin){
@@ -3123,6 +3128,8 @@ function footShot1(desc, ch, cid, cb, skin){
   var asked = poseAsked(mineSaid), askedBy = asked ? "you asked for it" : "";
   if (!asked) { asked = poseAsked(fixSaid); if (asked) askedBy = "your correction asked for it"; }
   if (!asked) { asked = poseAsked(desc); if (asked) askedBy = "their caption describes it"; }
+  /* a way of sitting was asked for AND the soles: without an example to follow, the soles are said in words */
+  var solesToo = asked && asked !== "soles" && posesNamed(mineSaid + " " + fixSaid).indexOf("soles") >= 0 ? "The soles of the feet are turned up toward the viewer and clearly visible. " : "";
   if (!asked) L("img", "feet picture: no pose named in your last messages, a recent correction or their caption, so the text model chooses one", true);
   var wear = ""; try { var wo = currentOutfit(ch); wear = (wo && wo.desc) || ""; } catch (e) {}
   var toesAsked = /\b(toes?\b.{0,24}\b(spread|splay|apart|curl|scrunch|point|flex|wiggl|touch|together)|(spread|splay|curl|scrunch|point|flex|wiggl)\w*\b.{0,24}\btoes?)\b/i.test(
@@ -3147,7 +3154,7 @@ function footShot1(desc, ch, cid, cb, skin){
       "The feet are bare unless the surroundings below say otherwise. " : "";
     footShot.parts = {nails: nl.text, scene: scene || "", wear: wearLine, skin: skinLine};
     L("img", "feet picture: pose \u201c" + pose.n + "\u201d" + (ex ? " (example " + ex.n + " of " + ex.of + " as the guide)" : " (words only)") + ", toes " + toes.id + ", toenails " + nl.text, true);
-    return FOOT_POV + (ex ? "The pose is \u201c" + pose.n + "\u201d, held exactly as the pose example shows it. " : pose.t + " ") + (toes.t ? toes.t + " " : "") + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + skinLine + "Toenails" + (ex ? ", only wherever a nail can actually be seen from this angle" : "") + ": " + nl.text + ". " + wearLine +
+    return FOOT_POV + (ex ? "The pose is \u201c" + pose.n + "\u201d, held exactly as the pose example shows it. " : pose.t + " " + solesToo) + (toes.t ? toes.t + " " : "") + (f.desc ? "Their feet: " + endStop(f.desc) + " " : "") + skinLine + "Toenails" + (ex ? ", only wherever a nail can actually be seen from this angle" : "") + ": " + nl.text + ". " + wearLine +
       endStop(scene || desc) + " " + FOOT_ANATOMY;
   }
   if (!useLLM()) { cb(build("", "", "")); return; }
