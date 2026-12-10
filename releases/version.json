@@ -1,6 +1,6 @@
 {
-  "versionCode": 382,
-  "versionName": "1.0.67",
+  "versionCode": 383,
+  "versionName": "1.0.68",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters can sneak a text or picture while busy, if they would. Only being asleep stops them."
+  "notes": "Pictures they owe you are listed in Settings, can be changed or removed, and drop off when the picture arrives."
 }

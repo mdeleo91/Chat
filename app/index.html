@@ -12881,6 +12881,7 @@ function reachNote(ch, kind, t, promise){
   if (promise && promise.paint)
     p += "You are painting your toenails right now, " + promise.paint + ", part-way through with the bottle open beside you. " +
       "You said you would send a picture the next time you did, and this is it: the picture shows them being painted. ";
+  else if (promise && !promise.text) p += "You have been meaning to send them a picture, and this is it. ";
   else if (promise) p += "Earlier you told them: “" + String(promise.text).slice(0, 200) + "” This is you doing what you said you would. ";
   if (kind === "selfie")
     p += "Send a selfie of yourself as you are right now, where you are and in what you are wearing, with a short line. " +
@@ -12961,6 +12962,115 @@ function promiseDue(c, p){
   c.reachDue = {ts: p.ts, at: at};
   return at;
 }
+/* What they owe is kept on the character, so it can be seen, changed and removed, and is not lost when the
+   message that promised it scrolls out of reach. A picture from them after it was owed settles it. */
+function owedSync(c){
+  var arr = S.msgs[c.id] || [], n0 = (c.owes || []).length, lastPic = 0, changed = false;
+  for (var i = arr.length - 1; i >= 0; i--) if (arr[i].who === "them" && arr[i].img) { lastPic = arr[i].ts || 0; break; }
+  c.owes = (c.owes || []).filter(function(k){
+    if (lastPic > k.ts) { L("gen", c.name + " sent the picture they owed (" + (k.feet ? "feet picture" : "selfie") + "): off the list", true); return false; }
+    return true;
+  });
+  if (c.owes.length !== n0) changed = true;
+  var p = reachPromise(c);
+  if (p) {
+    c.reachKept = p.ts;
+    c.owes.push({id: "o" + p.ts + Math.floor(Math.random() * 1e4), feet: !!p.feet, text: String(p.text).slice(0, 240), ts: p.ts, st: p.st, at: promiseDue(c, p)});
+    L("gen", c.name + " owes a " + (p.feet ? "feet picture" : "selfie") + ": \u201c" + String(p.text).slice(0, 80) + "\u201d", true);
+    changed = true;
+  }
+  if (changed) save();
+  return c.owes;
+}
+function owedWaiting(k, now){ return !!(k.sentAt && now - k.sentAt < 15 * 6e4); }
+/* everything owed, across characters, for the list in Settings */
+function owedAll(){
+  var out = [];
+  (S.chars || []).forEach(function(c){
+    if (!c || c.grp) return;
+    try { owedSync(c); paintPromise(c); } catch (e) {}
+    (c.owes || []).forEach(function(k){ out.push({c: c, k: k}); });
+    if (c.feet && c.feet.paintPic) out.push({c: c, paint: c.feet.paintPic});
+  });
+  return out;
+}
+function owedWhen(k){
+  var now = Date.now();
+  if (owedWaiting(k, now)) return "being made now";
+  if ((k.tries || 0) >= 2) return "did not come through";
+  var m = Math.round((k.at - now) / 6e4);
+  return m <= 0 ? "due now" : "in " + rtSpan(m);
+}
+function openOwedSheet(){
+  var sh = $("asheet"), all = owedAll(), r = reach();
+  sh.innerHTML = '<div class="grip"></div>' +
+    '<div class="as-msg full">Pictures they said they would send, or that you added. Each one drops off this list when the picture arrives.' +
+      (!r.on ? " Texting you first is off, so these wait." : !r.pics ? " Pictures are off, so these wait." : "") + '</div>' +
+    (all.length ? all.map(function(x, i){
+      var n = null; if (x.paint) { try { n = feetNails(x.c); } catch (e) {} }
+      return '<button class="as-btn" data-i="' + i + '"><span class="msr">image</span>' + esc(x.c.name.split(/\s+/)[0]) + " \u00b7 " +
+        (x.paint ? "painting their toenails" : x.k.feet ? "feet picture" : "selfie") + '<span class="hint">' +
+        (x.paint ? (n && n.left != null ? (n.left <= 1 ? "next day or so" : "in about " + n.left + " days") : "when they next paint") : owedWhen(x.k)) + '</span></button>';
+    }).join("") : '<div class="as-msg">Nobody owes you a picture right now.</div>') +
+    '<button class="as-btn" id="ow-add" style="margin-top:10px"><span class="msr">add</span>Add one</button>' +
+    '<button class="as-btn" id="ow-back"><span class="msr">close</span>Back</button>';
+  sh.querySelectorAll("[data-i]").forEach(function(b){ b.onclick = function(){ openOwedItem(all[+b.dataset.i]); }; });
+  $("ow-back").onclick = openReachSheet;
+  $("ow-add").onclick = function(){
+    var cs = (S.chars || []).filter(function(c){ return c && !c.grp && (S.msgs[c.id] || []).length >= 4; });
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">Who sends it?</div>' +
+      cs.map(function(c, i){ return '<button class="as-btn" data-c="' + i + '"><span class="msr">person</span>' + esc(c.name) + '</button>'; }).join("") +
+      '<button class="as-btn" id="ow-back"><span class="msr">close</span>Back</button>';
+    sh.querySelectorAll("[data-c]").forEach(function(b){
+      b.onclick = function(){
+        var c = cs[+b.dataset.c], t = Date.now();
+        var k = {id: "o" + t, feet: false, text: "", ts: t, st: storyNow(), at: t + 15 * 6e4, manual: true};
+        (c.owes = c.owes || []).push(k); save(); openOwedItem({c: c, k: k});
+      };
+    });
+    $("ow-back").onclick = openOwedSheet;
+  };
+  sh.style.maxHeight = "80vh"; sh.style.overflowY = "auto";
+  openSheet();
+}
+function openOwedItem(x){
+  var sh = $("asheet"), c = x.c, k = x.k, first = c.name.split(/\s+/)[0];
+  function seg(opts, cur, attr){
+    return '<div style="display:flex;gap:8px">' + opts.map(function(o){
+      return '<button class="btn' + (cur === o[0] ? "" : " ghost") + '" ' + attr + '="' + o[0] + '" style="flex:1">' + o[1] + '</button>';
+    }).join("") + '</div>';
+  }
+  function paint(){
+    if (x.paint) {
+      sh.innerHTML = '<div class="grip"></div><div class="as-msg full">' + esc(first) + ' owes a picture of painting their toenails, the next time they paint them.' +
+          (x.paint.text ? '<br><br>\u201c' + esc(String(x.paint.text).slice(0, 240)) + '\u201d' : '') + '</div>' +
+        '<button class="as-btn" id="ow-now"><span class="msr">image</span>They paint them now</button>' +
+        '<button class="as-btn" id="ow-del"><span class="msr">close</span>Remove</button>' +
+        '<button class="as-btn" id="ow-back"><span class="msr">close</span>Back</button>';
+      $("ow-now").onclick = function(){
+        var f = c.feet; f.polish = nailPick(f); f.paintedAt = storyNow() - 1000; save();
+        L("gen", c.name + " paints their toenails now (" + f.polish + "), from the list of what they owe", true);
+        closeSheet(); toast(first + " is painting them now"); setTimeout(reachTick, 300);
+      };
+      $("ow-del").onclick = function(){ c.feet.paintPicDone = Date.now(); delete c.feet.paintPic; save(); openOwedSheet(); };
+    } else {
+      sh.innerHTML = '<div class="grip"></div><div class="as-msg full">' + esc(first) + (k.manual ? ": added by you." : ' said: \u201c' + esc(k.text) + '\u201d') +
+          '<br><br>' + esc(owedWhen(k).replace(/^./, function(a){ return a.toUpperCase(); })) + '.</div>' +
+        '<div class="as-msg">What they send</div>' + seg([[0, "Selfie"], [1, "Feet picture"]], k.feet ? 1 : 0, "data-f") +
+        '<div class="as-msg" style="padding-top:10px">Send it in</div>' + seg([[15, "15 m"], [60, "1 h"], [180, "3 h"], [720, "12 h"]], -1, "data-m") +
+        '<button class="as-btn" id="ow-now" style="margin-top:10px"><span class="msr">image</span>Send it now</button>' +
+        '<button class="as-btn" id="ow-del"><span class="msr">close</span>Remove</button>' +
+        '<button class="as-btn" id="ow-back"><span class="msr">close</span>Back</button>';
+      var fresh = function(at){ k.at = at; delete k.sentAt; k.tries = 0; save(); };
+      sh.querySelectorAll("[data-f]").forEach(function(b){ b.onclick = function(){ k.feet = b.dataset.f === "1"; save(); paint(); }; });
+      sh.querySelectorAll("[data-m]").forEach(function(b){ b.onclick = function(){ fresh(Date.now() + (+b.dataset.m) * 6e4); paint(); }; });
+      $("ow-now").onclick = function(){ fresh(Date.now()); closeSheet(); toast(first + " is sending it"); setTimeout(reachTick, 300); };
+      $("ow-del").onclick = function(){ c.owes = (c.owes || []).filter(function(o){ return o !== k; }); save(); openOwedSheet(); };
+    }
+    $("ow-back").onclick = openOwedSheet;
+  }
+  paint();
+}
 /* whether they would, and what: asked of the text model with who they are and where things stand, not rolled */
 function reachDecide(c, x, allowed, cb){
   var arr = S.msgs[c.id] || [], u = userName(), first = c.name.split(/\s+/)[0];
@@ -13005,7 +13115,7 @@ function reachTick(){
   if (REACH_BUSY || !useLLM()) return;
   var gap = now - r.seen, away = gap >= REACH_GAP;
   var live = clockLive(), hours = Math.min(gap, 36 * 36e5) / 36e5, from = Math.max(r.seen, now - 36 * 36e5) + 5 * 6e4, to = now - 6e4;
-  var plan = [];
+  var plan = [], canPic = r.pics && xaiReady();
   (S.chars || []).forEach(function(c){
     var arr = S.msgs[c.id] || [];
     if (!c || c.grp || arr.length < 4 || PENDING[c.id]) return;
@@ -13016,16 +13126,18 @@ function reachTick(){
       try { feetNails(c); } catch (e) {}                                // repaints them if their day has come
       if (c.feet.polish && c.feet.paintedAt > pp.st) {
         var pt = reachFree(c, c.feet.paintedAt);
-        if (pt && storyNow() >= pt) {
+        if (canPic && pt && storyNow() >= pt) {
           plan.push({c: c, t: live ? Math.min(pt, now) : storyNow(), promise: {ts: pp.ts, st: pp.st, text: pp.text, feet: true, paint: c.feet.polish}});
           return;
         }
       }
     }
-    var p = reachPromise(c);
-    if (p) {
-      var due = promiseDue(c, p);
-      if (now >= due) plan.push({c: c, t: live ? Math.min(due, now) : storyNow(), promise: p});
+    var owes = owedSync(c);
+    if (owes.some(function(k){ return owedWaiting(k, now); })) return;   // one of theirs is being made
+    var open = owes.filter(function(k){ return (k.tries || 0) < 2; });
+    if (open.length) {
+      var k = open[0];
+      if (canPic && now >= k.at) plan.push({c: c, t: live ? Math.min(k.at, now) : storyNow(), promise: {id: k.id, ts: k.ts, st: k.st, text: k.text, feet: k.feet}});
       return;
     }
     if (!away || c.owed) return;
@@ -13045,13 +13157,17 @@ function reachTick(){
   var kept = plan.filter(function(x){ return x.promise; });
   plan = kept.concat(plan.filter(function(x){ return !x.promise; }).slice(-5));
   REACH_BUSY = true;
-  var picsOpen = Math.min(3, reachPicsLeft()), canPic = r.pics && xaiReady(), left = plan.length, go = [];
+  var picsOpen = Math.min(3, reachPicsLeft()), left = plan.length, go = [];
   plan.forEach(function(x){
+    /* what is owed is already decided: no asking whether they would */
+    if (x.promise) {
+      x.kind = x.promise.paint || x.promise.feet ? "feet" : "selfie"; x.why = x.promise.paint ? "painting their toenails" : "";
+      go.push(x); if (--left === 0) deliver(); return;
+    }
     /* a picture that was promised is not held back by the day's limit */
     var allowed = ["TEXT"];
     if (canPic && (x.promise || picsOpen > 0)) { allowed.push("SELFIE"); if (r.feet) allowed.push("FEET"); }
     reachDecide(x.c, x, allowed, function(kind, why){
-      if (x.promise && x.promise.paint && allowed.length > 1) { kind = "feet"; why = "painting their toenails"; }
       x.kind = kind; x.why = why;
       if (kind !== "none") go.push(x);
       else L("gen", x.c.name.split(/\s+/)[0] + " does not text first this time (" + why + ")", true);
@@ -13075,7 +13191,8 @@ function reachTick(){
     go.forEach(function(x){
       var c = x.c, n0 = (S.msgs[c.id] || []).length, back = live && now - x.t > 2 * 6e4;
       if (x.promise && x.promise.paint) { c.feet.paintPicDone = Date.now(); delete c.feet.paintPic; }
-      else if (x.promise) c.reachKept = x.promise.ts; else { c.reachUn = (c.reachUn || 0) + 1; c.reachAt = now; }
+      else if (x.promise) (c.owes || []).forEach(function(k){ if (k.id === x.promise.id) { k.sentAt = Date.now(); k.tries = (k.tries || 0) + 1; } });
+      else { c.reachUn = (c.reachUn || 0) + 1; c.reachAt = now; }
       if (back) ASOF[c.id] = x.t;
       aiDeliver(c, c, null, reachNote(c, x.kind, x.t, x.promise));
       if (back) backdateReply(c, n0, x.t);
@@ -13113,7 +13230,9 @@ function openReachSheet(){
       '<button class="as-btn" id="rc-pics" style="margin-top:10px"><span class="msr">image</span>Selfies<span class="hint">' + (r.pics ? "on" : "off") + '</span></button>' +
       '<button class="as-btn" id="rc-feet"><span class="msr">image</span>Feet pictures<span class="hint">' + (r.pics && r.feet ? "on" : "off") + '</span></button>' +
       '<div class="as-msg" style="padding-top:10px">Most pictures in one day' + (r.cap ? " \u00b7 " + left + " left today" : "") + '</div>' +
-      seg("cap", [[3, "3"], [8, "8"], [20, "20"], [0, "No limit"]]);
+      seg("cap", [[3, "3"], [8, "8"], [20, "20"], [0, "No limit"]]) +
+      '<button class="as-btn" id="rc-owed" style="margin-top:10px"><span class="msr">image</span>Pictures they owe you<span class="hint">' + (owedAll().length || "none") + '</span></button>';
+    $("rc-owed").onclick = openOwedSheet;
     $("rc-on").onclick = function(){ r.on = !r.on; r.seen = Date.now(); save(); paint(); paintReachVal(); };
     $("rc-pics").onclick = function(){ r.pics = !r.pics; save(); paint(); paintReachVal(); };
     $("rc-feet").onclick = function(){ if (!r.pics) r.pics = true; else r.feet = !r.feet; save(); paint(); };
