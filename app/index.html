@@ -12874,9 +12874,10 @@ function reachPicsLeft(){
   return r.cap ? Math.max(0, r.cap - (r.sent || 0)) : 99;
 }
 function reachNote(ch, kind, t, promise){
-  var u = userName(), doing = ""; try { doing = routineNow(ch, t).doing || ""; } catch (e) {}
+  var u = userName(), doing = "", busy = false; try { var rn = routineNow(ch, t); doing = rn.doing || ""; busy = rn.state === "busy"; } catch (e) {}
   var p = "[" + u + " has not texted you since your last message. You are texting them first, on your own" +
-    (doing ? " — right now you are " + doing : "") + ". ";
+    (doing ? " — right now you are " + doing : "") + ". " +
+    (busy ? "You are in the middle of it and sneaking this on the quiet: quick, discreet, and what you send shows that. " : "");
   if (promise && promise.paint)
     p += "You are painting your toenails right now, " + promise.paint + ", part-way through with the bottle open beside you. " +
       "You said you would send a picture the next time you did, and this is it: the picture shows them being painted. ";
@@ -12897,7 +12898,7 @@ function reachNote(ch, kind, t, promise){
 function reachMoment(ch, from, to){
   for (var k = 0; k < 14; k++) {
     var t = from + Math.random() * (to - from);
-    try { if (canText(ch, t) && routineNow(ch, t).state !== "asleep") return t; } catch (e) { return 0; }
+    try { if (routineNow(ch, t).state !== "asleep") return t; } catch (e) { return 0; }   // busy is no bar: they can sneak one
   }
   return 0;
 }
@@ -12943,7 +12944,7 @@ function paintPromise(c){
 }
 /* the first moment from t when they could pick up their phone */
 function reachFree(c, t){
-  for (var k = 0; k < 96; k++) { var x = t + k * 15 * 6e4; try { if (canText(c, x) && routineNow(c, x).state !== "asleep") return x; } catch (e) { return 0; } }
+  for (var k = 0; k < 96; k++) { var x = t + k * 15 * 6e4; try { if (routineNow(c, x).state !== "asleep") return x; } catch (e) { return 0; } }
   return 0;
 }
 /* when they would get to it: once what they are busy with is over, or a little while after saying so */
@@ -12952,7 +12953,9 @@ function promiseDue(c, p){
   var at = p.ts + rnd(6, 20) * 6e4;
   try {
     var r = routineNow(c, p.st), left = minsUntilBlockEnd(r, p.st);
-    if (r.state === "busy" && left !== null && left < 600) at = p.ts + (left + rnd(2, 8)) * 6e4;
+    var waits = /\b(later|tonight|after|when i|once i|in a (bit|while))\b/i.test(p.text);
+    /* "after class" waits for class to end; "one sec" in the middle of class is sneaked in class */
+    if (r.state === "busy" && waits && left !== null && left < 600) at = p.ts + (left + rnd(2, 8)) * 6e4;
     else if (/\b(later|tonight|after|when i|in a (bit|while))\b/i.test(p.text)) at = p.ts + rnd(30, 90) * 6e4;
   } catch (e) {}
   c.reachDue = {ts: p.ts, at: at};
@@ -12965,7 +12968,7 @@ function reachDecide(c, x, allowed, cb){
     .map(function(m){ return (m.who === "me" ? u : first) + ": " + String(m.text || "").slice(0, 240) + (m.img ? " [sent a picture]" : ""); }).join("\n");
   var asked = arr.slice(-300).filter(function(m){ return m.who === "me" && /\b(foot|feet|toes|soles)\b/i.test(m.text || ""); }).length;
   var sentFeet = ((c.feet && c.feet.last) || []).length;
-  var doing = ""; try { doing = routineNow(c, x.t).doing || ""; } catch (e) {}
+  var doing = "", busy = false; try { var rn = routineNow(c, x.t); doing = rn.doing || ""; busy = rn.state === "busy"; } catch (e) {}
   var fallback = function(){
     if (x.promise && allowed.indexOf("SELFIE") >= 0) return x.promise.feet && allowed.indexOf("FEET") >= 0 ? "feet" : "selfie";
     var roll = Math.random();
@@ -12986,7 +12989,8 @@ function reachDecide(c, x, allowed, cb){
     "\nWould " + first + ", being who they are and with things where they stand between the two of them, reach out right now without being asked? " +
     "And how?\nReply with one word from this list: NONE, " + allowed.join(", ") + ". Then a dash and a few words of why.\n" +
     "NONE if they would not: things are cold or tense, it is not like them, or they would wait to be texted. " +
-    "SELFIE or FEET only if they would be glad to send it and where they are makes it possible. Follow who they are, not a quota."}], 60,
+    "SELFIE or FEET only if they would be glad to send it. " + (busy ? first + " is in the middle of something, which does not rule it out: " +
+      "they can sneak a text or a quick picture under the desk or on the quiet, if that is the kind of thing they would do for " + u + ". " : "") + "Follow who they are, not a quota."}], 60,
     function(err, text){
       var t = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim(), m = /\b(NONE|TEXT|SELFIE|FEET)\b/.exec(t.toUpperCase());
       var kind = err || !m ? "" : m[1];
