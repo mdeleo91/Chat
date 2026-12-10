@@ -1248,6 +1248,8 @@ div.vpick{justify-content:center}
         <div class="sechead">CHARACTERS</div>
         <button class="srow" id="set-rel"><span class="ic msr">person</span><span class="lbl">Family</span>
           <span class="val" id="set-rel-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <button class="srow" id="set-reach"><span class="ic msr">person</span><span class="lbl">Texting you first</span>
+          <span class="val" id="set-reach-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-social"><span class="ic msr">chat_bubble</span><span class="lbl">Talking to each other</span>
           <span class="val" id="set-social-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-world"><span class="ic msr">public</span><span class="lbl">World &amp; places</span>
@@ -1800,7 +1802,7 @@ function fetchManifest(cb, err){
    to avoid colliding with it, and just "profile" in anything the user sees.) */
 var KEY = "pocketai.v1";
 var AKEYS = ["priv","glm","xai","venice","mode","accent","wall","theme","workspaces","activeWorkspace"];
-var PKEYS = ["picOk","footPoses","lenAll","chars","msgs","mems","memts","groups","gseeded","gopen2","gal","galSeen","galAuto","sums","scenes",
+var PKEYS = ["reach","picOk","footPoses","lenAll","chars","msgs","mems","memts","groups","gseeded","gopen2","gal","galSeen","galAuto","sums","scenes",
              "modes","lens","clock","removed","adult","seeded","onboarded","profile","kin1","cast2","lessons","guides",
              "duos","social","world","placeInfo"];
 function wsKey(id){ return KEY + ".ws." + id; }
@@ -5099,7 +5101,8 @@ function buildMessages(ch, convo, nudge){
     }
   });
   while (ii < inter.length) add("user", inter[ii++].text);
-  if (nudge)
+  if (typeof nudge === "string") add("user", nudge);
+  else if (nudge)
     add("user", "[The user tapped send without typing — they want you to continue. Send one more " +
       "message in character: build on what you said, ask something, or move things forward. Don't repeat yourself.]");
   else if (msgs.length === 1)
@@ -7833,6 +7836,7 @@ function buildMessagesAsOf(ch, convo, nudge){
   var msgs;
   STORY_ASOF = at;
   try { msgs = buildMessages(ch, convo, nudge); } finally { STORY_ASOF = 0; }
+  if (typeof nudge === "string") return msgs;      // texting first: there is nothing of the user's to catch up on
   var note = "[You have only just been able to pick up your phone, and are seeing what " + userName() +
     " sent while you couldn't. Answer it now, as of this moment.]";
   var last = msgs[msgs.length - 1];
@@ -12846,6 +12850,140 @@ function openSocialSheet(){
   }
   paint(); openSheet();
 }
+/* ================= texting you first =================
+   While the app is closed nothing runs: Android freezes it. So what a character would have sent in that time is
+   worked out when the app is opened again. Each one is written as of a moment in the gap when their routine had
+   them free, and stamped with that moment, so it reads as a message that has been sitting there. On a story clock
+   that only moves by hand there is no such gap, and they are stamped with the story's present. */
+var REACH_GAP = 40 * 6e4, REACH_EVERY = [10, 5, 2.5], REACH_BUSY = false;
+function reach(){
+  var r = S.reach = S.reach || {};
+  if (r.on === undefined) r.on = true;
+  if (r.rate === undefined) r.rate = 1;
+  if (r.pics === undefined) r.pics = true;
+  if (r.feet === undefined) r.feet = true;
+  if (r.cap === undefined) r.cap = 8;               // pictures a day; 0 is no limit
+  if (!r.seen) r.seen = Date.now();
+  return r;
+}
+function reachSeen(){ if (!REACH_BUSY) { reach().seen = Date.now(); save(); } }
+function reachPicsLeft(){
+  var r = reach(), day = ymd(new Date());
+  if (r.day !== day) { r.day = day; r.sent = 0; }
+  return r.cap ? Math.max(0, r.cap - (r.sent || 0)) : 99;
+}
+function reachNote(ch, kind, t){
+  var u = userName(), doing = ""; try { doing = routineNow(ch, t).doing || ""; } catch (e) {}
+  var p = "[" + u + " has not texted you. You are texting them first, on your own, because you felt like it" +
+    (doing ? " \u2014 you are " + doing : "") + ". ";
+  if (kind === "selfie")
+    p += "Send a selfie of yourself as you are right now, where you are and in what you are wearing, with one short line. " +
+      "End with the [selfie: \u2026] tag exactly as you always do for a picture of yourself.";
+  else if (kind === "feet")
+    p += "Send a picture of your bare feet from where you are right now, with one short teasing line. End with a [front: \u2026] tag " +
+      "that describes only your feet and legs, how they are posed and what is around them: no face, no phone.";
+  else
+    p += "Send one or two short texts: something from your day, a thought about them, or something picked up from the last time you talked. " +
+      "No picture this time.";
+  return p + " Do not ask why they have been quiet and do not remark on how long it has been.]";
+}
+/* a moment in the gap when they could have picked up their phone */
+function reachMoment(ch, from, to){
+  for (var k = 0; k < 14; k++) {
+    var t = from + Math.random() * (to - from);
+    try { if (canText(ch, t) && routineNow(ch, t).state !== "asleep") return t; } catch (e) { return 0; }
+  }
+  return 0;
+}
+function reachTick(){
+  var r = reach(), now = Date.now(), gap = now - r.seen;
+  if (!r.on) { r.seen = now; return; }
+  if (REACH_BUSY || !useLLM() || gap < REACH_GAP) return;
+  var live = clockLive(), hours = Math.min(gap, 36 * 36e5) / 36e5, from = Math.max(r.seen, now - 36 * 36e5) + 5 * 6e4, to = now - 6e4;
+  var plan = [];
+  (S.chars || []).forEach(function(c){
+    var arr = S.msgs[c.id] || [];
+    if (!c || c.grp || arr.length < 4 || PENDING[c.id] || c.owed) return;
+    try { if (effectiveMode(c, c) === "person") return; } catch (e) {}
+    var last = null;
+    for (var i = arr.length - 1; i >= 0; i--) if (arr[i].who === "me" || arr[i].who === "them") { last = arr[i]; break; }
+    if (!last || last.who === "me") return;                         // they owe an answer: that is not texting first
+    /* two unanswered in a row and they stop, the way a person would */
+    if (arr.some(function(m){ return m.who === "me" && (m.ts || 0) > (c.reachAt || 0); })) c.reachUn = 0;
+    if ((c.reachUn || 0) >= 2) return;
+    if (Math.random() > 1 - Math.exp(-hours / REACH_EVERY[r.rate])) return;
+    var t = live ? reachMoment(c, from, to) : storyNow();
+    if (!t) return;
+    plan.push({c: c, t: t});
+  });
+  r.seen = now;
+  if (!plan.length) { save(); return; }
+  plan.sort(function(a, b){ return a.t - b.t; });
+  plan = plan.slice(-5);
+  var picsOpen = Math.min(3, reachPicsLeft());
+  plan.forEach(function(x){
+    var roll = Math.random(), kind = "text";
+    if (r.pics && picsOpen > 0 && xaiReady()) {
+      if (r.feet && roll < 0.18) kind = "feet"; else if (roll < 0.5) kind = "selfie";
+    }
+    if (kind !== "text") { picsOpen--; r.sent = (r.sent || 0) + 1; }
+    x.kind = kind;
+  });
+  REACH_BUSY = true;
+  L("gen", "while you were away (" + rtSpan(Math.round(hours * 60)) + "): " + plan.map(function(x){
+    return x.c.name.split(/\s+/)[0] + " " + (x.kind === "text" ? "texts" : x.kind === "selfie" ? "sends a selfie" : "sends a feet picture") +
+      (live ? " at " + storyClock(x.t) : "");
+  }).join(" \u00b7 "), true);
+  plan.forEach(function(x){
+    var c = x.c, n0 = (S.msgs[c.id] || []).length, back = live && now - x.t > 2 * 6e4;
+    c.reachUn = (c.reachUn || 0) + 1; c.reachAt = now;
+    if (back) ASOF[c.id] = x.t;
+    aiDeliver(c, c, null, reachNote(c, x.kind, x.t));
+    if (back) backdateReply(c, n0, x.t);
+  });
+  save();
+  (function wait(n){
+    if (plan.some(function(x){ return PENDING[x.c.id]; }) && n < 600) { setTimeout(function(){ wait(n + 1); }, 1000); return; }
+    REACH_BUSY = false; reach().seen = Date.now(); save();
+  })(0);
+}
+document.addEventListener("visibilitychange", function(){
+  if (document.hidden) reachSeen(); else setTimeout(reachTick, 1500);
+});
+setInterval(function(){ if (!document.hidden && Date.now() - reach().seen < REACH_GAP) reachSeen(); }, 60000);
+setTimeout(reachTick, 4000);
+function openReachSheet(){
+  var r = reach(), sh = $("asheet");
+  function seg(key, opts){
+    return '<div style="display:flex;gap:8px">' + opts.map(function(o){
+      return '<button class="btn' + (r[key] === o[0] ? "" : " ghost") + '" data-k="' + key + '" data-v="' + o[0] + '" style="flex:1">' + o[1] + '</button>';
+    }).join("") + '</div>';
+  }
+  function paint(){
+    var left = reachPicsLeft();
+    sh.innerHTML = '<div class="grip"></div>' +
+      '<div class="as-msg full">Characters you have been chatting with can text you on their own. The app is asleep while it is closed, so ' +
+        'what they sent is written when you open it again and shown at the time they would have sent it.</div>' +
+      '<button class="as-btn" id="rc-on"><span class="msr">person</span>They text you first<span class="hint">' + (r.on ? "on" : "off") + '</span></button>' +
+      '<div class="as-msg" style="padding-top:10px">How often</div>' + seg("rate", [[0, "Rarely"], [1, "Sometimes"], [2, "Often"]]) +
+      '<button class="as-btn" id="rc-pics" style="margin-top:10px"><span class="msr">image</span>Selfies<span class="hint">' + (r.pics ? "on" : "off") + '</span></button>' +
+      '<button class="as-btn" id="rc-feet"><span class="msr">image</span>Feet pictures<span class="hint">' + (r.pics && r.feet ? "on" : "off") + '</span></button>' +
+      '<div class="as-msg" style="padding-top:10px">Most pictures in one day' + (r.cap ? " \u00b7 " + left + " left today" : "") + '</div>' +
+      seg("cap", [[3, "3"], [8, "8"], [20, "20"], [0, "No limit"]]);
+    $("rc-on").onclick = function(){ r.on = !r.on; r.seen = Date.now(); save(); paint(); paintReachVal(); };
+    $("rc-pics").onclick = function(){ r.pics = !r.pics; save(); paint(); paintReachVal(); };
+    $("rc-feet").onclick = function(){ if (!r.pics) r.pics = true; else r.feet = !r.feet; save(); paint(); };
+    sh.querySelectorAll("[data-k]").forEach(function(b){
+      b.onclick = function(){ r[b.dataset.k] = +b.dataset.v; save(); paint(); paintReachVal(); };
+    });
+  }
+  paint(); openSheet();
+}
+function paintReachVal(){
+  var el = $("set-reach-val"); if (!el) return;
+  var r = reach();
+  el.textContent = r.on ? ["Rarely", "Sometimes", "Often"][r.rate] + (r.pics ? " \u00b7 with pictures" : "") : "Off";
+}
 function paintSocialVal(){
   var el = $("set-social-val"); if (!el) return;
   var s = soc();
@@ -16021,7 +16159,7 @@ function initSettings(){
   $("set-profiles-val").textContent = (curWs ? curWs.name : "Profile 1") +
     ((S.workspaces || []).length > 1 ? " · " + S.workspaces.length + " total" : "");
   $("set-model-val").textContent = friendlyModel();
-  paintSocialVal(); paintWorldVal();
+  paintSocialVal(); paintReachVal(); paintWorldVal();
   var placed0 = S.chars.filter(function(c){ return (c.family || "").trim(); }).length;
   try { poseSetsVal(); } catch (e) {}
   $("set-rel-val").textContent = placed0 ? placed0 + " in a family" : "None set";
@@ -16090,7 +16228,7 @@ function silentUpdateCheck(){
 function renderLogCard(){
   var card = $("logcard");
   var placed = S.chars.filter(function(c){ return (c.family || "").trim(); }).length;
-  paintSocialVal(); paintWorldVal(); paintLockVal();
+  paintSocialVal(); paintReachVal(); paintWorldVal(); paintLockVal();
   var srv = $("set-rel-val");
   if (srv) srv.textContent = placed ? placed + " in a family" : "None set";
   $("set-logs-val").textContent = LOGS.length + " entries";
@@ -16478,6 +16616,7 @@ $("input").addEventListener("blur", function(){
 $("mode-pill").onclick = openNowSheet;
 $("set-rel").onclick = function(){ renderRel(); show("v-rel"); };
 $("set-social").onclick = openSocialSheet;
+$("set-reach").onclick = openReachSheet;
 $("rel-back").onclick = function(){ hide("v-rel"); initSettings(); };
 /* the input lives outside #memhub-list, so repainting the list on every
    keystroke does not cost the caret */

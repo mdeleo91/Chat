@@ -1,6 +1,6 @@
 {
-  "versionCode": 378,
-  "versionName": "1.0.63",
+  "versionCode": 379,
+  "versionName": "1.0.64",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Feet pictures: when a message names more than one pose, the way of sitting wins over what should show. A pose asked for in a correction is used."
+  "notes": "Characters can text you first: when you open the app, what they sent while you were away is written and shown at the time they sent it. Texts, selfies and feet pictures, with controls under Settings, Texting you first."
 }
