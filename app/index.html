@@ -669,6 +669,39 @@
     padding:4px 0 5px}
   .ldate small{display:block;font-size:9.5px;font-weight:800;letter-spacing:.6px;color:var(--danger)}
   .ldate b{display:block;font-size:17px;font-weight:800;line-height:1.1}
+  /* the routine, one day at a time */
+  .rtdays{display:flex;gap:6px;margin-top:12px}
+  .rtday{flex:1;position:relative;height:38px;border-radius:10px;border:none;background:var(--surface);color:var(--mist);
+    font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+  .rtday.on{background:var(--acc);color:#fff}
+  .rtday.today:after{content:"";position:absolute;left:50%;bottom:5px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:currentColor}
+  .rtsum{margin:12px 2px 6px;font-size:12.5px;color:var(--mist)}
+  .rtsum b{color:var(--ink);font-weight:700;font-size:14px;margin-right:6px}
+  .rtbar{position:relative;height:14px;border-radius:7px;background:rgba(127,127,127,.14);overflow:hidden}
+  .rtbar i{position:absolute;top:0;bottom:0;display:block}
+  .rtbar i.free,.rtkey i.free{background:var(--acc)}
+  .rtbar i.busy,.rtkey i.busy{background:#F59E0B}
+  .rtbar i.asleep,.rtkey i.asleep{background:#6366F1}
+  .rtbar u{position:absolute;top:-2px;bottom:-2px;width:2px;margin-left:-1px;background:var(--ink);border-radius:1px}
+  .rtticks{display:flex;justify-content:space-between;margin:4px 0 0;font-size:10.5px;color:var(--mist)}
+  .rtlist{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+  .rtc{display:flex;align-items:flex-start;gap:12px;width:100%;text-align:left;padding:10px 12px;border:none;border-radius:12px;
+    background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;border-left:4px solid var(--acc)}
+  .rtc.busy{border-left-color:#F59E0B}
+  .rtc.asleep{border-left-color:#6366F1}
+  .rtc .rtt{width:64px;flex-shrink:0;font-size:12.5px;font-weight:700;line-height:1.4}
+  .rtc .rtt span{display:block;color:var(--mist);font-weight:500}
+  .rtc .rtm{flex:1;min-width:0}
+  .rtc .rtm b{display:block;font-size:14px;font-weight:600;line-height:1.35}
+  .rtc .rtm span{display:block;font-size:12px;color:var(--mist);margin-top:2px}
+  .rtc .rtm em{font-style:normal;font-weight:700}
+  .rtc.free .rtm em{color:var(--acc-deep)}
+  .rtc.busy .rtm em{color:#D97706}
+  .rtc.asleep .rtm em{color:#6366F1}
+  .rtc .rtnow{flex-shrink:0;font-size:10.5px;font-weight:800;letter-spacing:.04em;color:#fff;background:var(--acc);border-radius:999px;padding:2px 8px;margin-top:1px}
+  .rtgap{display:flex;align-items:center;justify-content:space-between;width:100%;padding:7px 12px;border:1.5px dashed rgba(127,127,127,.35);
+    border-radius:12px;background:none;color:var(--mist);font:inherit;font-size:12.5px;cursor:pointer}
+  .rtgap .msr{font-size:18px}
   .lempty{padding:14px 12px;font-size:13px;color:var(--mist);text-align:center}
   .ft-top{display:flex;gap:14px;align-items:stretch;margin-top:10px}
   .ft-ref{position:relative;width:96px;height:96px;flex-shrink:0}
@@ -1480,7 +1513,10 @@ div.vpick{justify-content:center}
       <div class="field"><label>STATUS MESSAGE</label><input id="nc-status" placeholder="e.g. it was a dark and stormy night…"></div>
       <div class="field lfield"><label>DAILY ROUTINE</label>
         <div class="phint">Their usual week. What they're doing when you text shapes how they reply.</div>
-        <div class="llist" id="rt-rows"></div>
+        <div class="rtdays" id="rt-days"></div>
+        <div class="rtsum" id="rt-sum"></div>
+        <div class="rtbar" id="rt-bar"></div>
+        <div class="rtlist" id="rt-rows"></div>
         <textarea id="nc-routine" hidden></textarea>
         <div class="lacts">
           <button class="lact" id="rt-add"><span class="msr">add</span>Add</button>
@@ -16517,24 +16553,71 @@ function syncRoutineText(){
 }
 var RX_ICON = '<span class="msr" style="font-size:18px">close</span>';
 function emptyRow(box, text){ box.innerHTML = '<div class="lempty">' + text + '</div>'; }
+var rtDay = -1;
+var DAYFULL = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+function rtToday(){ return (new Date(storyNow()).getDay() + 6) % 7; }
+/* what one day holds: its own blocks, plus the tail of a block that started the night before */
+function rtSegs(k){
+  var key = DCHIP[k][0], prev = DCHIP[(k + 6) % 7][0], out = [];
+  editRt.forEach(function(b, i){
+    var f = hhmm(b.from), t = hhmm(b.to); if (f === null || t === null) return;
+    if (b.on[key]) out.push({i: i, a: f, z: t > f ? t : 1440, b: b, over: t <= f});
+    if (t < f && t > 0 && b.on[prev]) out.push({i: i, a: 0, z: t, b: b, tail: true});
+  });
+  return out.sort(function(x, y){ return x.a - y.a || x.i - y.i; });
+}
+function rtSpan(mins){ var h = Math.floor(mins / 60), m = mins % 60; return (h ? h + " h" : "") + (h && m ? " " : "") + (m || !h ? m + " min" : ""); }
 function renderRoutineRows(){
-  var box = $("rt-rows"); box.innerHTML = "";
+  var box = $("rt-rows"), days = $("rt-days"), bar = $("rt-bar"), sum = $("rt-sum"); box.innerHTML = "";
   syncRoutineText();
-  if (!editRt.length) { emptyRow(box, "No routine yet — add a block, or let AI write their week."); return; }
-  /* shown in time order; stored order is kept (the first matching block wins) */
-  editRt.map(function(b, i){ return i; })
-    .sort(function(a, c){ return (hhmm(editRt[a].from) || 0) - (hhmm(editRt[c].from) || 0); })
-    .forEach(function(i){
-      var b = editRt[i], row = document.createElement("button");
-      row.type = "button"; row.className = "lrow";
-      row.innerHTML = '<div class="lt"></div><div class="lm"><b></b><span></span></div>' +
-        '<span class="lpill ' + b.state + '">' + b.state + '</span>';
-      row.querySelector(".lt").innerHTML = esc(clockOf(b.from)) + '<span>' + esc(clockOf(b.to)) + '</span>';
-      row.querySelector(".lm b").textContent = b.doing || "(nothing written)";
-      row.querySelector(".lm span").textContent = daysLabel(b.on);
-      row.onclick = function(){ openRoutineSheet(i); };
-      box.appendChild(row);
-    });
+  if (rtDay < 0) rtDay = rtToday();
+  var none = !editRt.length;
+  days.style.display = bar.style.display = sum.style.display = none ? "none" : "";
+  var tk = bar.nextElementSibling; if (tk && tk.className === "rtticks") tk.remove();
+  if (none) { box.innerHTML = '<div class="lempty">No routine yet. Add a block, or let AI write their week.</div>'; return; }
+  var today = rtToday();
+  days.innerHTML = DCHIP.map(function(c, k){
+    return '<button type="button" class="rtday' + (k === rtDay ? " on" : "") + (k === today ? " today" : "") + '" data-k="' + k + '">' + c[1] + '</button>';
+  }).join("");
+  days.querySelectorAll(".rtday").forEach(function(b){ b.onclick = function(){ rtDay = +b.dataset.k; renderRoutineRows(); }; });
+  var segs = rtSegs(rtDay), nowM = (function(){ var d = new Date(storyNow()); return d.getHours() * 60 + d.getMinutes(); })();
+  /* the day at a glance: later blocks are drawn first so the first matching one, which is the one that counts, is on top */
+  bar.innerHTML = segs.slice().reverse().map(function(g){
+    return '<i class="' + g.b.state + '" style="left:' + (g.a / 14.4) + '%;width:' + ((g.z - g.a) / 14.4) + '%"></i>';
+  }).join("") + (rtDay === today ? '<u style="left:' + (nowM / 14.4) + '%"></u>' : "");
+  bar.insertAdjacentHTML("afterend", '<div class="rtticks"><span>12 AM</span><span>6 AM</span><span>Noon</span><span>6 PM</span><span>12 AM</span></div>');
+  var cursor = 0, open = 0, rows = [];
+  segs.forEach(function(g){
+    if (g.a - cursor >= 30) { rows.push({gap: [cursor, g.a]}); open += g.a - cursor; }
+    rows.push(g); cursor = Math.max(cursor, g.z);
+  });
+  if (1440 - cursor >= 30) { rows.push({gap: [cursor, 1440]}); open += 1440 - cursor; }
+  var own = segs.filter(function(g){ return !g.tail; }).length;
+  sum.innerHTML = '<b>' + DAYFULL[rtDay] + '</b>' + own + ' block' + (own === 1 ? "" : "s") + (open ? ' · ' + rtSpan(open) + ' not planned' : "");
+  var ch = editId ? getChar(editId) : null;
+  rows.forEach(function(g){
+    if (g.gap) {
+      var gp = document.createElement("button"); gp.type = "button"; gp.className = "rtgap";
+      gp.innerHTML = '<span>Nothing planned · ' + esc(minsClock(g.gap[0] % 1440)) + ' – ' + esc(minsClock(g.gap[1] % 1440)) + '</span><span class="msr">add</span>';
+      gp.onclick = function(){
+        openRoutineSheet(null, {on: daysToSet(rtDay < 5 ? "weekdays" : "weekends"), from: minsHHMM(g.gap[0]), to: minsHHMM(g.gap[1] % 1440), doing: "", state: "free"});
+      };
+      box.appendChild(gp); return;
+    }
+    var b = g.b, row = document.createElement("button");
+    row.type = "button"; row.className = "rtc " + b.state;
+    var live = rtDay === today && nowM >= g.a && nowM < g.z && segs.filter(function(x){ return nowM >= x.a && nowM < x.z; })[0] === g;
+    row.innerHTML = '<div class="rtt"></div><div class="rtm"><b></b><span></span></div>' + (live ? '<span class="rtnow">NOW</span>' : "");
+    row.querySelector(".rtt").innerHTML = esc(g.tail ? "Until" : clockOf(b.from)) + '<span>' + esc(clockOf(b.to)) + '</span>';
+    row.querySelector(".rtm b").textContent = b.doing || "(nothing written)";
+    var mate = null; try { mate = getChar(routineMate(ch, b.doing)); } catch (e) {}
+    var bits = ['<em>' + b.state.charAt(0).toUpperCase() + b.state.slice(1) + '</em>', esc(daysLabel(b.on))];
+    if (g.tail) bits.push("from last night"); else if (g.over) bits.push("overnight");
+    if (mate) bits.push("together with " + esc(mate.name.split(/\s+/)[0]));
+    row.querySelector(".rtm span").innerHTML = bits.join(" · ");
+    row.onclick = function(){ openRoutineSheet(g.i); };
+    box.appendChild(row);
+  });
 }
 /* next time this date comes round (yearly ones roll forward), for ordering */
 function evNext(ev){
@@ -16776,9 +16859,9 @@ function footHTML(isNew){
     : '<button type="button" class="btn ghost danger" id="esh-del">Delete</button>') +
     '<button type="button" class="btn" id="esh-done">' + (isNew ? "Add" : "Done") + '</button></div>';
 }
-function openRoutineSheet(i){
+function openRoutineSheet(i, preset){
   var isNew = i == null;
-  var d = isNew ? {on: daysToSet("weekdays"), from: "09:00", to: "17:00", doing: "", state: "busy"}
+  var d = isNew ? (preset || {on: daysToSet("weekdays"), from: "09:00", to: "17:00", doing: "", state: "busy"})
                 : JSON.parse(JSON.stringify(editRt[i]));
   eshOpen('<div class="esh-t">' + (isNew ? "New routine block" : "Routine block") + '</div>' +
     '<div class="esh-l">DAYS</div><div class="dchips">' + DCHIP.map(function(c){

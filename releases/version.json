@@ -1,6 +1,6 @@
 {
-  "versionCode": 374,
-  "versionName": "1.0.59",
+  "versionCode": 375,
+  "versionName": "1.0.60",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "The routine writer gives students a real timetable with each class named. A routine line that says 'with' another character puts the two together for it. Characters are told who is and isn't with them."
+  "notes": "The routine editor shows one day at a time, with a bar of the whole day and the unplanned gaps. The routine writer names each class. Characters are told who is and isn't with them."
 }
