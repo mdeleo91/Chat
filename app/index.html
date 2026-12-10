@@ -1540,6 +1540,12 @@ div.vpick{justify-content:center}
           <button class="lact" id="lf-add"><span class="msr">add</span>Add</button>
           <button class="lact" id="lf-rand"><span class="msr">auto_awesome</span>Surprise me</button>
         </div></div>
+      <div class="field lfield" id="ow-field"><label>OWED TO YOU</label>
+        <div class="phint">Pictures they said they would send. Each one drops off when it arrives.</div>
+        <div class="llist" id="ow-rows"></div>
+        <div class="lacts">
+          <button class="lact" id="ow-new"><span class="msr">add</span>Add</button>
+        </div></div>
       <div style="height:24px"></div>
     </div>
     <div class="macrobar" id="macrobar">
@@ -13034,7 +13040,7 @@ function openOwedSheet(){
   openSheet();
 }
 function openOwedItem(x){
-  var sh = $("asheet"), c = x.c, k = x.k, first = c.name.split(/\s+/)[0];
+  var sh = $("asheet"), c = x.c, k = x.k, first = c.name.split(/\s+/)[0], back = x.back || openOwedSheet;
   function seg(opts, cur, attr){
     return '<div style="display:flex;gap:8px">' + opts.map(function(o){
       return '<button class="btn' + (cur === o[0] ? "" : " ghost") + '" ' + attr + '="' + o[0] + '" style="flex:1">' + o[1] + '</button>';
@@ -13050,9 +13056,9 @@ function openOwedItem(x){
       $("ow-now").onclick = function(){
         var f = c.feet; f.polish = nailPick(f); f.paintedAt = storyNow() - 1000; save();
         L("gen", c.name + " paints their toenails now (" + f.polish + "), from the list of what they owe", true);
-        closeSheet(); toast(first + " is painting them now"); setTimeout(reachTick, 300);
+        closeSheet(); toast(first + " is painting them now"); setTimeout(reachTick, 300); if (x.back) setTimeout(renderOwedRows, 600);
       };
-      $("ow-del").onclick = function(){ c.feet.paintPicDone = Date.now(); delete c.feet.paintPic; save(); openOwedSheet(); };
+      $("ow-del").onclick = function(){ c.feet.paintPicDone = Date.now(); delete c.feet.paintPic; save(); back(); };
     } else {
       sh.innerHTML = '<div class="grip"></div><div class="as-msg full">' + esc(first) + (k.manual ? ": added by you." : ' said: \u201c' + esc(k.text) + '\u201d') +
           '<br><br>' + esc(owedWhen(k).replace(/^./, function(a){ return a.toUpperCase(); })) + '.</div>' +
@@ -13064,10 +13070,11 @@ function openOwedItem(x){
       var fresh = function(at){ k.at = at; delete k.sentAt; k.tries = 0; save(); };
       sh.querySelectorAll("[data-f]").forEach(function(b){ b.onclick = function(){ k.feet = b.dataset.f === "1"; save(); paint(); }; });
       sh.querySelectorAll("[data-m]").forEach(function(b){ b.onclick = function(){ fresh(Date.now() + (+b.dataset.m) * 6e4); paint(); }; });
-      $("ow-now").onclick = function(){ fresh(Date.now()); closeSheet(); toast(first + " is sending it"); setTimeout(reachTick, 300); };
-      $("ow-del").onclick = function(){ c.owes = (c.owes || []).filter(function(o){ return o !== k; }); save(); openOwedSheet(); };
+      $("ow-now").onclick = function(){ fresh(Date.now()); closeSheet(); toast(first + " is sending it"); setTimeout(reachTick, 300); if (x.back) setTimeout(renderOwedRows, 600); };
+      $("ow-del").onclick = function(){ c.owes = (c.owes || []).filter(function(o){ return o !== k; }); save(); back(); };
     }
-    $("ow-back").onclick = openOwedSheet;
+    $("ow-back").onclick = back;
+    if (x.back) renderOwedRows();
   }
   paint();
 }
@@ -17095,13 +17102,58 @@ function renderLifeRows(){
     box.appendChild(row);
   });
 }
+/* what this character owes, as entries: when it is due, what they will do, edit on tap, remove with the x */
+function owedDue(at){
+  var now = Date.now(), d = new Date(at), t = new Date(now);
+  if (at <= now) return ["Now", "due"];
+  var clock = d.toLocaleTimeString([], {hour: "numeric", minute: "2-digit"});
+  var days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(t.getFullYear(), t.getMonth(), t.getDate())) / 864e5);
+  return [clock, days === 0 ? "today" : days === 1 ? "tomorrow" : d.toLocaleDateString([], {weekday: "short"})];
+}
+function renderOwedRows(){
+  var box = $("ow-rows"), c = editId ? getChar(editId) : null;
+  $("ow-field").style.display = c && !c.grp ? "" : "none";
+  if (!c || c.grp) return;
+  box.innerHTML = "";
+  try { owedSync(c); paintPromise(c); } catch (e) {}
+  var list = (c.owes || []).map(function(k){ return {c: c, k: k}; });
+  if (c.feet && c.feet.paintPic) list.push({c: c, paint: c.feet.paintPic});
+  if (!list.length) { emptyRow(box, "Nothing owed right now."); return; }
+  var back = function(){ closeSheet(); renderOwedRows(); };
+  list.forEach(function(x){
+    var row = document.createElement("div"); row.className = "lrow"; row.style.cursor = "pointer";
+    row.innerHTML = '<div class="lt"></div><div class="lm"><b></b><span></span></div>' +
+      '<button type="button" class="lx" title="Remove">' + RX_ICON + '</button>';
+    var due, what, sub;
+    if (x.paint) {
+      var n = null; try { n = feetNails(c); } catch (e) {}
+      due = ["Repaint", n && n.left != null ? (n.left <= 1 ? "soon" : "~" + n.left + " days") : "whenever"];
+      what = "Send a toenail-painting picture"; sub = x.paint.text ? "\u201c" + x.paint.text + "\u201d" : "";
+    } else {
+      var k = x.k, st = owedWaiting(k, Date.now()) ? "being made now" : (k.tries || 0) >= 2 ? "did not come through" : "";
+      due = st ? [st === "being made now" ? "Now" : "Late", st === "being made now" ? "sending" : "failed"] : owedDue(k.at);
+      what = "Send a " + (k.feet ? "feet picture" : "selfie");
+      sub = st || (k.manual ? "added by you" : "\u201c" + k.text + "\u201d");
+    }
+    row.querySelector(".lt").innerHTML = esc(due[0]) + "<span>" + esc(due[1]) + "</span>";
+    row.querySelector(".lm b").textContent = what; row.querySelector(".lm span").textContent = sub;
+    row.onclick = function(){ openOwedItem({c: c, k: x.k, paint: x.paint, back: back}); openSheet(); };
+    row.querySelector(".lx").onclick = function(e){
+      e.stopPropagation();
+      if (x.paint) { c.feet.paintPicDone = Date.now(); delete c.feet.paintPic; }
+      else c.owes = (c.owes || []).filter(function(o){ return o !== x.k; });
+      save(); renderOwedRows();
+    };
+    box.appendChild(row);
+  });
+}
 function loadLifeEditors(ch){
   loadRoutineRows(ch ? (ch.routine || "") : "");
   editEv = ch ? JSON.parse(JSON.stringify(ch.events || [])) : [];
   editLife = ch ? JSON.parse(JSON.stringify(ch.life || [])) : [];
   editCalWritten = false;
   $("lf-on").checked = !ch || ch.lifeOn !== false;
-  renderEventRows(); renderLifeRows();
+  renderEventRows(); renderLifeRows(); renderOwedRows();
 }
 /* ---- the wardrobe editor ----
    Works on a copy like the routine and calendar: grouped by what each outfit
@@ -17407,6 +17459,12 @@ function openLifeSheet(){
 }
 $("rt-add").onclick = function(){ openRoutineSheet(null); };
 $("ev-add").onclick = function(){ openEventSheet(null); };
+$("ow-new").onclick = function(){
+  var c = editId ? getChar(editId) : null; if (!c) return;
+  var t = Date.now(), k = {id: "o" + t, feet: false, text: "", ts: t, st: storyNow(), at: t + 15 * 6e4, manual: true};
+  (c.owes = c.owes || []).push(k); save(); renderOwedRows();
+  openOwedItem({c: c, k: k, back: function(){ closeSheet(); renderOwedRows(); }}); openSheet();
+};
 $("ev-bday").onclick = function(){
   var have = editEv.map(function(ev, i){ return [ev, i]; })
     .filter(function(x){ return /birthday/i.test(x[0].title || "") && x[0].yearly && !/'s birthday/i.test(x[0].title); })[0];

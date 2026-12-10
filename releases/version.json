@@ -1,6 +1,6 @@
 {
-  "versionCode": 383,
-  "versionName": "1.0.68",
+  "versionCode": 384,
+  "versionName": "1.0.69",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Pictures they owe you are listed in Settings, can be changed or removed, and drop off when the picture arrives."
+  "notes": "Each character's settings list the pictures they owe you: time due, what they send, tap to edit, x to remove."
 }
