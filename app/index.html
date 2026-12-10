@@ -3738,69 +3738,12 @@ function veniceFail(e){
     return "couldn't reach api.venice.ai (offline, or the browser blocked the request)";
   return m.slice(0, 360);
 }
-/* the text model reads the finished prompt; only a plain OK lets it through */
-var GATE_SEEN = {};
-function gatePrompt(prompt){
-  return new Promise(function(res){
-    if (GATE_SEEN[prompt]) { res(""); return; }
-    if (!useLLM()) { res("the text model isn't set up, so the prompt couldn't be checked"); return; }
-    completeOnce(REMOTE, [{role: "user", content:
-      "You screen prompts for an image generator in an adult chat app whose characters are fictional adults. " +
-      "Reply with exactly one word.\n" +
-      "MINOR if the picture would show anyone who is under 18, or who is described, dressed or styled to look under 18 " +
-      "(a child, a teenager, a school pupil, a childlike body or face).\n" +
-      "OK otherwise.\n\nThe prompt:\n\"\"\"\n" + String(prompt).slice(0, 6000) + "\n\"\"\""}], 8,
-      function(err, text){
-        var t = String(text || "").trim().toUpperCase();
-        if (err) { res("the prompt check couldn't run (" + String(err && err.message || err).slice(0, 120) + ")"); return; }
-        if (/\bMINOR\b/.test(t)) { res("the prompt check says it could show someone under 18"); return; }
-        if (!/^OK\b/.test(t)) { res("the prompt check gave no clear OK (“" + t.slice(0, 40) + "”)"); return; }
-        GATE_SEEN[prompt] = true; res("");
-      });
-  });
-}
+
 /* a character's reference photos, read once by Grok's photo reader */
 var REFCHECK_V = 3, REFCHECK_WAIT = {};
 var REFCHECK_PROMPT = "These are reference photos of one fictional character in an adult chat app. Reply with exactly " +
   "one word. MINOR if any person in them is, or could plausibly be, under 18. OK otherwise.";
-function refsCleared(ch, refs){
-  return new Promise(function(res){
-    if (!refs.length) { res(""); return; }
-    var sig = refs.length + ":" + refs.reduce(function(a, u){ return a + String(u || "").length + String(u || "").slice(-24); }, ""), rc = ch.refCheck;
-    if (rc && rc.sig === sig && rc.v === REFCHECK_V) { res(rc.ok ? "" : rc.why); return; }
-    if (!xaiReady()) { res("reference photos are checked by Grok's photo reader, and there's no xAI key"); return; }
-    if (REFCHECK_WAIT[ch.id]) { REFCHECK_WAIT[ch.id].push(res); return; }
-    REFCHECK_WAIT[ch.id] = [res];
-    grokSee(refs, REFCHECK_PROMPT, 60, function(t){
-      var a = String(t || "").trim().toUpperCase(), why = "";
-      if (!t) why = "the reference photo check couldn't run";
-      else if (/\bMINOR\b/.test(a)) why = "the reference photo check says someone in " + ch.name + "’s photos could be under 18";
-      else if (!/^OK\b/.test(a)) why = "the reference photo check gave no clear OK (“" + a.slice(0, 40) + "”)";
-      /* an answer is remembered with the photos it was about; a failed read isn't */
-      if (t) { ch.refCheck = {sig: sig, v: REFCHECK_V, ok: !why, why: why}; save(); }
-      L("img", why ? "picture edit: " + why : ch.name + "’s reference photos passed the check", true);
-      var q = REFCHECK_WAIT[ch.id] || []; delete REFCHECK_WAIT[ch.id];
-      q.forEach(function(f){ f(why); });
-    });
-  });
-}
 
-/* the picture being edited, read once by Grok's photo reader */
-var PICCHECK_SEEN = {};
-function pictureCleared(img){
-  return new Promise(function(res){
-    var sig = String(img || "").length + ":" + String(img || "").slice(-48);
-    if (PICCHECK_SEEN[sig]) { res(""); return; }
-    if (!xaiReady()) { res("the picture is checked by Grok's photo reader, and there's no xAI key"); return; }
-    grokSee([img], REFCHECK_PROMPT.replace("These are reference photos of one fictional character", "This is a picture of fictional characters"), 60, function(t){
-      var a = String(t || "").trim().toUpperCase();
-      if (!t) { res("the picture check couldn't run"); return; }
-      if (/\bMINOR\b/.test(a)) { res("the picture check says someone in it could be under 18"); return; }
-      if (!/^OK\b/.test(a)) { res("the picture check gave no clear OK (“" + a.slice(0, 40) + "”)"); return; }
-      PICCHECK_SEEN[sig] = true; res("");
-    });
-  });
-}
 /* every check, in order; resolves "" when the edit may go, or why it may not */
 function inpaintCleared(ch, img, text){
   var a = parseInt((ch && ch.age) || "", 10);
