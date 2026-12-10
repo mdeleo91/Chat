@@ -1,6 +1,6 @@
 {
-  "versionCode": 380,
-  "versionName": "1.0.65",
+  "versionCode": 381,
+  "versionName": "1.0.66",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Texting you first: whether a character reaches out, and with what, now follows who they are and how things stand between you. A picture they said they would send is sent when its time comes, stamped with that time."
+  "notes": "A picture promised for the next time they paint their toenails is remembered and sent when they do."
 }

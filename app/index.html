@@ -2973,7 +2973,8 @@ function nailsBlock(ch){
   if (!ch || !ch.feet || !(ch.feet.polish || nailEvery(ch.feet))) return "";
   var n = feetNails(ch); if (!n.colour) return "";
   return "Your toenails right now: " + n.text + " (painted " + (n.days < 1 ? "today" : n.days === 1 ? "yesterday" : n.days + " days ago") +
-    (n.left != null ? "; you usually redo them every " + nailEvery(ch.feet) + " days" : "") + "). Only mention it if it comes up.\n";
+    (n.left != null ? "; you usually redo them every " + nailEvery(ch.feet) + " days" : "") + "). Only mention it if it comes up.\n" +
+    (ch.feet.paintPic ? "You said you would send " + userName() + " a picture the next time you paint them, and you mean to.\n" : "");
 }
 /* is this picture meant to be of their feet? Either the caption is about
    feet and nothing of the face, or the user has just asked for a foot
@@ -12876,7 +12877,10 @@ function reachNote(ch, kind, t, promise){
   var u = userName(), doing = ""; try { doing = routineNow(ch, t).doing || ""; } catch (e) {}
   var p = "[" + u + " has not texted you since your last message. You are texting them first, on your own" +
     (doing ? " — right now you are " + doing : "") + ". ";
-  if (promise) p += "Earlier you told them: “" + String(promise.text).slice(0, 200) + "” This is you doing what you said you would. ";
+  if (promise && promise.paint)
+    p += "You are painting your toenails right now, " + promise.paint + ", part-way through with the bottle open beside you. " +
+      "You said you would send a picture the next time you did, and this is it: the picture shows them being painted. ";
+  else if (promise) p += "Earlier you told them: “" + String(promise.text).slice(0, 200) + "” This is you doing what you said you would. ";
   if (kind === "selfie")
     p += "Send a selfie of yourself as you are right now, where you are and in what you are wearing, with a short line. " +
       "End with the [selfie: …] tag exactly as you always do for a picture of yourself.";
@@ -12907,12 +12911,40 @@ function reachPromise(c){
     var m = arr[i];
     if (m.who === "them" && m.img) return null;                       // a picture came after it: kept
     if (m.who !== "them" || !m.text || (m.ts || 0) <= kept) continue;
+    if (PAINT_RE.test(m.text)) continue;                                // owed when they next paint them, not in a few minutes
     if (!PROMISE_RE.test(m.text) || !PROMISE_VERB.test(m.text)) continue;
     var near = arr.slice(Math.max(0, i - 4), i + 1).map(function(x){ return x.text || ""; }).join(" ");
     if (!PIC_TALK.test(near)) continue;
     return {ts: m.ts || Date.now(), st: m.st || m.ts || Date.now(), text: m.text, feet: /\b(foot|feet|toes|soles)\b/i.test(near)};
   }
   return null;
+}
+/* "next time I paint my toes I'll send you a picture": owed until they next paint them, however far off that is */
+var PAINT_RE = /\b(next time|when(ever)?|once|after)\b[^.!?\n]{0,50}\b(re)?(paint|polish|do|redo|touch up)\w*\b[^.!?\n]{0,30}\b(toes?|toe ?nails?|nails?|pedicure|pedi)\b/i;
+var PAINT_PIC = /\b(send|show|pics?|pictures?|photos?|see|watch)\b/i;
+function paintPromise(c){
+  var f = c.feet = c.feet || {}, arr = S.msgs[c.id] || [], seen = Math.max((f.paintPic && f.paintPic.ts) || 0, f.paintPicDone || 0);
+  for (var i = arr.length - 1; i >= Math.max(0, arr.length - 400); i--) {
+    var m = arr[i];
+    if ((m.ts || 0) <= seen) break;
+    if (!m.text || !PAINT_RE.test(m.text) || !PAINT_PIC.test(m.text)) continue;
+    if (m.who === "me") {
+      /* asked for by the user: it stands if their answer was not a no */
+      var ans = null; for (var j = i + 1; j < arr.length; j++) if (arr[j].who === "them") { ans = arr[j]; break; }
+      if (!ans || /\b(no|nope|nah|not happening|not gonna|won['\u2019]?t)\b/i.test(ans.text || "")) continue;
+    } else if (m.who !== "them") continue;
+    f.paintPic = {ts: m.ts || Date.now(), st: m.st || m.ts || Date.now(), text: m.text};
+    var n = null; try { n = feetNails(c); } catch (e) {}
+    L("gen", c.name + " owes a picture of painting their toenails, next time they paint them" +
+      (n && n.left != null ? " (in about " + (n.left <= 1 ? "a day" : n.left + " days") + ")" : " (they do not repaint on a schedule: when the chat has them paint them)"), true);
+    save(); break;
+  }
+  return f.paintPic || null;
+}
+/* the first moment from t when they could pick up their phone */
+function reachFree(c, t){
+  for (var k = 0; k < 96; k++) { var x = t + k * 15 * 6e4; try { if (canText(c, x) && routineNow(c, x).state !== "asleep") return x; } catch (e) { return 0; } }
+  return 0;
 }
 /* when they would get to it: once what they are busy with is over, or a little while after saying so */
 function promiseDue(c, p){
@@ -12975,6 +13007,17 @@ function reachTick(){
     if (!c || c.grp || arr.length < 4 || PENDING[c.id]) return;
     try { if (effectiveMode(c, c) === "person") return; } catch (e) {}
     /* something they said they would send comes first, and nothing else is sent in its place */
+    var pp = paintPromise(c);
+    if (pp) {
+      try { feetNails(c); } catch (e) {}                                // repaints them if their day has come
+      if (c.feet.polish && c.feet.paintedAt > pp.st) {
+        var pt = reachFree(c, c.feet.paintedAt);
+        if (pt && storyNow() >= pt) {
+          plan.push({c: c, t: live ? Math.min(pt, now) : storyNow(), promise: {ts: pp.ts, st: pp.st, text: pp.text, feet: true, paint: c.feet.polish}});
+          return;
+        }
+      }
+    }
     var p = reachPromise(c);
     if (p) {
       var due = promiseDue(c, p);
@@ -13004,6 +13047,7 @@ function reachTick(){
     var allowed = ["TEXT"];
     if (canPic && (x.promise || picsOpen > 0)) { allowed.push("SELFIE"); if (r.feet) allowed.push("FEET"); }
     reachDecide(x.c, x, allowed, function(kind, why){
+      if (x.promise && x.promise.paint && allowed.length > 1) { kind = "feet"; why = "painting their toenails"; }
       x.kind = kind; x.why = why;
       if (kind !== "none") go.push(x);
       else L("gen", x.c.name.split(/\s+/)[0] + " does not text first this time (" + why + ")", true);
@@ -13026,7 +13070,8 @@ function reachTick(){
       }).join(" · "), true);
     go.forEach(function(x){
       var c = x.c, n0 = (S.msgs[c.id] || []).length, back = live && now - x.t > 2 * 6e4;
-      if (x.promise) c.reachKept = x.promise.ts; else { c.reachUn = (c.reachUn || 0) + 1; c.reachAt = now; }
+      if (x.promise && x.promise.paint) { c.feet.paintPicDone = Date.now(); delete c.feet.paintPic; }
+      else if (x.promise) c.reachKept = x.promise.ts; else { c.reachUn = (c.reachUn || 0) + 1; c.reachAt = now; }
       if (back) ASOF[c.id] = x.t;
       aiDeliver(c, c, null, reachNote(c, x.kind, x.t, x.promise));
       if (back) backdateReply(c, n0, x.t);
