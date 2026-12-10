@@ -1,6 +1,6 @@
 {
-  "versionCode": 375,
-  "versionName": "1.0.60",
+  "versionCode": 376,
+  "versionName": "1.0.61",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "The routine editor shows one day at a time, with a bar of the whole day and the unplanned gaps. The routine writer names each class. Characters are told who is and isn't with them."
+  "notes": "Logs: picture entries have their own space, so calls and memory lines no longer push picture prompts out. Routine editor shows one day at a time."
 }

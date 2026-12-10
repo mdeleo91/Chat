@@ -1698,16 +1698,24 @@ function flushLogs(){
    running out is silent data loss rather than a missing log line. Trim on
    both: entries, and total characters. */
 var LOG_BUDGET = 120000;
+/* Pictures keep their own share. One budget for everything meant a twenty-minute call, at a line per
+   sentence heard, pushed out the prompt of a picture that had been refused an hour before. */
+var LOG_IMG_BUDGET = 220000;
 function trimLogs(){
-  if (LOGS.length > 600) LOGS = LOGS.slice(-500);
-  var total = 0, i;
-  for (i = LOGS.length - 1; i >= 0; i--) {
-    total += LOGS[i].m.length + 40;      // + the timestamp and tag around it
-    if (total > LOG_BUDGET) break;
+  function keepOf(list, budget, cap){
+    if (list.length > cap) list = list.slice(-cap);
+    var total = 0, i;
+    for (i = list.length - 1; i >= 0; i--) {
+      total += list[i].m.length + 40;      // + the timestamp and tag around it
+      if (total > budget) break;
+    }
+    /* never drop the entry just written, however big it is */
+    return i >= 0 ? list.slice(Math.min(i + 1, list.length - 1)) : list;
   }
-  /* never drop the entry just written, however big it is — a budget that can
-     erase the thing it was called to record is worse than no budget */
-  if (i >= 0) LOGS = LOGS.slice(Math.min(i + 1, LOGS.length - 1));
+  if (LOGS.length < 400) { var sz = 0; for (var k = 0; k < LOGS.length; k++) sz += LOGS[k].m.length + 40; if (sz < LOG_BUDGET) return; }
+  var img = keepOf(LOGS.filter(function(x){ return x.g === "img"; }), LOG_IMG_BUDGET, 600);
+  var rest = keepOf(LOGS.filter(function(x){ return x.g !== "img"; }), LOG_BUDGET, 600);
+  LOGS = img.concat(rest).sort(function(a, b){ return a.t - b.t; });
 }
 function L(tag, msg, now, keep){
   var lim = keep || 500, s = String(msg);
