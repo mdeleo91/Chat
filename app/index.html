@@ -3099,7 +3099,7 @@ function tracePose(guide, ch, cb){
 /* what was plainly asked for is matched by its words, not left to a model that is also told to vary the pose */
 var POSE_WORDS = [
   ["soles", /\b(soles?|bottoms? of (my|your|her|his|their) (feet|foot))\b/i],
-  ["tucked", /\b(cross[- ]?legged|criss[- ]?cross|legs? (folded|tucked))\b/i],
+  ["tucked", /\b(cross(ed)?[- ]?legged|criss[- ]?cross|indian[- ]style|lotus|legs? (folded|tucked)|(feet|foot) (in|on) (my|your|her|his|their) lap|(in|into|at) (my|your|her|his|their) lap)\b/i],
   ["crossed", /\b(ankles? crossed|crossed (at the )?ankles?|feet (up|propped)|propped up|kicked up)\b/i],
   ["shoe", /\b(slip(ping|s)?|tak(e|ing)|kick(ing)?|pull(ing)?)\b.{0,20}\b(shoe|sandal|heel|sneaker|sock|boot)s?\b.{0,8}\boff\b|\bdangl/i],
   ["side", /\b(arch(es)?|side (view|on|profile)|from the side|profile)\b/i],
@@ -3117,8 +3117,13 @@ function footShot1(desc, ch, cid, cb, skin){
   var skinLine = skin ? "Their skin: " + endStop(skin) + " Exactly that depth of tone, no lighter and no more orange. " : "";
   var f = ch.feet = ch.feet || {}, last = f.last || [];
   var mineSaid = (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-4).map(function(m){ return m.text; }).join(" ");
+  /* a correction written in the last few minutes is the user speaking too: "sit cross-legged for it" typed as a
+     correction was never read here, because it is not a message in the chat */
+  var fixSaid = lessonsOf(ch.id).filter(function(l){ return l && l.ts > Date.now() - 15 * 6e4; }).map(function(l){ return (l.now || "") + " " + (l.why || ""); }).join(" ");
   var asked = poseAsked(mineSaid), askedBy = asked ? "you asked for it" : "";
+  if (!asked) { asked = poseAsked(fixSaid); if (asked) askedBy = "your correction asked for it"; }
   if (!asked) { asked = poseAsked(desc); if (asked) askedBy = "their caption describes it"; }
+  if (!asked) L("img", "feet picture: no pose named in your last messages, a recent correction or their caption, so the text model chooses one", true);
   var wear = ""; try { var wo = currentOutfit(ch); wear = (wo && wo.desc) || ""; } catch (e) {}
   var toesAsked = /\b(toes?\b.{0,24}\b(spread|splay|apart|curl|scrunch|point|flex|wiggl|touch|together)|(spread|splay|curl|scrunch|point|flex|wiggl)\w*\b.{0,24}\btoes?)\b/i.test(
     (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-4).map(function(m){ return m.text; }).join(" "));

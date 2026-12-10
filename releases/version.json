@@ -1,6 +1,6 @@
 {
-  "versionCode": 376,
-  "versionName": "1.0.61",
+  "versionCode": 377,
+  "versionName": "1.0.62",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Logs: picture entries have their own space, so calls and memory lines no longer push picture prompts out. Routine editor shows one day at a time."
+  "notes": "Feet pictures: a pose asked for in a correction is now used, more wordings for cross-legged are recognised, and the log says when no pose was named."
 }
