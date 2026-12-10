@@ -1,6 +1,6 @@
 {
-  "versionCode": 370,
-  "versionName": "1.0.55",
+  "versionCode": 371,
+  "versionName": "1.0.56",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "18+ pictures: the micro bikini is now worn under the clothes described, and more wordings for bare skin are recognised."
+  "notes": "Settings: the Themes row is removed."
 }

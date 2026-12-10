@@ -1228,8 +1228,6 @@ div.vpick{justify-content:center}
         <button class="srow" id="set-timeline"><span class="ic msr">calendar_month</span><span class="lbl">Story timeline</span>
           <span class="val" id="set-timeline-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="sechead">APP</div>
-        <button class="srow" id="set-themes"><span class="ic msr">palette</span><span class="lbl">Themes</span>
-          <span class="val" id="set-theme-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-priv"><span class="ic msr">image</span><span class="lbl">Private mode</span>
           <span class="val" id="set-priv-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-lock"><span class="ic msr">lock</span><span class="lbl">App lock</span>
@@ -17028,7 +17026,7 @@ $("me-toggle").onclick = function(){
 $("set-model").onclick = function(){ $("modelcard").classList.toggle("on"); renderModelUI(); };
 $("set-spend").onclick = function(){ $("spendcard").classList.toggle("on"); spendRender(); };
 window.addEventListener("pagehide", spendSave);
-$("set-themes").onclick = function(){ renderThemes(); show("v-themes"); };
+
 $("th-back").onclick = function(){ hide("v-themes"); initSettings(); };
 var mcards = document.querySelectorAll(".modecard");
 for (var mi=0; mi<mcards.length; mi++) (function(mc){
