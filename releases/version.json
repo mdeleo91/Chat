@@ -1,6 +1,6 @@
 {
-  "versionCode": 373,
-  "versionName": "1.0.58",
+  "versionCode": 374,
+  "versionName": "1.0.59",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters are now told who is and isn't with them, so two characters no longer give different answers about being together."
+  "notes": "The routine writer gives students a real timetable with each class named. A routine line that says 'with' another character puts the two together for it. Characters are told who is and isn't with them."
 }

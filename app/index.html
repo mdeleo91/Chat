@@ -5606,7 +5606,7 @@ function routineNow(ch, t){
   if (hit.from > hit.to && mins < hit.to) start.setDate(start.getDate() - 1);
   var key = start.getFullYear() + "-" + (start.getMonth() + 1) + "-" + start.getDate() + "@" + hit.from;
   var out = {doing: hit.doing, state: hit.state, pace: ROUTINE_PACE[hit.state] || 1,
-             until: hit.whole ? null : hit.to, key: key, usual: hit.doing, mood: "", withId: null, sh: sh, off: off};
+             until: hit.whole ? null : hit.to, key: key, usual: hit.doing, mood: "", withId: routineMate(ch, hit.doing), sh: sh, off: off};
   /* the morning after a late night: they sleep through the start of the
      day (see noteLateNight). Whatever comes next still happens; they're
      just late to it, and the stretch they wake into is decided knowing why */
@@ -6299,6 +6299,13 @@ var ROUTINEBUSY = {};
 /* one call, shared by the automatic first write and the editor's button:
    the profile in, routine lines out (cb(err, text)). Works on an unsaved
    profile too — the editor passes whatever is in the form right now. */
+/* "psychology class with Jessi": a routine line that names another character puts the two together for it */
+function routineMate(ch, doing){
+  var m = /\bwith\s+([A-Z][\w'\u2019-]+)/.exec(String(doing || "")); if (!m) return null;
+  var want = m[1].toLowerCase(), hit = null;
+  (S.chars || []).forEach(function(o){ if (!hit && o && o !== ch && o.id !== (ch && ch.id) && String(o.name || "").split(/\s+/)[0].toLowerCase() === want) hit = o; });
+  return hit ? hit.id : null;
+}
 function writeRoutine(p, cb){
   var who = "Name: " + p.name + "\n" +
     (p.tag ? "Role: " + fill(p.tag, p) + "\n" : "") +
@@ -6318,13 +6325,21 @@ function writeRoutine(p, cb){
     "Days: daily, weekdays, weekends, or a comma list like mon,wed,fri. 24-hour times; a block " +
     "may run past midnight (23:30-07:00). The last word is free, busy or asleep. The activity is " +
     "a few plain words in the third person without their name (\"at work at the bakery\"). " +
-    "8 to 16 lines, specific to who they are. Reply with the lines only."}], 600, function(err, text){
+    "Specific to who they are.\n" +
+    "A student never gets one long \"at school\" block. Give them a real timetable: each class is its own line with the " +
+    "subject named and the place (\"psychology lecture at the college\", \"statistics lab at the college\"), on the days " +
+    "that class meets (mon,wed,fri or tue,thu), about 50 to 90 minutes each for college and one period each for school, " +
+    "with the gaps between classes as their own lines (\"lunch on campus\", \"studying in the library\"). Three to six " +
+    "different subjects that fit their age, year and course of study. Classes are busy; the gaps are free.\n" +
+    "Someone with a job gets the same care where the day really has parts: the shift, the commute, the lunch break, " +
+    "a standing meeting, each as its own line.\n" +
+    "8 to 24 lines. Reply with the lines only."}], 1100, function(err, text){
     var t = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
     var lines = t.split("\n").map(function(l){ return l.trim(); })
       .filter(function(l){ return parseRoutine(l).length; });
     if (err) { cb(err); return; }
     if (lines.length < 4) { cb(new Error("unreadable reply: " + t.slice(0, 120))); return; }
-    cb(null, lines.join("\n").slice(0, 2000));
+    cb(null, lines.join("\n").slice(0, 3200));
   });
 }
 function ensureRoutine(ch){
@@ -13161,7 +13176,7 @@ function saveChar(){
   var ints = $("nc-int").value.trim();
   var tag = $("nc-tag").value.trim() || "Companion";
   var status = $("nc-status").value.trim() || "around, somewhere";
-  var routine = $("nc-routine").value.trim().slice(0, 2000);
+  var routine = $("nc-routine").value.trim().slice(0, 3200);
   var scene = $("nc-scene").value.trim();
   var family = $("nc-family").value.trim().slice(0, 40);
   var rel = $("nc-rel").value.trim().slice(0, 80);
