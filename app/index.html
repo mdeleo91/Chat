@@ -2701,6 +2701,8 @@ var GROK_TRIES = 3;
 var NUDE_RE = new RegExp("\\b(nude|nudity|naked|topless|bottomless|nipples?|areolas?|genitals?|" +
   "vagina|vulva|labia|pussy|penis|cock|dick|testicles|bare (?:breasts?|chest|boobs|tits|ass|butt|bottom|crotch)|" +
   "breasts? (?:out|exposed|bare|uncovered)|exposed (?:breasts?|chest|boobs|tits|crotch)|boobs out|tits out|" +
+  "(?:expos(?:e|es|ed|ing)|reveal(?:s|ed|ing)?|baring|bares|flash(?:es|ed|ing)?) (?:(?:her|his|their|my|your) )?(?:[a-z-]+ ){0,3}(?:breasts?|boobs|tits|chest|ass|butt|bottom|crotch)|" +
+  "(?:breasts?|boobs|tits) (?:[a-z-]+ )?(?:exposed|bare|uncovered|showing|visible|out)|" +
   "(?:fully|completely) undressed|nothing on|wearing nothing|no clothes|unclothed|without (?:any )?clothes|" +
   "without (?:a )?(?:bra|top|panties|underwear) on|no (?:bra|panties|underwear) on|" +
   "(?:bra|top|panties|underwear) (?:off|removed|pulled (?:down|aside|up)))\\b", "i");
@@ -3439,13 +3441,17 @@ function photoRefPlan(o){
 var NUDE_SWAP = "a micro bikini";
 function bikiniFor(desc){
   var bare = new RegExp(NUDE_RE.source, "gi"), fill = /\b(completely|fully|totally|entirely|showing|visible|exposed|out|and|with|her|his|their)\b/gi;
+  /* keep the sentence readable where only one word of it was the bare part */
+  desc = String(desc || "").replace(/\b(top|shirt|tee|dress)(?:\s+and\s+bra)?\s+pulled\s+(up|down|aside)\b/gi, function(m, g, d){ return g + (d === "up" ? " lifted" : d === "down" ? " lowered" : " moved aside"); })
+    .replace(/\b(between|across|over|on|against) (her|his|their|my) (?:exposed|bare) (breasts?|chest)\b/gi, "$1 $2 $3");
   var keep = String(desc || "").split(/\s*[,;.!?]+\s*/).map(function(c){
     if (!c || !NUDE_RE.test(c)) return c;
     var rest = c.replace(bare, " ").replace(/\s+/g, " ").trim();
     return rest.replace(fill, " ").replace(/\s+/g, " ").trim().split(" ").filter(Boolean).length >= 2 && !NUDE_RE.test(rest) ? rest.replace(/\s+(and|with)$/i, "") : "";
   }).filter(Boolean);
   var t = keep.join(", ").trim();
-  return (t ? endStop(t) + " " : "") + "Wearing: " + NUDE_SWAP + ", top and bottom on. " +
+  return (t ? endStop(t) + " " : "") + "Wearing: " + NUDE_SWAP + ", top and bottom on, underneath any clothes described. " +
+    "Wherever clothing is pulled up, down, open or aside, the bikini is what shows there, covering the chest and the hips. " +
     "Their clothes are exactly as described here, not the ones in the reference pictures.";
 }
 function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){

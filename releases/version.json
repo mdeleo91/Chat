@@ -1,6 +1,6 @@
 {
-  "versionCode": 369,
-  "versionName": "1.0.54",
+  "versionCode": 370,
+  "versionName": "1.0.55",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Feet pictures with a pose example: the second step now finishes the traced picture on its own, changing only its colouring, so the traced pose is no longer redrawn."
+  "notes": "18+ pictures: the micro bikini is now worn under the clothes described, and more wordings for bare skin are recognised."
 }
