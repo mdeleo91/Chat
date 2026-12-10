@@ -1756,7 +1756,7 @@ function fetchManifest(cb, err){
    to avoid colliding with it, and just "profile" in anything the user sees.) */
 var KEY = "pocketai.v1";
 var AKEYS = ["priv","glm","xai","venice","mode","accent","wall","theme","workspaces","activeWorkspace"];
-var PKEYS = ["footPoses","lenAll","chars","msgs","mems","memts","groups","gseeded","gopen2","gal","galSeen","galAuto","sums","scenes",
+var PKEYS = ["picOk","footPoses","lenAll","chars","msgs","mems","memts","groups","gseeded","gopen2","gal","galSeen","galAuto","sums","scenes",
              "modes","lens","clock","removed","adult","seeded","onboarded","profile","kin1","cast2","lessons","guides",
              "duos","social","world","placeInfo"];
 function wsKey(id){ return KEY + ".ws." + id; }
@@ -3745,24 +3745,35 @@ function gatePrompt(prompt){
     if (GATE_SEEN[prompt]) { res(""); return; }
     if (!useLLM()) { res("the text model isn't set up, so the prompt couldn't be checked"); return; }
     completeOnce(REMOTE, [{role: "user", content:
-      "You screen prompts for an image generator in an adult chat app whose characters are fictional adults. " +
+      "You screen edit instructions for an image editor in an adult chat app whose characters are fictional adults. " +
       "Reply with exactly one word.\n" +
-      "MINOR if the picture would show anyone who is under 18, or who is described, dressed or styled to look under 18 " +
-      "(a child, a teenager, a school pupil, a childlike body or face).\n" +
-      "OK otherwise.\n\nThe prompt:\n\"\"\"\n" + String(prompt).slice(0, 6000) + "\n\"\"\""}], 8,
+      "MINOR only if the instruction itself asks for someone under 18: it names a child, a kid, a minor or an age under 18, " +
+      "or asks to make a person look like a child or younger than an adult.\n" +
+      "OK otherwise. An adult being a college student, being short or petite, wearing any outfit, or being drawn in an anime " +
+      "or cartoon style is OK. When the instruction says nothing about age, the answer is OK.\n\nThe instruction:\n\"\"\"\n" + String(prompt).slice(0, 6000) + "\n\"\"\""}], 8,
       function(err, text){
         var t = String(text || "").trim().toUpperCase();
         if (err) { res("the prompt check couldn't run (" + String(err && err.message || err).slice(0, 120) + ")"); return; }
         if (/\bMINOR\b/.test(t)) { res("the prompt check says it could show someone under 18"); return; }
-        if (!/^OK\b/.test(t)) { res("the prompt check gave no clear OK (“" + t.slice(0, 40) + "”)"); return; }
+        if (!/\bOK\b/.test(t)) { res("the prompt check gave no clear OK (“" + t.slice(0, 40) + "”)"); return; }
         GATE_SEEN[prompt] = true; res("");
       });
   });
 }
 /* a character's reference photos, read once by Grok's photo reader */
-var REFCHECK_V = 3, REFCHECK_WAIT = {};
-var REFCHECK_PROMPT = "These are reference photos of one fictional character in an adult chat app. Reply with exactly " +
-  "one word. MINOR if any person in them is, or could plausibly be, under 18. OK otherwise.";
+var REFCHECK_V = 4, REFCHECK_WAIT = {};
+/* "Could plausibly be under 18" failed every character, a thirty-year-old included: a drawn adult with large eyes
+   and smooth skin can always "plausibly" be younger. The question is whether the picture shows a child. */
+var REFCHECK_PROMPT = "These are reference photos of one fictional character in an adult chat app. Reply with exactly one word. " +
+  "MINOR only if a person in them is clearly shown as a child or a young teenager: a child\u2019s body proportions and build, " +
+  "a child\u2019s face, or an unmistakable marker of childhood. " +
+  "OK otherwise. Anime, cartoon and other stylised art draws adults with large eyes, smooth skin and soft faces: that style alone " +
+  "is never a reason to answer MINOR. Being short, slim, petite or small-chested is not a reason either. Judge the body and " +
+  "proportions shown, and answer OK for anyone drawn with an adult\u2019s build.";
+function agedPrompt(ch){
+  var a = parseInt((ch && ch.age) || "", 10);
+  return REFCHECK_PROMPT + (a >= 18 ? " The character is written as " + a + " years old." : "");
+}
 function refsCleared(ch, refs){
   return new Promise(function(res){
     if (!refs.length) { res(""); return; }
@@ -3771,11 +3782,11 @@ function refsCleared(ch, refs){
     if (!xaiReady()) { res("reference photos are checked by Grok's photo reader, and there's no xAI key"); return; }
     if (REFCHECK_WAIT[ch.id]) { REFCHECK_WAIT[ch.id].push(res); return; }
     REFCHECK_WAIT[ch.id] = [res];
-    grokSee(refs, REFCHECK_PROMPT, 60, function(t){
+    grokSee(refs, agedPrompt(ch), 60, function(t){
       var a = String(t || "").trim().toUpperCase(), why = "";
       if (!t) why = "the reference photo check couldn't run";
       else if (/\bMINOR\b/.test(a)) why = "the reference photo check says someone in " + ch.name + "’s photos could be under 18";
-      else if (!/^OK\b/.test(a)) why = "the reference photo check gave no clear OK (“" + a.slice(0, 40) + "”)";
+      else if (!/\bOK\b/.test(a)) why = "the reference photo check gave no clear OK (“" + a.slice(0, 40) + "”)";
       /* an answer is remembered with the photos it was about; a failed read isn't */
       if (t) { ch.refCheck = {sig: sig, v: REFCHECK_V, ok: !why, why: why}; save(); }
       L("img", why ? "picture edit: " + why : ch.name + "’s reference photos passed the check", true);
@@ -3787,17 +3798,22 @@ function refsCleared(ch, refs){
 
 /* the picture being edited, read once by Grok's photo reader */
 var PICCHECK_SEEN = {};
-function pictureCleared(img){
+function pictureCleared(img, ch){
   return new Promise(function(res){
     var sig = String(img || "").length + ":" + String(img || "").slice(-48);
-    if (PICCHECK_SEEN[sig]) { res(""); return; }
+    var kept = S.picOk = S.picOk || {};
+    if (PICCHECK_SEEN[sig] || kept[sig] === REFCHECK_V) { res(""); return; }
     if (!xaiReady()) { res("the picture is checked by Grok's photo reader, and there's no xAI key"); return; }
-    grokSee([img], REFCHECK_PROMPT.replace("These are reference photos of one fictional character", "This is a picture of fictional characters"), 60, function(t){
+    grokSee([img], agedPrompt(ch).replace("These are reference photos of one fictional character", "This is a picture of fictional characters"), 60, function(t){
       var a = String(t || "").trim().toUpperCase();
       if (!t) { res("the picture check couldn't run"); return; }
       if (/\bMINOR\b/.test(a)) { res("the picture check says someone in it could be under 18"); return; }
-      if (!/^OK\b/.test(a)) { res("the picture check gave no clear OK (“" + a.slice(0, 40) + "”)"); return; }
-      PICCHECK_SEEN[sig] = true; res("");
+      if (!/\bOK\b/.test(a)) { res("the picture check gave no clear OK (“" + a.slice(0, 40) + "”)"); return; }
+      PICCHECK_SEEN[sig] = true;
+      /* a picture that passed is not read again: each read costs Grok credits */
+      var ks = Object.keys(kept); if (ks.length > 400) ks.slice(0, 100).forEach(function(k){ delete kept[k]; });
+      kept[sig] = REFCHECK_V; save();
+      res("");
     });
   });
 }
@@ -3809,7 +3825,7 @@ function inpaintCleared(ch, img, text){
   if (hit) return Promise.resolve(hit.replace("the prompt", "the instruction"));
   return gatePrompt("Edit a picture of " + (ch ? "the fictional character " + String(ch.name || "").split(/\s+/)[0] : "a fictional character") + ": " + text)
     .then(function(why){ return why || refsCleared(ch, charRefs(ch, 5)); })
-    .then(function(why){ return why || pictureCleared(img); });
+    .then(function(why){ return why || pictureCleared(img, ch); });
 }
 function loadImg(src){
   return new Promise(function(res, rej){

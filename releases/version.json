@@ -1,6 +1,6 @@
 {
-  "versionCode": 371,
-  "versionName": "1.0.56",
+  "versionCode": 372,
+  "versionName": "1.0.57",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Settings: the Themes row is removed."
+  "notes": "Picture edits: the under-18 checks no longer flag adult characters for their art style, and a picture that has passed is not checked again. Settings: the Themes row is removed."
 }
