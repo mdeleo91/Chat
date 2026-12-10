@@ -1,6 +1,6 @@
 {
-  "versionCode": 372,
-  "versionName": "1.0.57",
+  "versionCode": 373,
+  "versionName": "1.0.58",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Picture edits: the under-18 checks no longer flag adult characters for their art style, and a picture that has passed is not checked again. Settings: the Themes row is removed."
+  "notes": "Characters are now told who is and isn't with them, so two characters no longer give different answers about being together."
 }

@@ -6245,7 +6245,7 @@ function routineBlock(ch, convo){
       ? "Today you decided to skip it to keep talking with " + userName() + ". You are free and relaxed about it. "
       : "You have put it off because you are mid-conversation with " + userName() + "; you have not started it or gone anywhere yet. ") +
       "Never recite your schedule.\n";
-  var mate = r.withId && getChar(r.withId);
+  var mate = (r.withId && getChar(r.withId)) || besideOf(ch);
   var offEv = r.dayOff && r.off && r.off.ev;
   var p = (r.event ? "On your calendar right now: "
          : offEv ? "Today isn't a normal day: it's " + offEv.title + offThrough(ch, offEv) +
@@ -6258,6 +6258,7 @@ function routineBlock(ch, convo){
     r.doing + (mate ? ", with " + mate.name : "") +
     (r.until !== null && !offEv ? " (until about " + minsClock(r.until) + ")" : "") + ". ";
   if (mate) p += mate.name + " is right there with you and knows what you're both doing. ";
+  p += companyLine(ch, mate);
   /* the routine only ever said WHEN the current stretch ends, never what
      comes after it or that ending soon means doing something about it —
      so nothing nudged a character to actually wrap up and leave for work
@@ -7104,7 +7105,11 @@ function shareMemories(ch, list, from, today, at){
     if (!o || o === ch || what.length < 12) return;
     if (memsOfKind(o, "day").filter(function(m){ return m.d === today && m.wi; }).length >= 6) return;
     var extra = {d: today, wi: ch.id}; if (at) extra.st = at;
-    if (rememberMany(o, [what], "with " + ch.name.split(/\s+/)[0], from, "day", extra)) notes.push(o.name + ": " + what);
+    if (rememberMany(o, [what], "with " + ch.name.split(/\s+/)[0], from, "day", extra)) {
+      notes.push(o.name + ": " + what);
+      /* said within the last half hour: it is where they both are now */
+      try { if (ch.home && o.home && (!at || Math.abs(storyNow() - at) < 30 * 6e4) && !togetherAt(ch, o, storyNow())) setBeside(ch, o); } catch (e) {}
+    }
   });
   return notes;
 }
@@ -12034,7 +12039,38 @@ function withUserNow(ch){
   return hit;
 }
 function togetherAt(a, b, t){
-  return routineNow(a, t).withId === b.id || routineNow(b, t).withId === a.id;
+  return routineNow(a, t).withId === b.id || routineNow(b, t).withId === a.id || besideAt(a, b, t);
+}
+/* Side by side because one of them said so in a chat. "jess is next to me" was true for Ester and unknown to
+   Jessi, who answered "just me today" a minute earlier: nothing recorded it as a fact both of them share.
+   The link lasts until the stretch of the day they said it in is over. */
+function besideAt(a, b, t){
+  var x = a && a.beside; t = t === undefined ? storyNow() : t;
+  return !!(x && b && x.id === b.id && t >= x.st - 6e4 && t < x.until);
+}
+function besideOf(ch, t){
+  var x = ch && ch.beside, o = x && getChar(x.id);
+  return o && besideAt(ch, o, t) ? o : null;
+}
+function setBeside(a, b){
+  var now = storyNow(), left = minsUntilBlockEnd(routineNow(a, now), now);
+  var until = now + Math.max(15, Math.min(120, left === null ? 60 : left)) * 6e4;
+  a.beside = {id: b.id, st: now, until: until}; b.beside = {id: a.id, st: now, until: until};
+  L("world", a.name + " and " + b.name + " are side by side until about " + new Date(until + tzShift(a, until)).toISOString().slice(11, 16) + " (said in a chat)", true);
+}
+/* who is NOT with them: left unsaid, each character made up their own answer */
+function companyLine(ch, mate){
+  var apart = [];
+  duosWith(ch).forEach(function(d){
+    var o = duoOther(d, ch); if (!o || o === mate || !o.home) return;
+    try { if (togetherAt(ch, o, storyNow())) return; } catch (e) { return; }
+    var w = null; try { w = whereAt(o); } catch (e) {}
+    apart.push(o.name.split(/\s+/)[0] + (w && w.kind !== "you" ? " (" + (w.doing ? w.doing + ", " : "") + w.label + ")" : ""));
+  });
+  if (!apart.length) return "";
+  return "Not with you right now: " + apart.slice(0, 5).join("; ") + ". " + (apart.length > 1 ? "None of them is" : "They are not") +
+    " beside you, in the same room or on their way: never say or imply otherwise, even if you are in the same building. " +
+    "Where they are is what you would guess from knowing their week, not something you can see. ";
 }
 /* can they pick up their phone (or carry on talking) at story time t? */
 function socAvail(ch, t){
