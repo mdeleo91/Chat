@@ -4154,12 +4154,67 @@ function seenBlocked(d){
 /* Grok reads every photo or video you send; GLM then answers from its words.
    media is a single data URL for a photo, or an array of sampled frames
    (in order) for a video. */
-function describeMedia(media, isVideo, cb){
+/* Who a character knows on sight: themselves, family and friends set on their profile, anyone they have a
+   chat of their own with, and anyone they share a group with. */
+function knownFaces(ch){
+  var ids = {}; if (!ch) return ids;
+  ids[ch.id] = 1;
+  relsOf(ch).forEach(function(r){ ids[r.who] = 1; });
+  liveDuos().forEach(function(d){ if (d.a === ch.id) ids[d.b] = 1; else if (d.b === ch.id) ids[d.a] = 1; });
+  (S.chars || []).forEach(function(g){ if (g && g.grp && (g.members || []).indexOf(ch.id) >= 0) g.members.forEach(function(id){ ids[id] = 1; }); });
+  return ids;
+}
+/* the characters whose face is put next to a picture you send, so it can be said who is in it: the one you
+   are talking to first, then the people they know. One picture each, six at most. */
+var FACE_MAX = 6;
+function faceCands(convo){
+  var out = [], seen = {};
+  function add(c){
+    if (!c || c.grp || seen[c.id] || out.length >= FACE_MAX) return;
+    seen[c.id] = 1;
+    var ref = charRefs(c, 1)[0]; if (ref) out.push({c: c, ref: ref});
+  }
+  if (!convo) return out;
+  var here = convo.grp ? (convo.members || []).map(getChar) : [getChar(convo.id) || convo];
+  here.forEach(add);
+  here.forEach(function(c){ if (c) Object.keys(knownFaces(c)).forEach(function(id){ add(getChar(id)); }); });
+  return out;
+}
+/* what one character makes of who is in it: only people they know, and themselves */
+function showsLine(m, ch){
+  if (!m || !m.shows || !m.shows.length || !ch) return "";
+  var known = knownFaces(ch), me = m.shows.indexOf(ch.id) >= 0;
+  var others = m.shows.filter(function(id){ return id !== ch.id && known[id] && getChar(id); }).map(function(id){ return getChar(id).name; });
+  if (!me && !others.length) return "";
+  return " " + (me ? "You recognise yourself in it at once: that is you" + (others.length ? ", with " + others.join(" and ") : "") + "."
+    : "You recognise " + others.join(" and ") + " in it at once.") + " React as someone who knows exactly who that is.";
+}
+function describeMedia(media, isVideo, cb, convo){
   if (!xaiReady()) { cb(null); return; }
   var mature = matureActive();
   var prompt = isVideo ? (mature ? SEE_PROMPT_VIDEO_MATURE : SEE_PROMPT_VIDEO)
                         : (mature ? SEE_PROMPT_MATURE : SEE_PROMPT);
-  grokSee(media, prompt, isVideo ? 260 : 220, cb);
+  var cands = faceCands(convo), frames = Array.isArray(media) ? media.slice() : [media], n = frames.length;
+  if (!cands.length) { grokSee(media, prompt, isVideo ? 260 : 220, cb); return; }
+  prompt += "\n\nEverything above is about " + (n > 1 ? "the first " + n + " images" : "the first image") + " only. The " +
+    (cands.length > 1 ? "remaining " + cands.length + " images are" : "last image is") + " NOT part of it and must not be described or mentioned: " +
+    "reference pictures of known fictional characters, one each, in this order: " +
+    cands.map(function(x, i){ return "image " + (n + i + 1) + " = " + x.c.name; }).join("; ") + ".\n" +
+    "After your description, on a new last line, write WHO: and the names of those characters who appear in what you described " +
+    "\u2014 the same character, recognisable by face, hair, skin tone, build and how they are drawn, not merely someone similar. " +
+    "If none of them do, or you are not sure, write WHO: none.";
+  grokSee(frames.concat(cands.map(function(x){ return x.ref; })), prompt, (isVideo ? 260 : 220) + 40, function(text){
+    var t = String(text || ""), m = /\n?\s*\**WHO\**\s*:\s*\**\s*([^\n]*)\s*$/i.exec(t), shows = [];
+    if (m) {
+      t = t.slice(0, m.index).trim();
+      var said = m[1].toLowerCase();
+      if (!/^\s*none\b/.test(said)) cands.forEach(function(x){
+        var full = x.c.name.toLowerCase(), first = full.split(/\s+/)[0];
+        if (said.indexOf(full) >= 0 || new RegExp("\\b" + first.replace(/[^a-z0-9]/g, ".") + "\\b").test(said)) shows.push(x.c.id);
+      });
+    }
+    cb(t, shows, cands.map(function(x){ return x.c.name; }));
+  });
 }
 /* describe the newest un-described photo or video the user sent, once */
 function ensureMediaSeen(convo, cb){
@@ -4172,8 +4227,11 @@ function ensureMediaSeen(convo, cb){
   var kind = isVideo ? "video" : "photo";
   setStage(convo.id, "looking at your " + kind);
   var t0 = Date.now();
-  describeMedia(isVideo ? target.frames : target.img, isVideo, function(text){
+  describeMedia(isVideo ? target.frames : target.img, isVideo, function(text, shows, asked){
     var d = String(text || "").replace(/\s+/g, " ").trim();
+    if (d && shows && shows.length) target.shows = shows;
+    if (d && asked) L("vision", "your " + kind + " was compared with " + asked.join(", ") + ": " +
+      (shows && shows.length ? "it shows " + shows.map(function(id){ return getChar(id).name; }).join(" and ") : "none of them recognised"), true);
     /* the frames/description job is done either way — nothing past this
        point needs the raw frames, and they're the one thing on a video
        message worth not keeping around */
@@ -4190,7 +4248,7 @@ function ensureMediaSeen(convo, cb){
       L("vision", "couldn't read your " + kind + " — the reply goes ahead without a description", true);
     }
     cb();
-  });
+  }, convo);
 }
 /* ================= web search =================
    Characters can look things up the way anyone checks their phone: the
@@ -5085,7 +5143,7 @@ function buildMessages(ch, convo, nudge){
       if (m.img) {
         var kind = m.vid ? "video" : "photo";
         add("user", rq + (m.text ? m.text + "\n" : "") + (m.seen
-          ? "[the user sent you a " + kind + ". It shows: " + m.seen + "]"
+          ? "[the user sent you a " + kind + ". It shows: " + m.seen + showsLine(m, ch) + "]"
           : m.noimg ? "[the user sent a " + kind + " here; it wasn't used]"
           : "[the user sent you a " + kind + ", but it couldn't be looked at — you don't know what it shows]"));
       } else add("user", rq + m.text);
@@ -15731,11 +15789,11 @@ function callTextIn(id, m, text, media){
     })();
   }
   if (media) {
-    if (m.seen) go(m.seen);
-    else describeMedia(isVideo ? media.frames : media, isVideo, function(t){
+    if (m.seen) go(m.seen + showsLine(m, getChar(id)));
+    else describeMedia(isVideo ? media.frames : media, isVideo, function(t, shows){
       var d = String(t || "").replace(/\s+/g, " ").trim().slice(0, 700);
-      if (d) { m.seen = d; } delete m.frames; save(); go(d);
-    });
+      if (d) { m.seen = d; if (shows && shows.length) m.shows = shows; } delete m.frames; save(); go(d + (d ? showsLine(m, getChar(id)) : ""));
+    }, getChar(id));
   } else go("");
   save();
   return true;

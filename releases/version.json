@@ -1,6 +1,6 @@
 {
-  "versionCode": 385,
-  "versionName": "1.0.70",
+  "versionCode": 386,
+  "versionName": "1.0.71",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Owed to you has a Scan chat button: it reads the last 4 days and adds the pictures they said they would send."
+  "notes": "Characters recognise themselves and people they know in pictures you send."
 }
