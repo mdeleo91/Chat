@@ -391,6 +391,22 @@ public class MainActivity extends Activity {
                     // Intent.EXTRA_ALLOW_MULTIPLE by value: the constant is API 18,
                     // newer than the API 16 stub jar this compiles against
                     if (multi) it.putExtra("android.intent.extra.ALLOW_MULTIPLE", true);
+                    // accept="image/*,video/*": the framework's intent takes only the
+                    // FIRST type, so the picker showed photos and never a video. With
+                    // more than one type the picker is opened wide and told the list.
+                    // (Intent.EXTRA_MIME_TYPES by value: API 19, newer than the stub jar.)
+                    try {
+                        String[] acc = params.getAcceptTypes();
+                        java.util.ArrayList<String> types = new java.util.ArrayList<String>();
+                        if (acc != null) for (String a : acc) {
+                            if (a == null) continue;
+                            for (String t : a.split(",")) { t = t.trim(); if (t.indexOf('/') > 0) types.add(t); }
+                        }
+                        if (types.size() > 1) {
+                            it.setType("*/*");
+                            it.putExtra("android.intent.extra.MIME_TYPES", types.toArray(new String[0]));
+                        }
+                    } catch (Throwable ignored) { }
                     startActivityForResult(it, REQ_FILE);
                     return true;
                 } catch (Exception e) {

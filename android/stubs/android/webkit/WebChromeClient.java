@@ -42,6 +42,8 @@ public class WebChromeClient {
 
         /** True when the page's input carries the capture attribute (camera). */
         public abstract boolean isCaptureEnabled();
+        /** The accept attribute's types (API 21). */
+        public abstract String[] getAcceptTypes();
 
         /** Turns an onActivityResult back into the URI list the page expects. */
         public static Uri[] parseResult(int resultCode, Intent data) {

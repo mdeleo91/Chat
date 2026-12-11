@@ -17071,7 +17071,8 @@ $("attach").onclick = function(){
 function onPickedPhoto(){
   var f = this.files && this.files[0]; this.value = "";
   if (!f || !cur) return;
-  if (/^video\//.test(f.type)) readChatVideo(f, setStaged);
+  /* some pickers hand a video over with no type at all: its name still says what it is */
+  if (/^video\//.test(f.type) || (!f.type && /\.(mp4|m4v|mov|webm|mkv|3gp)$/i.test(f.name || ""))) readChatVideo(f, setStaged);
   else readChatPhoto(f, setStaged);
 }
 $("attach-file").addEventListener("change", onPickedPhoto);

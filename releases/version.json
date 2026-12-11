@@ -1,6 +1,6 @@
 {
-  "versionCode": 389,
-  "versionName": "1.0.74",
+  "versionCode": 390,
+  "versionName": "1.0.75",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters treat the time, day and what they are doing as background, not something to recite back at you."
+  "notes": "The attach button's picker now offers videos as well as photos."
 }
