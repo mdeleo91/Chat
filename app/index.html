@@ -3475,9 +3475,15 @@ function photoRefPlan(o){
     (drawn ? " Those place pictures are real photographs, there only to show what the place contains: redraw the place in the " +
       "character’s art style. Their photographic look must not change the style of the picture." : "") : "";
   var sAt = o.styleAt || 1, guided = o.poseAt && nMine >= o.poseAt && !mate;
-  var sEnd = o.feetAt ? Math.max(sAt, o.feetAt - 1) : (o.traced ? Math.max(sAt, nMine) : sAt);
+  var sEnd = o.feetAt ? Math.max(sAt, o.feetAt - 1) : (o.traced || o.poseBody ? Math.max(sAt, nMine) : sAt);
   var sLbl = sEnd > sAt ? "reference pictures " + sAt + (sEnd === sAt + 1 ? " and " : " to ") + sEnd : "reference picture " + sAt;
-  var lead = guided && o.traced ? "Reference picture " + o.poseAt + " is this picture, already laid out. Keep it exactly as it is: the same camera angle and framing, the same " +
+  var lead = guided && o.poseBody ? "Reference picture " + o.poseAt + " is a pose guide only, and shows someone else. Copy the pose from it exactly: the position of the head, " +
+    "shoulders, arms, hands, torso, hips, legs and feet, which way the body faces and leans, and the camera angle, distance and framing. Take nothing else from it: not the face, " +
+    "hair, skin tone, body type, age, clothing, jewellery, tattoos, background, lighting or the look of the picture. " +
+    (nMine > 1 ? "The one in the finished picture is the " + (drawn ? "character" : "person") + " in " + sLbl + ": their face, hair, skin tone and build" +
+      (drawn ? ", drawn in their art style" : "") + ", and nobody else\u2019s. " : "") +
+    "Where the words below and reference picture " + o.poseAt + " disagree about the pose, the picture wins. The scene: "
+    : guided && o.traced ? "Reference picture " + o.poseAt + " is this picture, already laid out. Keep it exactly as it is: the same camera angle and framing, the same " +
     "position of both legs, both feet, both ankles and every toe, and the same surroundings. Do not re-pose or re-frame anything. Each foot keeps showing the side it shows there: a sole stays a sole, the top of a foot stays the top. Finish it: the feet take the size, width, toe lengths and proportions described below as this character\u2019s own" +
     (o.feetAt ? " (reference picture " + o.feetAt + ", which shows them from above: take their shape from it, never its angle, and do not turn the feet toward that view)" : "") + ". Then re-render the whole picture: reference picture " + o.poseAt + " is a flat draft, and its colouring is not kept. The skin tone and its depth, the shading, the light and the " +
     "line work are those of the character" + (nMine > 1 ? " in " + sLbl : "") + " \u2014 the same darkness of skin, the same soft modelling, the same finish, as if it were one more picture from that set. Those pictures give colour and finish only: nothing about how they are posed or framed is used. " +
@@ -3495,7 +3501,7 @@ function photoRefPlan(o){
       (o.feetAt && nMine >= o.feetAt ? " Reference picture " + o.feetAt + " shows only this " + (drawn ? "character\u2019s" : "person\u2019s") +
         " own feet, for their shape only: their feet in the picture match it. It is not a second person, and its plain background, flat lighting and simple " +
         "rendering are NOT the look to copy" + (o.feetAt > 1 ? ": the shading, line work, skin colour and depth of the picture follow " + sLbl : "") + "." : "") +
-      (o.poseAt && nMine >= o.poseAt && !o.traced ? " Reference picture " + o.poseAt + " shows someone else and is there for the pose and camera angle only. Take nothing else from it \u2014 not its skin tone, foot shape, " +
+      (o.poseAt && nMine >= o.poseAt && !o.traced && !o.poseBody ? " Reference picture " + o.poseAt + " shows someone else and is there for the pose and camera angle only. Take nothing else from it \u2014 not its skin tone, foot shape, " +
         "nail colour, jewellery, clothing, material, background, lighting or photographic look. The finished picture is that exact pose, drawn with this character\u2019s own feet in the art style above." : "") + locNote + (o.overridden ? "" : wxForPhoto(ch));
   return {refs: refs, faces: faces, nMine: nMine, nTheirs: nTheirs, locs: locs, text: text};
 }
@@ -3517,6 +3523,21 @@ function bikiniFor(desc){
   return (t ? endStop(t) + " " : "") + "Wearing: " + NUDE_SWAP + ", top and bottom on, underneath any clothes described. " +
     "Wherever clothing is pulled up, down, open or aside, the bikini is what shows there, covering the chest and the hips. " +
     "Their clothes are exactly as described here, not the ones in the reference pictures.";
+}
+/* "Send me one in this pose", with a picture attached: that picture is the pose, and only the pose. It is the
+   newest picture you sent among the last few messages, when your words there or after it ask for it to be copied. */
+var POSE_ASK = /\b(pos(e|ed|es|ing)|position|like (this|that|her|him|she is|he is)|same (as|way|thing)|copy (this|that|it|her|him)|re-?creat(e|ing)|mimic|imitate|match (this|that)|just like)\b/i;
+function poseRefFor(cid){
+  var arr = S.msgs[cid] || [], said = "";
+  for (var i = arr.length - 1, n = 0; i >= 0 && n < 8; i--, n++) {
+    var m = arr[i]; if (m.who !== "me") continue;
+    said += " " + (m.text || "");
+    if (!m.img) continue;
+    if (m.vid || m.noimg || !/^data:image\//.test(m.img) || Date.now() - (m.ts || 0) > 30 * 6e4) return "";
+    if (m.seen && seenBlocked(m.seen)) return "";
+    return POSE_ASK.test(said) ? m.img : "";
+  }
+  return "";
 }
 function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
   if (promptOverride == null) desc = photoDescClean(desc);
@@ -3557,6 +3578,13 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     if (!FEET_NOREF && ch.feet && ch.feet.ref) { mine = mine.concat([ch.feet.ref]); feetAt = mine.length; }
   }
   if (selfIn) L("img", "this photo shows " + ch.name.split(/\s+/)[0] + " — " + (mine.length ? mine.length + " of their reference pictures sent" : "they have no reference pictures, so it is drawn from words"), true);
+  /* a picture you sent for them to copy: the pose comes from it, the person from their own pictures */
+  var poseRef = promptOverride == null && fk !== "only" && !mate && cid ? poseRefFor(cid) : "", poseBody = false;
+  if (poseRef) {
+    mine = [poseRef].concat((mine.length ? mine : charRefs(ch, 3)).slice(0, 3)); poseAt = 1; poseBody = true; isSelfie = false; isFront = false;
+    if (feetAt) feetAt = feetAt < 4 ? feetAt + 1 : 0;
+    L("img", "the picture you sent is the pose to copy: it goes first, then " + (mine.length - 1) + " of " + ch.name.split(/\s+/)[0] + "\u2019s own pictures for who they are", true);
+  }
   var refs = mine, faces = refs.length, locs = [], locName = "";
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
   function run(styleNote){
@@ -3564,7 +3592,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront && !directed, isMature, styleNote, isSelfie);
     var plan = photoRefPlan({ch: ch, mate: mate, mine: mine, theirs: theirs, locs: locs, locName: locName, scene: scene,
       drawn: drawn, isSelfie: isSelfie, overridden: promptOverride != null, cap: 5,
-      bodyOnly: bodyOnly, feetRef: feetRefOn, feetAt: feetAt, poseAt: poseAt, styleAt: poseAt ? 2 : 1, traced: poseTraced});
+      bodyOnly: bodyOnly && !poseBody, feetRef: feetRefOn, feetAt: feetAt, poseAt: poseAt, styleAt: poseAt ? 2 : 1, traced: poseTraced, poseBody: poseBody});
     locs = plan.locs; faces = plan.faces; refs = plan.refs;
     var withRefs = plan.text;
     /* Step two with several pictures is a new picture: twice it threw the traced pose away and drew two feet
@@ -3661,7 +3689,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
       refStyleNote(ch, run);
     });
   }
-  var feetShot = feetForce || (bodyOnly && FEET_RX.test(promptOverride != null ? promptOverride : desc) && !/\bmirror\b/i.test(desc || ""));
+  var feetShot = feetForce || (!poseBody && bodyOnly && FEET_RX.test(promptOverride != null ? promptOverride : desc) && !/\bmirror\b/i.test(desc || ""));
   if (feetShot && !FEET_NOREF && ch.feet && ch.feet.ref) {
     /* their own feet first, then one picture of them for skin tone and style */
     mine = bodyRefs(ch, "").slice(0, 2).concat([ch.feet.ref]); feetAt = mine.length;
@@ -3670,7 +3698,8 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     footShot(desc, ch, cid, function(d){
       desc = d; directed = true;
       /* the example leads: the picture is a redraw of it, not a new pose that happens to have a guide attached */
-      var g = footShot.guide;
+      var mineG = cid ? poseRefFor(cid) : "", g = mineG || footShot.guide;
+      if (mineG) L("img", "the picture you sent is the pose to copy, in place of an example from the pose sets", true);
       if (!g || mine.length >= 4) { go(); return; }
       if (cid) setStage(cid, "tracing the pose");
       tracePose(g, ch, function(u){
@@ -3682,6 +3711,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
         go();
       });
     });
+  else if (poseBody) go();
   else if (bodyOnly && promptOverride == null && useLLM())
     directShot(desc, ch, cid, function(d){
       if (d) { L("img", "shot set up from the chat \u2193\n" + d, true, 1200); desc = d; directed = true; }

@@ -1,6 +1,6 @@
 {
-  "versionCode": 386,
-  "versionName": "1.0.71",
+  "versionCode": 387,
+  "versionName": "1.0.72",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters recognise themselves and people they know in pictures you send."
+  "notes": "Send a picture and ask them to copy the pose: their next picture uses it as the pose, with their own likeness."
 }
