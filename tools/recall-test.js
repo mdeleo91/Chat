@@ -120,7 +120,8 @@ const { chromium } = require("playwright");
       S.msgs[id].pop();
       return msgs;
     };
-    const sysOf = (msgs) => msgs[0].content;
+    /* the instructions are split either side of the conversation */
+    const sysOf = (msgs) => msgs.filter(m => m.role === "system").map(m => m.content).join("\n");
     const all = S.mems[id];
     const kinds = { fact: 0, self: 0, day: 0, todo: 0 };
     all.forEach(m => kinds[m.k === "self" ? "self" : m.k === "day" ? "day" : m.k === "todo" ? "todo" : "fact"]++);
