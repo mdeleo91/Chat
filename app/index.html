@@ -1250,6 +1250,8 @@ div.vpick{justify-content:center}
           <span class="val" id="set-rel-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-reach"><span class="ic msr">person</span><span class="lbl">Texting you first</span>
           <span class="val" id="set-reach-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <button class="srow" id="set-vid"><span class="ic msr">image</span><span class="lbl">Videos they send</span>
+          <span class="val" id="set-vid-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-social"><span class="ic msr">chat_bubble</span><span class="lbl">Talking to each other</span>
           <span class="val" id="set-social-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-world"><span class="ic msr">public</span><span class="lbl">World &amp; places</span>
@@ -1809,7 +1811,7 @@ function fetchManifest(cb, err){
    to avoid colliding with it, and just "profile" in anything the user sees.) */
 var KEY = "pocketai.v1";
 var AKEYS = ["priv","glm","xai","venice","mode","accent","wall","theme","workspaces","activeWorkspace"];
-var PKEYS = ["reach","picOk","footPoses","lenAll","chars","msgs","mems","memts","groups","gseeded","gopen2","gal","galSeen","galAuto","sums","scenes",
+var PKEYS = ["vid","reach","picOk","footPoses","lenAll","chars","msgs","mems","memts","groups","gseeded","gopen2","gal","galSeen","galAuto","sums","scenes",
              "modes","lens","clock","removed","adult","seeded","onboarded","profile","kin1","cast2","lessons","guides",
              "duos","social","world","placeInfo"];
 function wsKey(id){ return KEY + ".ws." + id; }
@@ -2329,6 +2331,8 @@ var SPEND_RATES = [
   ["zsearch", 0.01, "Z.ai web search · $ each"],
   ["ximg", 0.04, "Grok picture · $ each"],
   ["ximgin", 0.01, "Grok reference picture · $ each"],
+  ["xvid", 0.02, "Grok video, standard · $ per second"],
+  ["xvidb", 0.08, "Grok video, best · $ per second"],
   ["xin", 1.25, "Grok photo reader input · $ per 1M tokens"],
   ["xout", 2.50, "Grok photo reader output · $ per 1M tokens"],
   ["vimg", 0.04, "Venice picture edit · $ each"],
@@ -2462,6 +2466,7 @@ function spendMonthCost(b){
     ztext: (n("zin") * spendRate("zin") + n("zcache") * spendRate("zcache") + n("zout") * spendRate("zout")) / 1e6,
     zsearch: n("zsearch") * spendRate("zsearch"),
     ximg: n("ximg") * spendRate("ximg") + n("ximgin") * spendRate("ximgin"),
+    xvid: n("xvid") * spendRate("xvid") + n("xvidb") * spendRate("xvidb"),
     xread: (n("xin") * spendRate("xin") + n("xout") * spendRate("xout")) / 1e6,
     vimg: n("vimg") * spendRate("vimg"),
     eag: ag * cr, etts: tts * cr, estt: stt * cr, edes: des * cr, esfx: sfx * cr,
@@ -2480,7 +2485,7 @@ function spendCalc(all){
     for (k in mc) c[k] = (c[k] || 0) + mc[k];
   });
   c.z = (c.ztext || 0) + (c.zsearch || 0);
-  c.x = (c.ximg || 0) + (c.xread || 0);
+  c.x = (c.ximg || 0) + (c.xread || 0) + (c.xvid || 0);
   c.e = (c.eag || 0) + (c.etts || 0) + (c.estt || 0) + (c.edes || 0) + (c.esfx || 0);
   c.g = (c.gsearch || 0) + (c.gphoto || 0) + (c.gstreet || 0);
   c.v = c.vimg || 0;
@@ -2532,6 +2537,7 @@ function spendRender(){
 
   h += grp("xAI · Grok", "pictures", c.x);
   h += line("Pictures painted", times("ximg", "picture", "pictures") + (N("ximgin") ? " · " + times("ximgin", "reference", "references") : ""), c.ximg);
+  if (N("xvid") || N("xvidb")) h += line("Videos made", Math.round(N("xvid") + N("xvidb")) + " seconds", c.xvid);
   h += line("Reading photos", spendNum(N("xin")) + " tokens in · " + spendNum(N("xout")) + " out", c.xread);
 
   if (N("vimg")) {
@@ -3774,6 +3780,105 @@ function xaiProbe(cb){
 }
 /* pictures are painted by Grok; a Venice option was tried and taken out (Dec 2026) */
 function imagesReady(){ return xaiReady(); }
+/* ---- videos they send ----
+   A video is their picture, set in motion. The picture is made exactly as any other (their likeness, what they
+   have on, where they are), then Grok's video model animates it from that first frame. So everything that makes
+   a picture theirs carries over, and a video that fails still leaves the picture to send. */
+var XAI_VIDEO_URL = "https://api.x.ai/v1/videos";
+var VID_MODELS = [["grok-imagine-video-1.5-lite", "Standard", "xvid"], ["grok-imagine-video-1.5", "Best", "xvidb"]];
+function vidSet(){
+  var v = S.vid = S.vid || {};
+  if (v.on === undefined) v.on = true;
+  if (!v.dur) v.dur = 6;
+  if (v.best === undefined) v.best = false;
+  if (v.sound === undefined) v.sound = true;
+  if (v.cap === undefined) v.cap = 5;
+  return v;
+}
+function vidDay(){ var d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
+function vidLeft(){ var v = vidSet(); if (!v.cap) return 99; return Math.max(0, v.cap - (v.day === vidDay() ? (v.n || 0) : 0)); }
+function videosReady(){ return imagesReady() && vidSet().on; }
+function grokVideo(still, motion, cid, cb){
+  var v = vidSet(), mdl = VID_MODELS[v.best ? 1 : 0], t0 = Date.now(), over = false, errs = 0;
+  var prompt = "Animate this picture as a short, casual phone video. " + (motion ? endStop(motion) + " " : "They move naturally: a small shift of weight, a blink, a breath, a little smile. ") +
+    "It is the same person, face, hair, body, clothes, art style and place as the picture from the first frame to the last: nothing about them changes, " +
+    "nobody else appears, and the camera stays roughly where it is, hand-held." + (v.sound ? " Sound is only what would be heard there; no music, no captions." : "");
+  function done(u, why){
+    if (over) return; over = true;
+    if (!u) L("img", "video NOT made (" + (why || "unknown error") + ") after " + secs(Date.now() - t0) + " \u2014 the picture is sent on its own", true);
+    cb(u || null);
+  }
+  L("img", "video: setting the picture in motion with " + mdl[0] + ", " + v.dur + " s" + (v.sound ? ", with sound" : ", silent") + " \u2193\n" + prompt, true, 1500);
+  function poll(id){
+    if (over) return;
+    if (Date.now() - t0 > 8 * 60e3) { done(null, "still not ready after 8 minutes"); return; }
+    setTimeout(function(){
+      fetch(XAI_VIDEO_URL + "/" + id, {headers: xaiHeaders()})
+        .then(function(r){ if (!r.ok && r.status !== 202) throw new Error("HTTP " + r.status); return r.json(); })
+        .then(function(j){
+          errs = 0;
+          var st = String((j && j.status) || "").toLowerCase(), url = j && j.video && j.video.url;
+          if (url && (st === "done" || !st)) { fetchClip(url, (j.video && +j.video.duration) || v.dur); return; }
+          if (st === "failed" || st === "expired") { done(null, st + (j.error && j.error.message ? ": " + String(j.error.message).slice(0, 200) : "")); return; }
+          poll(id);
+        })
+        .catch(function(e){ if (++errs > 5) done(null, "lost touch while waiting: " + (e.message || e)); else poll(id); });
+    }, 5000);
+  }
+  /* the link Grok gives is temporary: the clip is brought onto the device and kept there like any picture */
+  function fetchClip(url, dur){
+    fetch(url).then(function(r){ if (!r.ok) throw new Error("HTTP " + r.status); return r.blob(); })
+      .then(function(b){
+        if (b.size > 40e6) throw new Error("the clip is too large to keep (" + Math.round(b.size / 1e6) + " MB)");
+        if (!/^video\//.test(b.type)) b = new Blob([b], {type: "video/mp4"});
+        var fr = new FileReader();
+        fr.onload = function(){
+          spendAdd(mdl[2], dur); v.n = (v.day === vidDay() ? (v.n || 0) : 0) + 1; v.day = vidDay(); save();
+          L("img", "video ready in " + secs(Date.now() - t0) + ": " + dur + " s, " + (Math.round(b.size / 1e5) / 10) + " MB", true);
+          done(String(fr.result));
+        };
+        fr.onerror = function(){ done(null, "the clip could not be read"); };
+        fr.readAsDataURL(b);
+      })
+      .catch(function(e){ done(null, "the clip could not be downloaded: " + (e.message || e)); });
+  }
+  fetch(XAI_VIDEO_URL + "/generations", {method: "POST", headers: xaiHeaders(), body: JSON.stringify({model: mdl[0], prompt: prompt, image: {url: still},
+      duration: v.dur, resolution: "720p", generate_audio: !!v.sound})})
+    .then(function(r){ if (r.ok) return r.json(); return r.text().then(function(t){ throw new Error("HTTP " + r.status + (t ? " \u2014 " + t.slice(0, 300) : "")); }); })
+    .then(function(j){ if (!j || !j.request_id) throw new Error("no request id came back"); poll(j.request_id); })
+    .catch(function(e){ done(null, e.message || String(e)); });
+}
+function openVidSheet(){
+  var v = vidSet(), sh = $("asheet");
+  function seg(key, opts){
+    return '<div style="display:flex;gap:8px">' + opts.map(function(o){
+      return '<button class="btn' + (v[key] === o[0] ? "" : " ghost") + '" data-k="' + key + '" data-v="' + o[0] + '" style="flex:1">' + o[1] + '</button>';
+    }).join("") + '</div>';
+  }
+  function paint(){
+    var each = v.dur * spendRate(VID_MODELS[v.best ? 1 : 0][2]) + spendRate("ximg");
+    sh.innerHTML = '<div class="grip"></div>' +
+      '<div class="as-msg full">A character can send a short video: their picture is made as usual, then set in motion by Grok. ' +
+        'It takes a few minutes to arrive. At these settings one video costs about $' + each.toFixed(2) + '.</div>' +
+      '<button class="as-btn" id="vd-on"><span class="msr">image</span>They can send videos<span class="hint">' + (v.on ? "on" : "off") + '</span></button>' +
+      '<div class="as-msg" style="padding-top:10px">Length</div>' + seg("dur", [[4, "4 s"], [6, "6 s"], [10, "10 s"], [15, "15 s"]]) +
+      '<div class="as-msg" style="padding-top:10px">Quality</div>' + seg("best", [[false, "Standard"], [true, "Best \u00b7 4\u00d7 cost"]]) +
+      '<button class="as-btn" id="vd-snd" style="margin-top:10px"><span class="msr">image</span>Sound<span class="hint">' + (v.sound ? "on" : "off") + '</span></button>' +
+      '<div class="as-msg" style="padding-top:10px">Most videos in one day' + (v.cap ? " \u00b7 " + vidLeft() + " left today" : "") + '</div>' +
+      seg("cap", [[2, "2"], [5, "5"], [10, "10"], [0, "No limit"]]);
+    $("vd-on").onclick = function(){ v.on = !v.on; save(); paint(); paintVidVal(); };
+    $("vd-snd").onclick = function(){ v.sound = !v.sound; save(); paint(); };
+    sh.querySelectorAll("[data-k]").forEach(function(b){
+      b.onclick = function(){ var x = b.dataset.v; v[b.dataset.k] = x === "true" ? true : x === "false" ? false : +x; save(); paint(); paintVidVal(); };
+    });
+  }
+  paint(); openSheet();
+}
+function paintVidVal(){
+  var el = $("set-vid-val"); if (!el) return;
+  var v = vidSet();
+  el.textContent = !v.on ? "Off" : v.dur + " s \u00b7 " + (v.best ? "best" : "standard");
+}
 /* one entry point for every picture a character sends */
 function paintPhoto(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
   grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride);
@@ -4664,6 +4769,13 @@ function sysPrompt(ch, convo){
         ? "Mature mode is on, so explicit pictures from the internet are allowed when the moment calls " +
           "for it, with any search terms you like\n"
         : "");
+  if (videosReady() && vidLeft() > 0)
+    p += "You can also send a short video clip in place of a picture: end your message with [video: what the first frame shows >> what happens] " +
+      "on its own line. Before the >> describe the opening frame exactly as you would a picture you are sending \u2014 you, your expression, pose, " +
+      "what you are wearing, where you are, or the thing you are filming. After the >> say in a few words what moves and what is heard over a few " +
+      "seconds: \u201cshe laughs, tucks her hair back and blows a kiss\u201d. One simple action, no cuts, no words on screen. " +
+      "A video takes minutes to arrive, so send one only when " + userName() + " asks for a video, or when the movement is the whole point; " +
+      "otherwise send a picture. Never both in one message.\n";
   if (imagesReady())
     p += "You can send a photo of your own: end your message with [photo: a short visual description " +
       "of the picture] on its own line — or [selfie: description] when you yourself appear in it, " +
@@ -5191,7 +5303,7 @@ function buildMessages(ch, convo, nudge){
       else if (m.img && m.web)
         t = (t ? t + "\n" : "") + "[you sent a real picture from the internet: " + (m.imgd || "a picture") + "]";
       else if (m.img && m.imgd)
-        t = (t ? t + "\n" : "") + "[" + (m.sf ? "selfie" : "photo") +
+        t = (t ? t + "\n" : "") + "[" + (m.vid ? "video" : m.sf ? "selfie" : "photo") +
             (m.mat ? " 18+" : "") + ": " + m.imgd + "]";
       add("assistant", t);
     }
@@ -6709,8 +6821,8 @@ async function runGeneration(convo, ch, nudge, done){
   /* the [photo: …] tag is protocol, not prose — keep it off the screen even
      mid-stream, including a partially received one at the end */
   function hidePhotoTag(t){
-    return t.replace(/\[(?:photo|selfie|search|image|link)[^\]:]*:[^\]]*\]\s*/gi, "")
-            .replace(/\[(?:photo|selfie|search|image|link)[^\]:]*:[^\]]*$/i, "")
+    return t.replace(/\[(?:photo|selfie|video|search|image|link)[^\]:]*:[^\]]*\]\s*/gi, "")
+            .replace(/\[(?:photo|selfie|video|search|image|link)[^\]:]*:[^\]]*$/i, "")
             .replace(/\[(?:leaving|staying|skipping)[^\]]*\]?/gi, "")
             .replace(/\[react:[^\]]*\]?\s*/gi, "").replace(/\[later\][\s\S]*$/i, "")
             .replace(/^\[[a-z]*$/i, "");      // the first letters of a tag still arriving
@@ -6798,10 +6910,17 @@ async function runGeneration(convo, ch, nudge, done){
     var lt = txt.split(/\n?\s*\[later\]\s*/i);
     if (lt.length > 1) { txt = lt[0].trim(); laterTxt = texting ? stripActions(lt.slice(1).join("\n").trim()) : ""; if (!txt) { txt = laterTxt; laterTxt = ""; } }
     /* the character may have decided to send a picture */
-    var photoDesc = null, isSelfie = false, isFront = false, isMature = false;
+    var photoDesc = null, isSelfie = false, isFront = false, isMature = false, clip = null;
     function grabTag(_, kind, mat, d){
       photoDesc = d.trim();
       var k = kind.toLowerCase();
+      if (k === "video") {
+        /* the first frame is a picture like any other; what follows the >> is what happens in it */
+        var cut = photoDesc.split(/\s*(?:>>+|\u00bb|=>|-->)\s*/);
+        photoDesc = cut[0].trim() || photoDesc; clip = {motion: cut.slice(1).join(" ").trim()};
+        /* a video of themselves starts from a selfie; one of the rain on the window starts from a plain picture */
+        k = /\b(me|myself|i|i['\u2019]?m|selfie|face|smil\w*|grin\w*|wink\w*|laugh\w*|hair|eyes|wearing|outfit|pos(?:e|ing)|mirror|lips|body|legs|feet)\b/i.test(photoDesc) ? "selfie" : "photo";
+      }
       isSelfie = k === "selfie";
       isFront = k === "front";
       isMature = !!mat && matureActive();
@@ -6809,11 +6928,11 @@ async function runGeneration(convo, ch, nudge, done){
     }
     /* no tight length cap — detailed 18+ prompts overflowed the old 400-char
        limit and the raw tag leaked into the chat as text */
-    txt = txt.replace(/\[(photo|selfie|front)(\s*18\+)?\s*:\s*([^\]]{3,2000})\]/i, grabTag).trim();
+    txt = txt.replace(/\[(photo|selfie|front|video)(\s*18\+)?\s*:\s*([^\]]{3,2000})\]/i, grabTag).trim();
     /* the model sometimes forgets the closing bracket — take the tag to
        end-of-message rather than printing it */
     if (!photoDesc)
-      txt = txt.replace(/\[(photo|selfie|front)(\s*18\+)?\s*:\s*([^\]]{3,2000})$/i, grabTag).trim();
+      txt = txt.replace(/\[(photo|selfie|front|video)(\s*18\+)?\s*:\s*([^\]]{3,2000})$/i, grabTag).trim();
     /* in person there are no selfies or front-camera shots — every picture
        is the user's own view of the scene, so reference-photo edits of a
        phone-in-hand shot must not touch it */
@@ -6826,7 +6945,12 @@ async function runGeneration(convo, ch, nudge, done){
     if (isSelfie && photoDesc &&
         !/\b(me|my|myself|i|selfie|face|smil\w*|grin\w*|wink\w*|hair|eyes|wearing|outfit|holding|arm|hand|pos(?:e|ing)|peace sign|tongue|mirror|blonde|brunette|cheek|lips|shoulder\w*)\b/i.test(photoDesc)) {
       L("img", "demoted selfie → front-camera photo — no self-reference in “" + photoDesc.slice(0, 60) + "”", true);
-      isSelfie = false; isFront = true;
+      isSelfie = false; isFront = !clip;
+    }
+    if (clip && (!videosReady() || vidLeft() <= 0 || minorHit(clip.motion))) {
+      L("img", ch.name + " wanted to send a video, but " + (!videosReady() ? "videos are off" : vidLeft() <= 0 ? "today\u2019s limit is used up" : "its words were stopped by a check") +
+        " \u2014 a picture is sent instead", true);
+      clip = null;
     }
     if (convo.grp) {
       var kept = stripOtherVoices(txt, convo, ch);
@@ -6894,7 +7018,7 @@ async function runGeneration(convo, ch, nudge, done){
       if (linkItem) await deliverLink(convo, ch, linkItem);
       if (webQ) await deliverWebImage(convo, ch, webQ);
     } catch (ex) { L("search", "couldn't deliver what " + ch.name + " found: " + String(ex && ex.message || ex), true); }
-    if (photoDesc) deliverPhoto(convo, ch, photoDesc, isSelfie, isFront, isMature);
+    if (photoDesc) deliverPhoto(convo, ch, photoDesc, isSelfie, isFront, isMature, clip);
     else endGen(convo.id);
   } catch(e) {
     endGen(convo.id);
@@ -6976,17 +7100,23 @@ function stripOtherVoices(txt, convo, ch){
    words go to Grok as the prompt, the image comes back, and it lands as its
    own message. That is the whole pipeline. */
 function secs(ms){ return (Math.round((ms || 0) / 100) / 10) + "s"; }
-function deliverPhoto(convo, ch, desc, isSelfie, isFront, isMature){
+function deliverPhoto(convo, ch, desc, isSelfie, isFront, isMature, clip){
   L("img", (ch.name || "character") + " asked for a " +
-    (isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo") +
+    (clip ? "video, starting from a " : "") + (isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo") +
     (isMature ? " (18+)" : "") + ": “" + desc + "”", true, 1500);
   /* what they have on goes with the picture, and stays with it: a retry repaints the same clothes */
   try { desc = dressPhoto(ch, desc, isSelfie, isFront); } catch (e) { L("img", "couldn't dress the picture: " + (e.message || e), true); }
   var ty = $("ty");
   if (cur === convo.id && ty){ ty.classList.add("on"); $("stream").scrollTop = 1e9; }
   var t0 = Date.now();
-  var onDone = function(url, all){
-    L("img", "timing: " + (url ? "photo arrived" : "photo failed") + " " + secs(Date.now() - t0) +
+  var onDone = function(url, all, film){
+    /* the picture is the first frame: it is set in motion before anything is shown, and sent as it is if that fails */
+    if (url && clip && film === undefined) {
+      setStage(convo.id, "filming the video");
+      grokVideo(url, clip.motion, convo.id, function(v){ onDone(url, [url], v || ""); });
+      return;
+    }
+    L("img", "timing: " + (film ? "video arrived" : url ? "photo arrived" : "photo failed") + " " + secs(Date.now() - t0) +
       " after " + ch.name + " asked for it", true);
     endGen(convo.id);
     var ty2 = $("ty"); if (ty2) ty2.classList.remove("on");
@@ -6997,6 +7127,7 @@ function deliverPhoto(convo, ch, desc, isSelfie, isFront, isMature){
     pushMsg(convo.id, "them", "", ch.id, url);
     var arr = S.msgs[convo.id], pm = arr[arr.length - 1];
     pm.imgd = desc; if (isSelfie) pm.sf = true; if (isFront) pm.fr = true; if (isMature) pm.mat = true;
+    if (film) { pm.vid = true; pm.vidSrc = film; pm.imgd = desc + (clip.motion ? " \u2014 a video in which: " + clip.motion : " \u2014 a short video"); }
     try { witnessPhoto(ch, desc, isSelfie); } catch (e) {}
     /* the other versions that came back alongside it go in its carousel */
     if (all && all.length > 1) {
@@ -9707,7 +9838,7 @@ function openMsgSheet(idx){
     '<button class="as-btn" data-act="copy"><span class="msr">content_copy</span>Copy text</button>' +
     (mine ? '<button class="as-btn" data-act="edit"><span class="msr">edit</span>Edit message</button>'
           : (m.text ? '<button class="as-btn" data-act="regen"><span class="msr">refresh</span>Regenerate reply</button>' : "") +
-            (m.img && m.vid ? '<button class="as-btn" data-act="retryimg"><span class="msr">refresh</span>Retry</button>' : "") +
+            (m.img && m.vid && !m.vidSrc ? '<button class="as-btn" data-act="retryimg"><span class="msr">refresh</span>Retry</button>' : "") +
             "") +
     (m.img && !m.vid ? '<button class="as-btn" data-act="pic"><span class="msr">image</span>Picture options' +
         '<span class="hint">' + (mine ? "save, share" : "retry, edit, save, share") + '</span></button>' : "") +
@@ -12806,7 +12937,7 @@ function socGroupsFor(ch, t){
 }
 function socGroupClean(text, g, ch){
   var t = duoClean(text, ch).text;
-  t = t.replace(/\[(photo|selfie|front|search|link|image)[^\]]*\]?/gi, "").trim();
+  t = t.replace(/\[(photo|selfie|front|video|search|link|image)[^\]]*\]?/gi, "").trim();
   t = stripOtherVoices(t, g, ch);
   var typed = stripActions(t);
   return (typed || t).trim();
@@ -17028,6 +17159,7 @@ $("mode-pill").onclick = openNowSheet;
 $("set-rel").onclick = function(){ renderRel(); show("v-rel"); };
 $("set-social").onclick = openSocialSheet;
 $("set-reach").onclick = openReachSheet;
+$("set-vid").onclick = openVidSheet; paintVidVal();
 $("rel-back").onclick = function(){ hide("v-rel"); initSettings(); };
 /* the input lives outside #memhub-list, so repainting the list on every
    keystroke does not cost the caret */
