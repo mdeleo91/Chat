@@ -5348,7 +5348,11 @@ function buildMessages(ch, convo, nudge){
       "the history. " : "") +
     "It is " + (effectiveMode(convo, ch) === "person" ? storyStampFull() : charStampFull(ch)) + " right now. Any time you name — reading a clock, saying " +
     "how late it is, how long you have waited — must match that exactly. Do not invent a " +
-    "different one." + (gaps ? " The bracketed dated lines in the transcript say when each part of it was " +
+    "different one. The time, the day and what you are doing are things you simply know, as background: " + userName() +
+    " knows what time and day it is too, so you do not announce them. Mention them only when they are the point \u2014 you are " +
+    "about to be late, you cannot talk right now, or you were asked. Never build a reply on reciting them back as a tease, " +
+    "as in \u201cYou\u2019re really doing this at 11 AM on a Friday while I\u2019m in class?\u201d: no naming the hour and the day " +
+    "together, and no \u201cwhile I\u2019m \u2026\u201d tacked on. React to what was said, in your own words." + (gaps ? " The bracketed dated lines in the transcript say when each part of it was " +
       "said. Go by them when you refer back: something from days ago is not \u201clast night\u201d, and " +
       "something from this morning already happened today." : "") + sinceHere});
   return msgs;

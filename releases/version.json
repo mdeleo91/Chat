@@ -1,6 +1,6 @@
 {
-  "versionCode": 388,
-  "versionName": "1.0.73",
+  "versionCode": 389,
+  "versionName": "1.0.74",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters can send short videos: their picture, set in motion. Settings > Videos they send."
+  "notes": "Characters treat the time, day and what they are doing as background, not something to recite back at you."
 }
