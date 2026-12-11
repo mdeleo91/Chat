@@ -1,6 +1,6 @@
 {
-  "versionCode": 390,
-  "versionName": "1.0.75",
+  "versionCode": 391,
+  "versionName": "1.0.76",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "The attach button's picker now offers videos as well as photos."
+  "notes": "Settings > Spending has a new \"Copy token report\" button: an anonymised breakdown of the month showing cost by service, text tokens by what used them, and what each reply sends. Characters are numbered; no names or messages are included."
 }

@@ -2404,7 +2404,7 @@ function spendTokens(pre, body, txt){
     spendAdd(pre + "in", (+u.prompt_tokens || 0) - cached);
     if (pre === "z") spendAdd("zcache", cached); else spendAdd(pre + "in", cached);
     spendAdd(pre + "out", +u.completion_tokens || 0);
-    return;
+    return [(+u.prompt_tokens || 0) - cached, cached, +u.completion_tokens || 0];
   }
   var pics = 0, plain = String(body || "").replace(/data:image\/[^"\\]+/g, function(){ pics++; return ""; });
   var out = 0, re = /"(?:reasoning_)?content"\s*:\s*"((?:[^"\\]|\\.)*)"/g, m;
@@ -2412,16 +2412,155 @@ function spendTokens(pre, body, txt){
   spendAdd(pre + "in", Math.round(plain.length / 4) + pics * 800);
   spendAdd(pre + "out", Math.round(out / 4));
   spendAdd(pre + "est", 1);
+  return [Math.round(plain.length / 4) + pics * 800, 0, Math.round(out / 4)];
+}
+/* ---- where the text tokens go ----
+   The month's total says what was spent, not on what. Every text-model
+   request is also counted under the name of the part of the app that made
+   it, and every reply under the size of each section of its instructions.
+   Only names of functions, section labels and numbers are kept: nothing a
+   character or the user wrote. */
+function spendWhy(){
+  var st = String(new Error().stack || "").split("\n"), line = "";
+  for (var i = 1; i < st.length; i++) {
+    var m = /at (?:async )?([\w$.<>]+) \(/.exec(st[i]) || /^\s*([\w$]+)@/.exec(st[i]);
+    var nm = m ? m[1].replace(/^Object\./, "") : "";
+    if (/^(spendWhy|spendSee|fetch|completeOnce)$/.test(nm) || /window\.fetch/.test(nm)) continue;
+    if (/^[A-Za-z_$][\w$]*$/.test(nm)) return nm;
+    if (!line) { var l = /:(\d+):\d+\)?\s*$/.exec(st[i]); if (l) line = "line " + l[1]; }
+  }
+  return line || "other";
+}
+function spendWhyAdd(why, t){
+  if (!t) return;
+  var s = spendLoad(), mk = spendMonth();
+  s.w = s.w || {};
+  var b = s.w[mk] || (s.w[mk] = {}), r = b[why] || (b[why] = [0, 0, 0, 0]);
+  r[0]++; r[1] += t[0]; r[2] += t[1]; r[3] += t[2];
+  clearTimeout(SPEND_T); SPEND_T = setTimeout(spendSave, 1200);
+}
+function spendCtxAdd(cid, sys, hist, turns, parts){
+  var s = spendLoad(), mk = spendMonth();
+  s.p = s.p || {};
+  var b = s.p[mk] || (s.p[mk] = {n: 0, sys: 0, hist: 0, turns: 0, parts: {}, by: {}});
+  b.n++; b.sys += sys; b.hist += hist; b.turns += turns;
+  for (var k in parts) if (parts[k] > 0) b.parts[k] = (b.parts[k] || 0) + parts[k];
+  var c = b.by[cid] || (b.by[cid] = [0, 0, 0]);
+  c[0]++; c[1] += sys; c[2] += hist;
+  clearTimeout(SPEND_T); SPEND_T = setTimeout(spendSave, 1200);
+}
+/* the report: this month, plain text, safe to hand to someone else.
+   Characters are numbered, never named. */
+function spendReport(){
+  var s = spendLoad(), mk = spendMonth(), r = spendCalc(false), n = r.n, c = r.c, o = [];
+  function N(k){ return +n[k] || 0; }
+  function num(v){ return spendNum(v, true); }
+  function pct(a, b){ return b > 0 ? Math.round(a / b * 100) + "%" : "0%"; }
+  function usd(v){ return "$" + (+v || 0).toFixed(2); }
+  function pad(t, w){ t = String(t); while (t.length < w) t += " "; return t; }
+  function lpad(t, w){ t = String(t); while (t.length < w) t = " " + t; return t; }
+  var ver = ""; try { ver = String(MY_VN || ""); } catch (e) {}
+  o.push("SPENDING AND TOKEN REPORT (anonymised)");
+  o.push("Month " + mk + " · counted on this device since " + new Date(s.since).toISOString().slice(0, 10) + " · made " + new Date().toISOString().slice(0, 10));
+  o.push("Estimates from list prices. No names, messages or profile text are included.");
+  o.push("");
+  o.push("1. COST BY SERVICE");
+  o.push("  Text model (Z.ai)   " + usd(c.z));
+  o.push("  Pictures and video  " + usd(c.x));
+  o.push("  Picture edits       " + usd(c.v));
+  o.push("  Voice               " + usd(c.e));
+  o.push("  Places and search   " + usd((c.g || 0) + (c.brave || 0)));
+  o.push("  Total               " + usd(c.total));
+  o.push("");
+  var zin = N("zin"), zc = N("zcache"), zo = N("zout");
+  o.push("2. TEXT MODEL TOTALS");
+  o.push("  New input tokens     " + num(zin) + "  " + usd(zin * spendRate("zin") / 1e6));
+  o.push("  Repeated (cached)    " + num(zc) + "  " + usd(zc * spendRate("zcache") / 1e6) + "  (" + pct(zc, zin + zc) + " of input was cached)");
+  o.push("  Output tokens        " + num(zo) + "  " + usd(zo * spendRate("zout") / 1e6));
+  o.push("  Input to output      " + (zo ? Math.round((zin + zc) / zo) : 0) + " to 1");
+  o.push("  Web searches         " + num(N("zsearch")));
+  if (N("zest")) o.push("  Requests counted by length, not by the service's own count: " + num(N("zest")));
+  o.push("");
+  o.push("3. TEXT TOKENS BY PURPOSE (the part of the app that asked)");
+  var w = (s.w || {})[mk] || {}, wk = Object.keys(w), cost = function(x){ return (x[1] * spendRate("zin") + x[2] * spendRate("zcache") + x[3] * spendRate("zout")) / 1e6; };
+  if (!wk.length) o.push("  Nothing counted yet. This is recorded from version 1.0.76 on: use the app for a day, then make the report again.");
+  else {
+    var tot = 0, tc = 0, tin = 0; wk.forEach(function(k){ tot += cost(w[k]); tc += w[k][0]; tin += w[k][1] + w[k][2]; });
+    wk.sort(function(a, b){ return cost(w[b]) - cost(w[a]); });
+    o.push("  " + pad("purpose", 22) + lpad("calls", 7) + lpad("new in", 11) + lpad("cached", 11) + lpad("out", 9) + lpad("in/call", 9) + lpad("cost", 8) + lpad("share", 7));
+    wk.forEach(function(k){
+      var x = w[k];
+      var nm = {remoteGenerate: "chat reply", callLLM: "phone call reply", webSearch: "web search", glmProbe: "key check"}[k] || k;
+      o.push("  " + pad(nm.slice(0, 21), 22) + lpad(num(x[0]), 7) + lpad(num(x[1]), 11) + lpad(num(x[2]), 11) + lpad(num(x[3]), 9) +
+             lpad(num((x[1] + x[2]) / x[0]), 9) + lpad(usd(cost(x)), 8) + lpad(pct(cost(x), tot), 7));
+    });
+    o.push("  " + pad("all counted", 22) + lpad(num(tc), 7) + lpad("", 22) + lpad("", 9) + lpad(num(tin / (tc || 1)), 9) + lpad(usd(tot), 8));
+    if (zin + zc > tin) o.push("  Counted by purpose: " + pct(tin, zin + zc) + " of this month's input (the rest was used before this was recorded).");
+  }
+  o.push("");
+  o.push("4. WHAT A REPLY SENDS (average tokens per reply, about 4 characters to a token)");
+  var p = (s.p || {})[mk], T = function(ch){ return Math.round(ch / 4); };
+  if (!p || !p.n) o.push("  Nothing counted yet. Recorded from version 1.0.76 on.");
+  else {
+    o.push("  Replies counted      " + num(p.n));
+    o.push("  Instructions         " + num(T(p.sys / p.n)) + "  (" + pct(p.sys, p.sys + p.hist) + ")");
+    o.push("  Conversation         " + num(T(p.hist / p.n)) + "  in " + (p.turns / p.n).toFixed(0) + " turns");
+    o.push("  Instructions by section:");
+    var named = 0;
+    Object.keys(p.parts).sort(function(a, b){ return p.parts[b] - p.parts[a]; }).forEach(function(k){
+      named += p.parts[k];
+      o.push("    " + pad(k, 12) + lpad(num(T(p.parts[k] / p.n)), 7) + lpad(pct(p.parts[k], p.sys), 6));
+    });
+    if (p.sys > named) o.push("    " + pad("rules, rest", 12) + lpad(num(T((p.sys - named) / p.n)), 7) + lpad(pct(p.sys - named, p.sys), 6));
+  }
+  o.push("");
+  o.push("5. CHARACTERS (numbered, largest prompt first)");
+  var by = (p && p.by) || {}, rows = (S.chars || []).map(function(ch){
+    var b = by[ch.id] || [0, 0, 0], ms = S.msgs[ch.id] || [], prof = 0;
+    try { prof = JSON.stringify(ch, function(k, v){ return typeof v === "string" && /^data:/.test(v) ? "" : v; }).length; } catch (e) {}
+    return {n: b[0], sys: b[0] ? T(b[1] / b[0]) : 0, hist: b[0] ? T(b[2] / b[0]) : 0, prof: T(prof),
+            mems: (S.mems[ch.id] || []).length, msgs: ms.length};
+  }).sort(function(a, b){ return (b.sys - a.sys) || (b.prof - a.prof); });
+  o.push("  " + pad("", 14) + lpad("replies", 8) + lpad("instr.", 8) + lpad("convo", 8) + lpad("stored", 8) + lpad("memories", 9) + lpad("messages", 9));
+  rows.forEach(function(x, i){
+    o.push("  " + pad("Character " + (i + 1), 14) + lpad(num(x.n), 8) + lpad(x.n ? num(x.sys) : "-", 8) + lpad(x.n ? num(x.hist) : "-", 8) +
+           lpad(num(x.prof), 8) + lpad(num(x.mems), 9) + lpad(num(x.msgs), 9));
+  });
+  o.push("  instr. and convo are average tokens per reply this month; stored is the size of everything saved on the character, in tokens.");
+  o.push("  Group chats: " + (S.groups || []).length + " · pairs talking to each other: " + (S.duos || []).length);
+  o.push("");
+  o.push("6. SETTINGS THAT DRIVE BACKGROUND USE");
+  var so = soc(), rc = reach(), vs = vidSet();
+  o.push("  App version               " + (ver || "?"));
+  o.push("  Text model                " + glm().model);
+  o.push("  Talking to each other     " + (so.on ? "on, limit " + so.cap + " a day" : "off"));
+  o.push("  Texting you first         " + (rc.on ? "on, rate " + (["rarely", "sometimes", "often"][rc.rate] || rc.rate) + ", pictures " + (rc.pics ? "on, limit " + (rc.cap || "none") + " a day" : "off") : "off"));
+  o.push("  Videos they send          " + (vs.on ? "on, " + vs.dur + " s, limit " + (vs.cap || "none") + " a day" : "off"));
+  return o.join("\n");
+}
+function spendReportCopy(){
+  var txt = spendReport();
+  function fin(ok){ toast(ok ? "Report copied" : "Copy failed"); }
+  if (navigator.clipboard && navigator.clipboard.writeText)
+    navigator.clipboard.writeText(txt).then(function(){ fin(true); }, function(){ fb(); });
+  else fb();
+  function fb(){
+    var ta = document.createElement("textarea");
+    ta.value = txt; document.body.appendChild(ta); ta.select();
+    var ok = false; try { ok = document.execCommand("copy"); } catch (e) {}
+    ta.remove(); fin(ok);
+  }
 }
 function spendSee(url, o, p){
   var body = o && typeof o.body === "string" ? o.body : "";
   function jb(){ try { return JSON.parse(body) || {}; } catch (e) { return {}; } }
   function ok(fn){ p.then(function(r){ if (r && r.ok) fn(r); }).catch(function(){}); }
   if (url.indexOf("api.z.ai/") >= 0) {
+    var why = /chat\/completions/.test(url) ? spendWhy() : "";
     if (/\/web_search/.test(url)) ok(function(){ spendAdd("zsearch", 1); });
     else if (/chat\/completions/.test(url)) ok(function(r){
       /* a search the model ran by itself rides along on the reply */
-      spendRead(r, function(txt){ spendTokens("z", body, txt); if (/"web_search"\s*:\s*\[\s*\{/.test(txt)) spendAdd("zsearch", 1); });
+      spendRead(r, function(txt){ spendWhyAdd(why, spendTokens("z", body, txt)); if (/"web_search"\s*:\s*\[\s*\{/.test(txt)) spendAdd("zsearch", 1); });
     });
   } else if (url.indexOf("api.x.ai/") >= 0) {
     if (/\/images\//.test(url)) ok(function(){
@@ -2571,6 +2710,8 @@ function spendRender(){
   h += '<div class="sptot"><div class="w">Total' + (SPEND_UI.all ? "" : " this month") + '</div><div class="c">' + spendMoney(c.total) + '</div></div>';
   h += '<div class="spnote">Counted on this device since ' + new Date(s.since).toLocaleDateString(undefined, {year: "numeric", month: "short", day: "numeric"}) +
        '. These are estimates from list prices — your invoices are the real figure. ElevenLabs is billed in credits you have already paid for with your plan, so its dollars show what the credits used are worth.</div>';
+  h += '<div class="srvbtns"><button class="use" data-sp="report">Copy token report</button></div>' +
+       '<div class="spnote">An anonymised breakdown of this month: cost by service, text tokens by what used them, and what each reply sends. Characters are numbered, and no names or messages are included.</div>';
   h += '<div class="srvbtns"><button class="use" data-sp="edit">' + (SPEND_UI.edit ? "Hide prices" : "Edit prices") + '</button>' +
        '<button class="use" data-sp="reset">Start over</button></div>';
   if (SPEND_UI.edit) {
@@ -2586,11 +2727,12 @@ function spendRender(){
     var k = this.dataset.sp;
     if (k === "month") SPEND_UI.all = false;
     else if (k === "all") SPEND_UI.all = true;
+    else if (k === "report") { spendReportCopy(); return; }
     else if (k === "edit") SPEND_UI.edit = !SPEND_UI.edit;
     else if (k === "defaults") { s.rates = {}; spendSave(); }
     else if (k === "reset") {
       if (!confirm("Clear the spending count and start again from today? Your prices are kept.")) return;
-      s.m = {}; s.since = Date.now(); spendSave();
+      s.m = {}; s.w = {}; s.p = {}; s.since = Date.now(); spendSave();
     }
     spendRender();
   };
@@ -4903,6 +5045,7 @@ function ctxLog(ch, msgs){
     .sort(function(a, b){ return parts[b] - parts[a]; })
     .map(function(k){ return k + " " + tok(parts[k]); }).join(" · ");
   var total = tok(sys + hist);
+  try { spendCtxAdd(ch.id, sys, hist, n, parts); } catch (e) {}
   L("ctx", ch.name + ": ≈" + total + " tokens sent (" + (total > CTX_WARN ? "LARGE — " : "") +
     "instructions " + tok(sys) + ", conversation " + tok(hist) + " in " + n + " turns)\n  " + detail, false, 700);
 }
