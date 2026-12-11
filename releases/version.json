@@ -1,6 +1,6 @@
 {
-  "versionCode": 391,
-  "versionName": "1.0.76",
+  "versionCode": 392,
+  "versionName": "1.0.77",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Settings > Spending has a new \"Copy token report\" button: an anonymised breakdown of the month showing cost by service, text tokens by what used them, and what each reply sends. Characters are numbered; no names or messages are included."
+  "notes": "Cheaper replies: the parts of a character's instructions that stay the same now go first and the parts that change every message go after the conversation, so more of each reply is billed at the cached rate. Characters are told exactly the same things. Also: Settings > Spending > Copy token report."
 }

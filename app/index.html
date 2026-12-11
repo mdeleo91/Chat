@@ -4833,6 +4833,7 @@ function ensureEngine(cb){
    the parts that never change (who the character is) go before the parts
    that do (summary, memories). A change invalidates the cache only from
    the point it occurs. */
+var SYS_LATE = "";
 function sysPrompt(ch, convo){
   var p = "You are " + ch.name + ", " + (fill(ch.tag, ch) || "someone close to " + userPoss().replace(/'s$/, "")) + ". You are a person in " +
     userPoss() + " life, with a life of your own — not an assistant.\n";
@@ -5001,15 +5002,21 @@ function sysPrompt(ch, convo){
   /* each part's size is kept (CTX_PARTS) so the log can say what the prompt
      is made of — the only way to know whether a new layer of behaviour has
      room, or which part to trim when it doesn't */
-  var sz = {profile: p.length};
-  function part(name, text){ if (text) { sz[name] = (sz[name] || 0) + text.length; p += text; } }
+  /* What is sent is billed in full unless it is identical, from the first
+     character, to what was sent last time. So the sections that hold still
+     from one reply to the next go here, ahead of the conversation, and the
+     ones that move with every message (where they are, what they recall,
+     what just happened) are handed back to go after it. Same sections, same
+     words: only the order differs. */
+  var sz = {profile: p.length}, late = "";
+  function part(name, text, moves){
+    if (!text) return;
+    sz[name] = (sz[name] || 0) + text.length;
+    if (moves) late += text; else p += text;
+  }
   var me = S.profile || {};
   if (me.name) part("you", "The user's name is " + me.name + ".\n");
   if (me.desc && me.on !== false) part("you", "About the user: " + me.desc + "\n");
-  part("routine", routineBlock(ch, convo));
-  part("wearing", wearingBlock(ch) + nailsBlock(ch));
-  if (!(convo && effectiveMode(convo, ch) === "person")) part("place", placeBlock(ch));
-  part("life", lifeBlock(ch));
   var scn = S.scenes[convo ? convo.id : ch.id];
   if (scn)
     part("scene", "Current scene, set by the user: " + fill(scn, ch) +
@@ -5017,14 +5024,19 @@ function sysPrompt(ch, convo){
   var sm = S.sums[convo ? convo.id : ch.id];
   if (sm && sm.text)
     part("summary", "Summary of the conversation before the messages below:\n" + sm.text + "\n");
+  part("life", lifeBlock(ch));
+  part("routine", routineBlock(ch, convo), 1);
+  part("wearing", wearingBlock(ch) + nailsBlock(ch), 1);
+  if (!(convo && effectiveMode(convo, ch) === "person")) part("place", placeBlock(ch), 1);
   var mb = memoryBlocks(ch, convo);
-  part("memories", mb.mems);
-  part("self", mb.self);
-  part("diary", mb.diary);
-  part("threads", mb.todo);
-  part("people", peopleBlock(ch, convo));
-  part("timeline", timelineBlock(ch, convo));
-  part("elsewhere", otherRooms(ch, convo));
+  part("memories", mb.mems, 1);
+  part("self", mb.self, 1);
+  part("diary", mb.diary, 1);
+  part("threads", mb.todo, 1);
+  part("people", peopleBlock(ch, convo), 1);
+  part("timeline", timelineBlock(ch, convo), 1);
+  part("elsewhere", otherRooms(ch, convo), 1);
+  SYS_LATE = late.replace(/\n$/, "");
   CTX_PARTS = sz;
   return p.replace(/\n$/, "");
 }
@@ -5126,7 +5138,7 @@ function timelineBlock(ch, convo){
   p += "  " + (rooms.length + 1) + ". this conversation — now.\n";
   p += "Everything in those other conversations happened BEFORE this moment: treat it as " +
     "already said and already settled, not as news, and do not re-litigate or re-announce " +
-    "something that was worked out there. Dated lines in the transcript below mark when " +
+    "something that was worked out there. Dated lines in the transcript above mark when " +
     "each part of it happened, and whether you were texting or together at the time.\n";
   return p;
 }
@@ -5221,7 +5233,7 @@ function roomInterludes(ch, convo){
 function otherRooms(ch, convo){
   var list = roomInterludes(ch, convo);
   if (!list.length) return "";
-  return "Conversations you were part of elsewhere are quoted in the transcript below, each " +
+  return "Conversations you were part of elsewhere are quoted in the transcript above, each " +
     "in a bracketed [Elsewhere …] note at the point in time it happened. You remember " +
     "them as things that happened to you.\n";
 }
@@ -5376,7 +5388,7 @@ function histWindow(convo){
   return w;
 }
 function buildMessages(ch, convo, nudge){
-  var msgs = [{role:"system", content:sysPrompt(ch, convo) + callNowNote(convo)}];
+  var msgs = [{role:"system", content:sysPrompt(ch, convo)}], lateSys = SYS_LATE, nowCall = callNowNote(convo);
   /* content is a plain string until a photo forces the array-of-parts form */
   function toParts(c){
     if (Array.isArray(c)) return c;
@@ -5486,6 +5498,9 @@ function buildMessages(ch, convo, nudge){
      the top of a long prompt it gets approximated, and a character glancing
      at the microwave invents 2:34 when the story says 2:32 */
   msgs.push({role: "system", content:
+    (lateSys ? "Where things stand for you at this moment, and what you remember. It is current, and it is as much a part of " +
+      "who you are as everything you were told before the conversation:\n" + lateSys + "\n\n" : "") +
+    (nowCall ? nowCall.replace(/^\n+/, "") + "\n\n" : "") +
     (last ? last + "Earlier messages here may be longer than that, or written as a scene " +
       "with actions in asterisks — they are not the example. Follow this instruction, not " +
       "the history. " : "") +
