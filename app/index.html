@@ -12620,7 +12620,7 @@ function secTag(m){
 }
 
 /* ---- the prompt for one side of a duo ---- */
-function duoSystem(ch, other, d, at, mode){
+function duoSystem(ch, other, d, at, mode, sheet){
   var u = userName();
   var p = "You are " + ch.name + ", " + (fill(ch.tag, ch) || "a person") + ", a character in a story told " +
     "through a private messaging app.\n";
@@ -12681,6 +12681,7 @@ function duoSystem(ch, other, d, at, mode){
       }).filter(Boolean).join("\n") + "\n";
   var sm = S.sums[d.id];
   if (sm && sm.text) p += "Earlier between you and " + other.name + ": " + sm.text + "\n";
+  if (sheet) return p;
   p += "\nTalk the way the two of you actually talk — your own lives, your day, plans, opinions, " +
     "each other. " + u + " is one subject among many, not the reason you speak. ";
   p += mode === "person"
@@ -12761,6 +12762,15 @@ function socReply(d, t, done){
     if (x.mode === "person" && !togetherAt(ch, other, x.due)) x.mode = "text";
     L("social", ch.name + " is " + why + " — will answer " + other.name + " around " + storyClock(x.due));
     done(); return;
+  }
+  if (x.script) {
+    var n = 0;
+    while (x.script.length && x.script[0].by === ch.id && n < 3) { duoPush(d, ch, x.script.shift().text, t + n * 4000, x.mode); n++; }
+    if (!x.script.length) { socFinish(d, t, done); return; }
+    x.turn = x.script[0].by;
+    var nx = getChar(x.turn) || other;
+    x.due = t + socDelay(x.mode) * (x.mode === "person" ? 1 : socSlow(nx, t)); x.rdue = socRealDue();
+    driftStory(); save(); done(); return;
   }
   socSpend();
   enqueue(function(qdone){
@@ -12919,31 +12929,22 @@ function socImpulse(t, done, asked, tried){
       socSay(ch.name + (mode === "person" ? " is talking with " : " texted ") + other.name);
       d.x = {turn: other.id, left: len - 1, due: t + socDelay(mode), rdue: socRealDue(), mode: mode, t0: t};
       if (d.x.left <= 0) { socFinish(d, t, done); return; }
-      save(); done();
+      save(); socScript(d, t, done);
     });
   });
 }
 /* ---- an exchange is over: what did each of them take away? ---- */
-function socFinish(d, t, done){
-  d.x = null; d.lastEnd = t; d.lastEndR = Date.now(); save();
-  var a = getChar(d.a), b = getChar(d.b);
-  var arr = (S.msgs[d.id] || []).filter(function(m){ return m.ts > (d.memTs || 0); });
-  if (!a || !b || !arr.length) { done(); return; }
-  var u = userName(), mark = arr[arr.length - 1].ts, first = arr[0].ts;
+function socConf(a, b){
   var conf = [];
   [a, b].forEach(function(h){
     memsOfKind(h, "").filter(function(m){ return m.sec; }).slice(-12).forEach(function(m){ conf.push({h: h, m: m}); });
   });
-  var q = "Two characters in a story, " + a.name + " and " + b.name + ", just had this private exchange (" +
-    (arr[arr.length - 1].md === "person" ? "in person" : "by text") + ") on " + storyStampFull(t) + " (" +
-    ymd(new Date(t)) + "). " + u + ", a third person they both may know, was not part of it.\n\n" +
-    arr.map(function(m){ var c = getChar(m.by); return (c ? c.name : "?") + ": " + String(m.text || "").slice(0, 400); }).join("\n") +
-    "\n\n" + (conf.length ? "Confidential things about " + u + " that one of them knew beforehand:\n" +
-      conf.map(function(c, i){ return (i + 1) + ". (" + c.h.name + " knew) " + c.m.text; }).join("\n") + "\n\n" : "") +
-    "Reply with ONLY a JSON object with these keys. Empty values are normal.\n" +
-    "\"a\": what " + a.name + " takes away, as {\"learned\": [facts about " + b.name + "'s life that " + a.name +
-    " now knows — short sentences that name " + b.name + "], \"heard\": [things about " + u + " that " + a.name +
-    " learned from " + b.name + " here — short sentences, \"They\" for " + u + "], \"feel\": \"how " + a.name +
+  return conf;
+}
+function socTakeKeys(a, b, u){
+  return "\"a\": what " + a.name + " takes away, as {\"learned\": [facts about " + b.name + "'s life that " + a.name +
+    " now knows \u2014 short sentences that name " + b.name + "], \"heard\": [things about " + u + " that " + a.name +
+    " learned from " + b.name + " here \u2014 short sentences, \"They\" for " + u + "], \"feel\": \"how " + a.name +
     " now feels about " + b.name + ", a short phrase, or empty if nothing shifted\", \"diary\": \"one past-tense " +
     "sentence from " + a.name + "'s side if this exchange was notable, otherwise empty\"}\n" +
     "\"b\": the same four keys for what " + b.name + " takes away about " + a.name + ".\n" +
@@ -12951,6 +12952,106 @@ function socFinish(d, t, done){
     "\"when\": \"YYYY-MM-DD if a day was named or is clear from the date above, otherwise empty\"}\n" +
     "\"revealed\": the numbers of the confidential things above that were actually told to the other " +
     "person in this exchange. Usually empty.";
+}
+/* ---- the rest of an exchange, written in one go ----
+   Answering one message at a time meant sending a character's whole sheet
+   for every line: six messages, six requests, and a seventh to take stock.
+   Once someone has opened a conversation, one request now writes the rest
+   of it and what each of them takes away. The lines are kept and said at
+   the pace the exchange would have had anyway, so being asleep, busy or
+   with the user still holds a reply back. If the request fails or comes
+   back unusable, the exchange carries on a message at a time as before. */
+function socScript(d, t, done){
+  var x = d.x, first = x && getChar(x.turn), second = first && duoOther(d, first);
+  if (!first || !second) { done(); return; }
+  var u = userName(), a = getChar(d.a), b = getChar(d.b), conf = socConf(a, b), person = x.mode === "person";
+  var said = (S.msgs[d.id] || []).slice(-30), prev = 0;
+  var q = "You write a private exchange between two characters in a story, " + first.name + " and " + second.name +
+    " (" + (person ? "in person, face to face" : "by text, each on their own phone") + "). " + u + ", a third person they both may know, " +
+    "is not part of it and will never see it. It has already begun. You write the rest of it: about " + x.left +
+    " more message" + (x.left === 1 ? "" : "s") + ", starting with " + first.name + "'s answer, the two taking turns.\n\n" +
+    [first, second].map(function(c){
+      var o = c === first ? second : first;
+      return "===== " + c.name.toUpperCase() + " \u2014 addressed to " + c.name + ". " + o.name + " knows none of this unless it is said in the exchange =====\n" +
+        duoSystem(c, o, d, t, x.mode, true);
+    }).join("\n\n") +
+    "\n\n===== THE EXCHANGE SO FAR =====\n" + said.map(function(m){
+      var c = getChar(m.by), st = msgStory(m), stamp = prev && st - prev > 3 * 36e5 ? "[" + storyStampFull(st) + "]\n" : "";
+      prev = st;
+      return stamp + (c ? c.name : "?") + ": " + String(m.text || "").slice(0, 600);
+    }).join("\n") + "\n\n" +
+    (conf.length ? "===== CONFIDENTIAL THINGS ABOUT " + u.toUpperCase() + " THAT ONE OF THEM KNEW BEFOREHAND =====\n" +
+      conf.map(function(c, i){ return (i + 1) + ". (" + c.h.name + " knew) " + c.m.text; }).join("\n") + "\n\n" : "") +
+    "How to write it: each of them speaks only from their own section. Neither knows what is in the other's " +
+    "unless it has been said between them. Keep their voices as different as their sections make them. They talk " +
+    "the way the two of them actually talk \u2014 their own lives, their day, plans, opinions, each other. " + u +
+    " is one subject among many, not the reason they speak. Let it end where it naturally would, which may be sooner than " +
+    x.left + " messages. Never mention being a language model.\n" +
+    (person
+      ? "Each message is one character's moment: actions and what is around them in *asterisks*, spoken words as plain " +
+        "text, two to four sentences, only that character's own side. No emojis.\n"
+      : "Each message is exactly what that character would type: a short text, natural, in character. No narration, " +
+        "nothing in *asterisks*. Someone may send two or three short texts in a row.\n") +
+    "\nFirst write the messages, one per line, each line starting with the speaker's full name and a colon. " +
+    "Then a line with only ===\nThen ONLY a JSON object about the whole exchange, including what was said before you " +
+    "picked it up, with these keys. Empty values are normal.\n" + socTakeKeys(a, b, u);
+  socSpend();
+  enqueue(function(qdone){
+    completeOnce(REMOTE, [{role: "user", content: q}], Math.min(2400, 700 + x.left * (person ? 200 : 110)), function(err, text){
+      qdone();
+      if (d.x !== x) { done(); return; }
+      if (err) { L("social", "could not write " + d.name + " in one go (" + String(err && err.message || err).slice(0, 100) + ") \u2014 carrying on a message at a time", true); save(); done(); return; }
+      var raw = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, ""), cut = raw.search(/^\s*={3,}\s*$/m);
+      var body = cut >= 0 ? raw.slice(0, cut) : raw.replace(/\{[\s\S]*$/, ""), tail = cut >= 0 ? raw.slice(cut) : raw;
+      var who = function(n){
+        n = n.trim().toLowerCase();
+        return [first, second].filter(function(c){ var f = c.name.toLowerCase(); return f === n || f.split(/\s+/)[0] === n; })[0];
+      };
+      var lines = [];
+      body.split(/\n+/).forEach(function(l){
+        var m = /^\s*\**([^:*\n]{1,40}?)\**\s*:\s*(.+)$/.exec(l), c = m && who(m[1]);
+        if (c) { var r = duoClean(m[2], c); if (r.text) lines.push({by: c.id, text: r.text.slice(0, 1200)}); }
+        else if (person && lines.length && l.trim() && !/^\s*\[end\]\s*$/i.test(l)) lines[lines.length - 1].text += " " + l.trim();
+      });
+      lines = lines.slice(0, Math.max(2, x.left * (person ? 1 : 2)));
+      if (!lines.length) { L("social", d.name + ": the exchange written in one go was unreadable \u2014 carrying on a message at a time", true); save(); done(); return; }
+      var after = null;
+      try {
+        var mo = tail.match(/\{[\s\S]*\}/), r2 = mo ? JSON.parse(mo[0]) : null;
+        if (r2 && typeof r2 === "object") after = {r: r2, conf: conf.map(function(c){ return {h: c.h.id, ts: c.m.ts, text: c.m.text}; })};
+      } catch (e) {}
+      x.script = lines; x.after = after; x.turn = lines[0].by;
+      L("social", d.name + ": the rest of the exchange was written in one request (" + lines.length + " message" + (lines.length === 1 ? "" : "s") +
+        (after ? ", with what they take away" : ", takeaways to follow") + ")");
+      save(); done();
+    });
+  });
+}
+function socFinish(d, t, done){
+  var x0 = d.x;
+  d.x = null; d.lastEnd = t; d.lastEndR = Date.now(); save();
+  var a = getChar(d.a), b = getChar(d.b);
+  var arr = (S.msgs[d.id] || []).filter(function(m){ return m.ts > (d.memTs || 0); });
+  if (!a || !b || !arr.length) { done(); return; }
+  var u = userName(), mark = arr[arr.length - 1].ts, first = arr[0].ts;
+  /* written along with the exchange, and every line of it was said */
+  var pre = x0 && x0.after && !(x0.script && x0.script.length) ? x0.after : null;
+  if (pre && pre.r) {
+    var pconf = (pre.conf || []).map(function(c){
+      var h = getChar(c.h), m = h && memsOfKind(h, "").filter(function(y){ return y.ts === c.ts && y.text === c.text; })[0];
+      return m ? {h: h, m: m} : null;
+    });
+    try { socApply(d, a, b, pre.r, pconf, t, {c: d.id, a: first, b: mark}); d.memTs = mark; } catch (e) {}
+    scheduleSummarize(d); save(); done(); return;
+  }
+  var conf = socConf(a, b);
+  var q = "Two characters in a story, " + a.name + " and " + b.name + ", just had this private exchange (" +
+    (arr[arr.length - 1].md === "person" ? "in person" : "by text") + ") on " + storyStampFull(t) + " (" +
+    ymd(new Date(t)) + "). " + u + ", a third person they both may know, was not part of it.\n\n" +
+    arr.map(function(m){ var c = getChar(m.by); return (c ? c.name : "?") + ": " + String(m.text || "").slice(0, 400); }).join("\n") +
+    "\n\n" + (conf.length ? "Confidential things about " + u + " that one of them knew beforehand:\n" +
+      conf.map(function(c, i){ return (i + 1) + ". (" + c.h.name + " knew) " + c.m.text; }).join("\n") + "\n\n" : "") +
+    "Reply with ONLY a JSON object with these keys. Empty values are normal.\n" + socTakeKeys(a, b, u);
   socSpend();
   enqueue(function(qdone){
     completeOnce(REMOTE, [{role: "user", content: q}], 700, function(err, text){
@@ -13006,7 +13107,8 @@ function socApply(d, a, b, r, conf, t, from){
   /* a confidence that got out. The one who was told now knows it, and knows
      who from; the one who told knows they did. */
   numList(r.revealed, conf.length).forEach(function(n){
-    var c = conf[n - 1], holder = c.h, got = holder === a ? b : a;
+    var c = conf[n - 1]; if (!c) return;
+    var holder = c.h, got = holder === a ? b : a;
     if (c.m.via === got.id || memMatch(memsOfKind(got, ""), c.m.text) >= 0) return;   // they already knew
     c.m.told = (c.m.told || []).filter(function(x){ return x !== got.id; }).concat([got.id]);
     rememberMany(got, [c.m.text], holder.name + " told me", from, "", {via: holder.id, st: t, sec: c.m.sec});

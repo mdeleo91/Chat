@@ -1,6 +1,6 @@
 {
-  "versionCode": 392,
-  "versionName": "1.0.77",
+  "versionCode": 393,
+  "versionName": "1.0.78",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Cheaper replies: the parts of a character's instructions that stay the same now go first and the parts that change every message go after the conversation, so more of each reply is billed at the cached rate. Characters are told exactly the same things. Also: Settings > Spending > Copy token report."
+  "notes": "Cheaper conversations between characters: once one of them starts a chat, the rest of it and what each takes away are written in one request, then played out at the usual pace. Also: replies reordered so more is billed at the cached rate, and Settings > Spending > Copy token report."
 }
