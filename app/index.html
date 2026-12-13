@@ -2425,18 +2425,24 @@ function spendWhy(){
   for (var i = 1; i < st.length; i++) {
     var m = /at (?:async )?([\w$.<>]+) \(/.exec(st[i]) || /^\s*([\w$]+)@/.exec(st[i]);
     var nm = m ? m[1].replace(/^Object\./, "") : "";
-    if (/^(spendWhy|spendSee|fetch|completeOnce)$/.test(nm) || /window\.fetch/.test(nm)) continue;
+    if (/^(spendWhy|spendSee|fetch|completeOnce|enqueue|ensureEngine|choose)$/.test(nm) || /window\.fetch/.test(nm)) continue;
+    /* the shared queue runs everyone's jobs: the job's own name was noted when it was queued */
+    if (nm === "pump") return SPEND_JOB || "queued job";
     if (/^[A-Za-z_$][\w$]*$/.test(nm)) return nm;
     if (!line) { var l = /:(\d+):\d+\)?\s*$/.exec(st[i]); if (l) line = "line " + l[1]; }
   }
   return line || "other";
 }
+var SPEND_JOB = "";
 function spendWhyAdd(why, t){
   if (!t) return;
   var s = spendLoad(), mk = spendMonth();
   s.w = s.w || {};
   var b = s.w[mk] || (s.w[mk] = {}), r = b[why] || (b[why] = [0, 0, 0, 0]);
   r[0]++; r[1] += t[0]; r[2] += t[1]; r[3] += t[2];
+  if (!(t[1] > 0)) r[4] = (r[4] || 0) + 1;       // nothing reused: the whole request was billed as new
+  if (why === "remoteGenerate")
+    L("ctx", "billed: " + t[0] + " new + " + t[1] + " repeated in, " + t[2] + " out" + (t[1] > 0 ? "" : " \u2014 nothing reused"));
   clearTimeout(SPEND_T); SPEND_T = setTimeout(spendSave, 1200);
 }
 function spendCtxAdd(cid, sys, hist, turns, parts){
@@ -2487,14 +2493,15 @@ function spendReport(){
   else {
     var tot = 0, tc = 0, tin = 0; wk.forEach(function(k){ tot += cost(w[k]); tc += w[k][0]; tin += w[k][1] + w[k][2]; });
     wk.sort(function(a, b){ return cost(w[b]) - cost(w[a]); });
-    o.push("  " + pad("purpose", 22) + lpad("calls", 7) + lpad("new in", 11) + lpad("cached", 11) + lpad("out", 9) + lpad("in/call", 9) + lpad("cost", 8) + lpad("share", 7));
+    o.push("  " + pad("purpose", 22) + lpad("calls", 7) + lpad("new in", 11) + lpad("cached", 11) + lpad("out", 9) + lpad("in/call", 9) + lpad("cost", 8) + lpad("share", 7) + lpad("no reuse", 10));
     wk.forEach(function(k){
       var x = w[k];
       var nm = {remoteGenerate: "chat reply", callLLM: "phone call reply", webSearch: "web search", glmProbe: "key check"}[k] || k;
       o.push("  " + pad(nm.slice(0, 21), 22) + lpad(num(x[0]), 7) + lpad(num(x[1]), 11) + lpad(num(x[2]), 11) + lpad(num(x[3]), 9) +
-             lpad(num((x[1] + x[2]) / x[0]), 9) + lpad(usd(cost(x)), 8) + lpad(pct(cost(x), tot), 7));
+             lpad(num((x[1] + x[2]) / x[0]), 9) + lpad(usd(cost(x)), 8) + lpad(pct(cost(x), tot), 7) + lpad(x[4] === undefined ? "-" : num(x[4]), 10));
     });
     o.push("  " + pad("all counted", 22) + lpad(num(tc), 7) + lpad("", 22) + lpad("", 9) + lpad(num(tin / (tc || 1)), 9) + lpad(usd(tot), 8));
+    o.push("  no reuse = requests where nothing was billed at the repeated rate (counted from 1.0.79).");
     if (zin + zc > tin) o.push("  Counted by purpose: " + pct(tin, zin + zc) + " of this month's input (the rest was used before this was recorded).");
   }
   o.push("");
@@ -5750,11 +5757,12 @@ setInterval(function(){
 
 /* one generation at a time — it's a single GPU */
 var GEN = {q:[], busy:false};
-function enqueue(job){ GEN.q.push(job); pump(); }
+function enqueue(job){ try { job.why = spendWhy(); } catch (e) {} GEN.q.push(job); pump(); }
 function pump(){
   if (GEN.busy || !GEN.q.length) return;
   GEN.busy = true;
   var job = GEN.q.shift();
+  SPEND_JOB = job.why || "";
   job(function(){ GEN.busy = false; setTimeout(pump, 300); });
 }
 function aiDeliver(convo, ch, userText, nudge){
