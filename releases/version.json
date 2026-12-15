@@ -1,6 +1,6 @@
 {
-  "versionCode": 395,
-  "versionName": "1.0.80",
+  "versionCode": 396,
+  "versionName": "1.0.81",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters in a group chat can now see the pictures, videos and links the other characters post there, and carry them into their one-to-one chat with you. Also: sharper token report."
+  "notes": "Calling from a group chat now rings everyone in it who has a voice, instead of saying calls are 1-on-1."
 }

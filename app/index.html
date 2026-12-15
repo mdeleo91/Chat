@@ -16077,6 +16077,21 @@ function startCall(id, listen){
   if (!callEngine()) { openVoiceSheet(ch); toast("Calls use ElevenLabs — add your key here"); return; }
   startCallEl(ch, convo, false, listen);
 }
+/* a call from a group chat rings everyone in it who has a voice: the first
+   of them hosts and the rest join as the call opens, the same as adding
+   them one by one from the call screen */
+function startGroupCall(g){
+  if (!g) return;
+  if (CALL) { toast("You\u2019re on a call with " + CALL.ch.name + " \u2014 end it first"); return; }
+  var all = (g.members || []).map(getChar).filter(Boolean), cast = all.filter(function(c){ return c.evoice; });
+  if (!all.length) return;
+  if (!callEngine()) { openVoiceSheet(all[0]); toast("Calls use ElevenLabs \u2014 add your key here"); return; }
+  if (!cast.length) { openVoiceSheet(all[0]); toast("Nobody in this chat has a voice yet \u2014 choose one first"); return; }
+  var host = cast[0], convo = getConvo(host.id); if (!convo) return;
+  startCallEl(host, convo, false, false, cast.slice(1).map(function(c){ return c.id; }));
+  var mute = all.filter(function(c){ return !c.evoice; });
+  if (CALL && mute.length) toast(mute.map(function(c){ return c.name.split(/\s+/)[0]; }).join(", ") + (mute.length === 1 ? " has" : " have") + " no voice yet, so " + (mute.length === 1 ? "isn\u2019t" : "aren\u2019t") + " on the call", 4200);
+}
 function setBusyShell(on){
   try { if (window.PocketShell && PocketShell.keepAwake) PocketShell.keepAwake(on); } catch (e) {}
   /* the call carries on while the app is in the background or the screen is off */
@@ -17337,7 +17352,9 @@ document.addEventListener("keydown", function(e){ if (e.key === "Escape") pocket
   ["pointerup", "pointerleave", "pointercancel"].forEach(function(e){ b.addEventListener(e, clear); });
   b.addEventListener("contextmenu", function(e){ e.preventDefault(); });
   b.onclick = function(){ if (held) { held = false; return; }
-    if (cur && !getConvo(cur).grp) startCall(cur); else toast("Voice calls are 1-on-1 for now"); };
+    if (!cur) return;
+    var cv = getConvo(cur); if (!cv) return;
+    if (cv.grp) startGroupCall(cv); else startCall(cur); };
 })();
 $("send").onclick = sendCurrent;
 $("attach").onclick = function(){
