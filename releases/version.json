@@ -1,6 +1,6 @@
 {
-  "versionCode": 396,
-  "versionName": "1.0.81",
+  "versionCode": 397,
+  "versionName": "1.0.82",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Calling from a group chat now rings everyone in it who has a voice, instead of saying calls are 1-on-1."
+  "notes": "Calls: if the listening connection closes mid-call, the call now reconnects instead of dropping, and the log records why it closed."
 }

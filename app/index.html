@@ -15970,7 +15970,18 @@ function ecallMicOpen(c){
       ws.onclose = function(e){
         if (CALL !== c || c.ending || c.ws !== ws) return;
         if (!c.live) fail("ElevenLabs closed the listening connection" + (e && e.code ? " (" + e.code + (e.reason ? ": " + e.reason : "") + ")" : "") + ".");
-        else { callStatus("The call dropped", true); endCall(true); }
+        else {
+          /* the listening line closed under a call that was going. That used
+             to end the call outright; the characters, the voices and what
+             was said are all still here, so the line is opened again. Only
+             when it keeps closing is the call given up. */
+          var why = (e && e.code ? e.code : "no code") + (e && e.reason ? ": " + String(e.reason).slice(0, 120) : "");
+          var now = Date.now(); c.drops = (now - (c.dropAt || 0) > 60000 ? 0 : c.drops || 0) + 1; c.dropAt = now;
+          L("call", "the listening connection closed mid-call (" + why + "), " + Math.round((now - c.t0) / 1000) + " s in \u2014 " +
+            (c.drops <= 3 ? "reconnecting" : "it keeps closing, ending the call"), true);
+          if (c.drops <= 3) { c.redials = (c.redials || 0) + 1; callStatus("Reconnecting\u2026"); ecallMicClose(c); ecallMicOpen(c); }
+          else { callStatus("The call dropped (" + why + ")", true); endCall(true); }
+        }
       };
     });
   }).catch(function(e){
