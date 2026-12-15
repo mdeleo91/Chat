@@ -3323,6 +3323,31 @@ function tracePose(guide, ch, cb){
       "pose trace", function(u){ L("img", "pose trace took " + secs(Date.now() - t0), true); cb(u || null); }, function(why){ L("img", "pose trace not made (" + why + ") \u2014 using the example itself as the guide", true); cb(null); });
   });
 }
+/* The same first step for a pose with the whole person in it. Handed a real photograph as a pose guide beside a
+   drawn character's pictures, the image model drifted toward the photograph's look and kept the pose only loosely
+   (a tongue on a toe, but a third leg from nowhere). So the example is first redrawn on its own, in the character's
+   style and roughly as them; the character's pictures then only have to fix the likeness. */
+function tracePerson(guide, ch, moment, feetIn, cb){
+  refStyleNote(ch, function(note){ skinNote(ch, function(skin){
+    var drawn = styleDrawn(note), look = lookOf(ch), wear = "";
+    try { var wo = currentOutfit(ch); wear = (wo && wo.desc) || ""; } catch (e) {}
+    var prompt = "Redraw this exact picture" + (drawn ? " as an illustration" : "") + ". Keep the composition exactly as it is: the same camera angle, distance and framing, and the same " +
+      "position of the head, face, mouth, hands, arms, torso, hips, legs, feet and toes \u2014 what touches what, which way everything faces, where the eyes look. " +
+      "Do not move, straighten, mirror or re-pose anything, and do not add or remove an arm, a leg or a foot. One person only: every arm, leg and foot in the picture " +
+      "belongs to that one person and joins their own body. " +
+      (drawn ? "Change the look: " + endStop(note) + " It is NOT a photograph. " : "") +
+      "The person in it is replaced: not the face, hair, skin tone or body type of this picture" + (look ? ", but this person: " + endStop(look) : ".") + " " +
+      (skin ? "Their skin: " + endStop(skin) + " " : "") +
+      "The clothing in this picture is NOT kept" + (clothesIn(moment) || showsNudity(moment) || !wear ? ": they wear what the moment below says. " : ": they wear " + endStop(wear) + " ") +
+      (feetIn ? "Toenails, wherever one shows: " + feetNails(ch).text + ". " : "") +
+      "Replace the surroundings with those of this moment, fitted around the pose without changing it (this is for the place and the clothes only, never the pose): " + endStop(moment);
+    L("img", "pose picture, step 1 of 2 \u2014 redrawing the pose example in their style \u2193\n" + prompt, true, 2500);
+    var t0 = Date.now();
+    imgResponse(fetch(XAI_EDIT_URL, {method: "POST", headers: xaiHeaders(), body: JSON.stringify({model: xaiIModel(), prompt: prompt, n: 1,
+        response_format: "b64_json", aspect_ratio: "3:4", image: {url: guide, type: "image_url"}})}),
+      "pose trace", function(u){ L("img", "pose trace took " + secs(Date.now() - t0), true); cb(u || null); }, function(why){ L("img", "pose trace not made (" + why + ") \u2014 using the example itself as the guide", true); cb(null); });
+  }); });
+}
 /* what was plainly asked for is matched by its words, not left to a model that is also told to vary the pose */
 var POSE_WORDS = [
   ["soles", /\b(soles?|bottoms? of (my|your|her|his|their) (feet|foot))\b/i],
@@ -3694,7 +3719,14 @@ function photoRefPlan(o){
   var sAt = o.styleAt || 1, guided = o.poseAt && nMine >= o.poseAt && !mate;
   var sEnd = o.feetAt ? Math.max(sAt, o.feetAt - 1) : (o.traced || o.poseBody ? Math.max(sAt, nMine) : sAt);
   var sLbl = sEnd > sAt ? "reference pictures " + sAt + (sEnd === sAt + 1 ? " and " : " to ") + sEnd : "reference picture " + sAt;
-  var lead = guided && o.poseBody ? "Reference picture " + o.poseAt + " is a pose guide only, and shows someone else. Copy the pose from it exactly: the position of the head, " +
+  var lead = guided && o.poseBody && o.bodyTraced ? "Reference picture " + o.poseAt + " is this picture, already laid out and drawn. Keep it exactly as it is: the same camera angle, " +
+    "distance and framing, the same position of the head, mouth, hands, arms, torso, legs, feet and toes, the same clothing and the same surroundings. Do not re-pose or re-frame " +
+    "anything, and do not add or remove an arm, a leg or a foot. Change one thing only: who it is. " +
+    (nMine > 1 ? "The face, the hairstyle and hair colour, the skin tone and the build become exactly those of the " + (drawn ? "character" : "person") + " in " + sLbl +
+      (drawn ? ", and the line work, shading and finish match those pictures, as if this were one more picture from that set" : "") + ". Those pictures give the likeness" +
+      (drawn ? " and the finish" : "") + " only: nothing about how they are posed, framed or dressed is used. " : "") +
+    "Where the words below and reference picture " + o.poseAt + " disagree about the pose, the picture wins. The scene: "
+    : guided && o.poseBody ? "Reference picture " + o.poseAt + " is a pose guide only, and shows someone else. Copy the pose from it exactly: the position of the head, " +
     "shoulders, arms, hands, torso, hips, legs and feet, which way the body faces and leans, and the camera angle, distance and framing. Take nothing else from it: not the face, " +
     "hair, skin tone, body type, age, clothing, jewellery, tattoos, background, lighting or the look of the picture. " +
     (nMine > 1 ? "The one in the finished picture is the " + (drawn ? "character" : "person") + " in " + sLbl + ": their face, hair, skin tone and build" +
@@ -3766,7 +3798,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
      Tagged as a selfie it used to go down the selfie road: her face, the
      phone in her hand, the building behind her. */
   var fk = promptOverride == null ? feetKind(desc, cid, isSelfie) : "", feetForce = fk === "only", feetMix = fk === "mix", mixWide = false;
-  var facePose = null, faceEx = null, bodyPose = null;
+  var facePose = null, faceEx = null, bodyPose = null, cap0 = desc, bodyTraced = false;
   if (promptOverride == null && cid) {
     var myLast = (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-4);
     var cpNow = customPoseAsked(myLast.length && Date.now() - (myLast[myLast.length - 1].ts || 0) < 45 * 6e4 ? myLast[myLast.length - 1].text : "") || customPoseAsked(desc);
@@ -3829,9 +3861,9 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   function run(styleNote){
     var drawn = styleDrawn(styleNote);
     var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront && !directed, isMature, styleNote, isSelfie);
-    var plan = photoRefPlan({ch: ch, mate: mate, mine: mine, theirs: theirs, locs: locs, locName: locName, scene: scene,
+    var plan = photoRefPlan({ch: ch, mate: mate, mine: mine, theirs: theirs, locs: bodyTraced ? [] : locs, locName: locName, scene: scene,
       drawn: drawn, isSelfie: isSelfie, overridden: promptOverride != null, cap: 5,
-      bodyOnly: bodyOnly && !poseBody, feetRef: feetRefOn, feetAt: feetAt, poseAt: poseAt, styleAt: poseAt ? 2 : 1, traced: poseTraced, poseBody: poseBody});
+      bodyOnly: bodyOnly && !poseBody, feetRef: feetRefOn, feetAt: feetAt, poseAt: poseAt, styleAt: poseAt ? 2 : 1, traced: poseTraced, poseBody: poseBody, bodyTraced: bodyTraced});
     locs = plan.locs; faces = plan.faces; refs = plan.refs;
     var withRefs = plan.text;
     /* Step two with several pictures is a new picture: twice it threw the traced pose away and drew two feet
@@ -3950,6 +3982,17 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
         go();
       });
     });
+  else if (poseBody && promptOverride == null) {
+    if (cid) setStage(cid, "tracing the pose");
+    tracePerson(mine[0], ch, cap0, feetMix, function(u){
+      if (u) {
+        /* their feet reference shows two feet from above and nothing else: beside a finished pose it is one more picture to drift toward */
+        mine = [u].concat(mine.slice(1).filter(function(x, i){ return i + 1 !== feetAt - 1; })); feetAt = 0; bodyTraced = true; traceUrl = u;
+        L("img", "pose picture, step 2 of 2 \u2014 the redrawn pose goes first, then " + (mine.length - 1) + " of their own pictures for the likeness", true);
+      }
+      go();
+    });
+  }
   else if (poseBody) go();
   else if (bodyOnly && promptOverride == null && useLLM())
     directShot(desc, ch, cid, function(d){

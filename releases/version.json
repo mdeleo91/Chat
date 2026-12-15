@@ -1,6 +1,6 @@
 {
-  "versionCode": 401,
-  "versionName": "1.0.86",
+  "versionCode": 402,
+  "versionName": "1.0.87",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Pose sets now have a Body poses section for poses that are not about feet (jumping, sitting on a counter). Name one in the chat and an example from its set is copied, with the character's own look. Poses of your own are matched by the words of their names."
+  "notes": "A pose copied from an example with a person in it is now made in two steps: the example is first redrawn in the character's art style, then their own pictures fix the likeness. This keeps the pose and stops a photograph pulling the style toward realism."
 }
