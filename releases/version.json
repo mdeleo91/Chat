@@ -1,6 +1,6 @@
 {
-  "versionCode": 399,
-  "versionName": "1.0.84",
+  "versionCode": 400,
+  "versionName": "1.0.85",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Screenshots work again with the app lock on (Settings > App lock > Allow screenshots to block them). Fixed: a selfie that listed \"bare feet\" as part of the outfit was drawn as a feet picture."
+  "notes": "Poses of your own are now matched by the words of their names, and a pose that has the rest of them in it (licking their own toes) is drawn as a picture of them, copying one of its examples, not as a feet-only picture."
 }

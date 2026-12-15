@@ -747,6 +747,7 @@
   .posem{flex:1;min-width:0}
   .posem b{display:block;font-size:14px;line-height:1.25}
   .posem span{display:block;font-size:12px;color:var(--mist)}
+  .posekind{display:block;margin-top:3px;padding:0;background:none;border:0;font:inherit;font-size:12px;color:var(--acc);text-decoration:underline dotted;text-align:left}
   .poserow .lx{background:none;border:none;color:var(--mist);cursor:pointer;padding:4px}
   .lacts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
   .lact{display:inline-flex;align-items:center;gap:5px;border:none;background:var(--acc-soft);
@@ -3143,7 +3144,7 @@ function nailsBlock(ch){
    picture and the caption is about feet, shoes or legs at all. */
 var FEET_NEAR = /\b(feet|foot|toes?|toenails?|soles?|barefoot|pedicure|shoes?|sandals?|heels|socks?|legs?|under (?:the|my) (?:desk|table))\b/i;
 /* asked for with the rest of them in it: a foot selfie, a foot by their face, a pose */
-var FEET_MIX = /\b(selfie|face|cheek|mouth|lips|head|you with|with you|of you\b|whole body|full.?body|body|pos(?:e|ing)|smil\w*|looking at|both)\b/i;
+var FEET_MIX = /\b(lick\w*|suck\w*|kiss\w*|tongue|selfie|face|cheek|mouth|lips|head|you with|with you|of you\b|whole body|full.?body|body|pos(?:e|ing)|smil\w*|looking at|both)\b/i;
 /* "only": feet and nothing else, the camera's own view. "mix": their feet
    are in a picture that also shows them. "": not about feet. What was asked
    for comes before how the character captioned it. */
@@ -3203,7 +3204,27 @@ function poseExample(id){
   var i = opts[Math.floor(Math.random() * opts.length)]; st.used[id] = i;
   return {url: set[i], n: i + 1, of: set.length};
 }
-function footPoses(){ return FOOT_POSES.concat(footPoseStore().custom.map(function(c){ return {id: c.id, n: c.n, t: c.t, custom: true}; })); }
+function footPoses(){ return FOOT_POSES.concat(footPoseStore().custom.map(function(c){ return {id: c.id, n: c.n, t: c.t, custom: true, face: poseShowsFace(c)}; })); }
+/* A pose of your own can have the rest of them in it: licking their own toes needs a mouth. Those are not feet-only
+   pictures, so they are drawn as a picture of the character, with the example as the pose to copy. */
+var POSE_FACE = /\b(lick\w*|suck\w*|kiss\w*|bit(e|es|ing)|nibbl\w*|mouth|tongue|lips?|face|cheek|chin|nose|sniff\w*|smell\w*|selfie|head|smil\w*|whole body|full.?body)\b/i;
+function poseShowsFace(c){ return c.face != null ? !!c.face : POSE_FACE.test((c.n || "") + " " + (c.t || "")); }
+/* your own poses are matched by the words of their names: "lick your own toes" is "Licking own toes" */
+var POSE_STOP = /^(a|an|the|and|or|of|on|in|at|to|with|own|my|your|her|his|their|its|feet|foot|toe|sole|leg|ankle|from|up|out|off|over|under|one|both|two|show|seen|look|into|for|it|that|this|them|object|thing|something|pose|picture|pic)$/;
+function poseStems(text){
+  return (String(text || "").toLowerCase().match(/[a-z]+/g) || []).map(function(w){ return w.replace(/(ing|ed|es|s)$/, "").replace(/([b-df-hj-np-tv-z])\1$/, "$1"); })
+    .filter(function(w){ return w.length > 2 && !POSE_STOP.test(w); });
+}
+function customPoseAsked(text, feetOnly){
+  var have = poseStems(text), best = null, top = 0;
+  footPoses().forEach(function(x){
+    if (!x.custom || (feetOnly && x.face)) return;
+    var keys = poseStems(x.n).filter(function(k, i, a){ return a.indexOf(k) === i; }); if (!keys.length) return;
+    var hits = keys.filter(function(k){ return have.indexOf(k) >= 0; }).length;
+    if (hits >= Math.ceil(keys.length / 2) && hits > top) { top = hits; best = x; }
+  });
+  return best;
+}
 var FOOT_POSE_IMG = "";
 /* a guide with nothing to leak: no skin, no colour, no room */
 function drawPoseGuide(pose, cb){
@@ -3222,7 +3243,8 @@ function openPoseSheet(){
       footPoses().map(function(x){
         var set = st.sets[x.id] || [];
         return '<div class="poseset" data-id="' + x.id + '"><div class="posehead"><div class="posem"><b>' + esc(x.n.replace(/^./, function(m){ return m.toUpperCase(); })) + '</b>' +
-          '<span>' + (set.length ? set.length + (set.length === 1 ? " example" : " examples") : "Words only") + (x.custom ? " \u00b7 yours" : "") + '</span></div>' +
+          '<span>' + (set.length ? set.length + (set.length === 1 ? " example" : " examples") : "Words only") + (x.custom ? " \u00b7 yours" : "") + '</span>' +
+          (x.custom ? '<button class="posekind" data-op="face" title="Tap to change">' + (x.face ? "Shows the rest of them, face included" : "Feet only") + '</button>' : '') + '</div>' +
           '<button class="lact" data-op="draw"' + (busy ? " disabled" : "") + '>Draw one</button>' +
           (x.custom ? '<button class="lx" data-op="rmpose" title="Remove this pose"><span class="msr">close</span></button>' : '') + '</div>' +
           '<div class="posestrip">' + set.map(function(u, i){
@@ -3236,6 +3258,7 @@ function openPoseSheet(){
       row.querySelectorAll("[data-op]").forEach(function(b){ b.onclick = function(){
         var op = b.dataset.op;
         if (op === "pick") { FOOT_POSE_IMG = id; $("nc-pose-file").click(); }
+        else if (op === "face") { st.custom.forEach(function(c){ if (c.id === id) c.face = !poseShowsFace(c); }); save(); paint(); }
         else if (op === "rmpose") {
           if (!confirm("Remove this pose and its pictures?")) return;
           st.custom = st.custom.filter(function(c){ return c.id !== id; }); delete st.sets[id]; delete st.used[id]; save(); paint();
@@ -3300,7 +3323,7 @@ function posesNamed(text){
   var hit = POSE_WORDS.filter(function(w){ return w[1].test(text || ""); }).map(function(w){ return w[0]; });
   return POSE_RANK.filter(function(id){ return hit.indexOf(id) >= 0; });
 }
-function poseAsked(text){ return posesNamed(text)[0] || ""; }
+function poseAsked(text){ var c = customPoseAsked(text, true); return c ? c.id : posesNamed(text)[0] || ""; }
 /* picks the pose and the surroundings from what was asked for; the camera wording comes from the list above, never from the model */
 function footShot(desc, ch, cid, cb){ skinNote(ch, function(skin){ footShot1(desc, ch, cid, cb, skin); }); }
 function footShot1(desc, ch, cid, cb, skin){
@@ -3320,8 +3343,8 @@ function footShot1(desc, ch, cid, cb, skin){
   var toesAsked = /\b(toes?\b.{0,24}\b(spread|splay|apart|curl|scrunch|point|flex|wiggl|touch|together)|(spread|splay|curl|scrunch|point|flex|wiggl)\w*\b.{0,24}\btoes?)\b/i.test(
     (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-4).map(function(m){ return m.text; }).join(" "));
   function build(poseId, nails, scene, toesId){
-    var all = footPoses();
-    if (asked && poseId !== asked) L("img", "feet picture: pose set to \u201c" + asked + "\u201d because " + askedBy + (poseId ? " (the set-up had picked " + poseId + ")" : ""), true);
+    var all = footPoses().filter(function(x){ return !x.face; });
+    if (asked && poseId !== asked) L("img", "feet picture: pose set to \u201c" + ((all.filter(function(x){ return x.id === asked; })[0] || {}).n || asked) + "\u201d because " + askedBy + (poseId ? " (the set-up had picked " + poseId + ")" : ""), true);
     var pose = all.filter(function(x){ return x.id === (asked || poseId); })[0] ||
       all.filter(function(x){ return last.indexOf(x.id) < 0; })[0] || all[0];
     var toes = FOOT_TOES.filter(function(x){ return x.id === toesId; })[0] ||
@@ -3352,7 +3375,7 @@ function footShot1(desc, ch, cid, cb, skin){
     cn + " is sending " + u + " a picture of their own feet, taken by themselves. Set the shot up.\n\n" +
     cn + "\u2019s caption: \u201c" + desc + "\u201d\n" + (where ? "Where " + cn + " is right now: " + where + "\n" : "") +
     (tail ? "\nThe last messages, which say what was asked for:\n" + tail + "\n" : "") +
-    "\nThe poses available:\n" + footPoses().map(function(x){ var k = (footPoseStore().sets[x.id] || []).length; return x.id + " \u2014 " + x.n + (k ? " [has example pictures]" : ""); }).join("\n") + "\n" +
+    "\nThe poses available:\n" + footPoses().filter(function(x){ return !x.face; }).map(function(x){ var k = (footPoseStore().sets[x.id] || []).length; return x.id + " \u2014 " + x.n + (k ? " [has example pictures]" : ""); }).join("\n") + "\n" +
     "What the toes can be doing: " + FOOT_TOES.map(function(x){ return x.id; }).join(", ") + (f.lastToes ? " (last time: " + f.lastToes + ")" : "") + "\n" +
     (asked ? "The pose is already settled: " + asked + ". Write the scene for that pose.\n"
       : last.length ? "Used in their last pictures; this only matters when nothing specific was asked for: " + last.join(", ") + "\n" : "") +
@@ -3724,6 +3747,17 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
      Tagged as a selfie it used to go down the selfie road: her face, the
      phone in her hand, the building behind her. */
   var fk = promptOverride == null ? feetKind(desc, cid, isSelfie) : "", feetForce = fk === "only", feetMix = fk === "mix", mixWide = false;
+  var facePose = null, faceEx = null;
+  if (promptOverride == null && cid) {
+    var myLast = (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-4);
+    facePose = (fk && customPoseAsked(myLast.map(function(m){ return m.text; }).join(" "))) || customPoseAsked(myLast.length ? myLast[myLast.length - 1].text : "") || customPoseAsked(desc);
+    if (facePose && !facePose.face) facePose = null;
+    if (facePose) {
+      fk = "mix"; feetForce = false; feetMix = true; faceEx = poseExample(facePose.id);
+      L("img", "pose \u201c" + facePose.n + "\u201d has the rest of them in it, so this is a picture of them, not a feet-only one" +
+        (faceEx ? " \u2014 example " + faceEx.n + " of " + faceEx.of + " is the pose to copy" : " \u2014 it has no example pictures, so the pose is described in words"), true);
+    }
+  }
   if (feetForce && (isSelfie || isFront)) { L("img", "this is a feet picture, so it is drawn as one, not as a " + (isSelfie ? "selfie" : "front-camera shot"), true); isSelfie = false; isFront = false; }
   var mates = promptOverride != null || feetForce ? [] : photoMates(ch, desc), mate = mates[0] || null;
   /* hard stops before anything is sent: a character set under 18, or words that point to a minor */
@@ -3739,8 +3773,10 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   if (feetMix) {
     /* their feet in a picture that also shows them: a selfie's close framing would cut the feet off */
     L("img", "their feet are in this picture along with them", true);
-    if (isSelfie) mixWide = true;
+    if (isSelfie || (facePose && !faceEx)) mixWide = true;
+    if (faceEx) mixWide = false;
     isSelfie = false; isFront = false;
+    if (facePose) desc = "The pose: " + endStop(facePose.n) + " " + endStop(facePose.t) + " " + desc;
     var fn = feetNails(ch);
     desc = (mixWide && !/\bmirror\b/i.test(desc) ? "A picture they took of themselves, the phone propped up or held out far enough to show everything described; the phone itself is not in the picture. " : "") +
       endStop(desc) + (ch.feet && ch.feet.desc ? " Their feet: " + endStop(ch.feet.desc) : "") + " Toenails: " + fn.text + ". " + FOOT_ANATOMY;
@@ -3754,11 +3790,12 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   }
   if (selfIn) L("img", "this photo shows " + ch.name.split(/\s+/)[0] + " — " + (mine.length ? mine.length + " of their reference pictures sent" : "they have no reference pictures, so it is drawn from words"), true);
   /* a picture you sent for them to copy: the pose comes from it, the person from their own pictures */
-  var poseRef = promptOverride == null && fk !== "only" && !mate && cid ? poseRefFor(cid) : "", poseBody = false;
+  var poseRef = promptOverride == null && fk !== "only" && !mate && cid ? poseRefFor(cid) : "", poseBody = false, poseMine = !!poseRef;
+  if (!poseRef && faceEx && !mate) poseRef = faceEx.url;
   if (poseRef) {
     mine = [poseRef].concat((mine.length ? mine : charRefs(ch, 3)).slice(0, 3)); poseAt = 1; poseBody = true; isSelfie = false; isFront = false;
     if (feetAt) feetAt = feetAt < 4 ? feetAt + 1 : 0;
-    L("img", "the picture you sent is the pose to copy: it goes first, then " + (mine.length - 1) + " of " + ch.name.split(/\s+/)[0] + "\u2019s own pictures for who they are", true);
+    L("img", (poseMine ? "the picture you sent" : "the pose example") + " is the pose to copy: it goes first, then " + (mine.length - 1) + " of " + ch.name.split(/\s+/)[0] + "\u2019s own pictures for who they are", true);
   }
   var refs = mine, faces = refs.length, locs = [], locName = "";
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
