@@ -1,6 +1,6 @@
 {
-  "versionCode": 402,
-  "versionName": "1.0.87",
+  "versionCode": 403,
+  "versionName": "1.0.88",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "A pose copied from an example with a person in it is now made in two steps: the example is first redrawn in the character's art style, then their own pictures fix the likeness. This keeps the pose and stops a photograph pulling the style toward realism."
+  "notes": "A pose copied from an example with a person in it is now asked for as a plain swap: the pose picture, two of the character's pictures and a few short sentences, in one request."
 }
