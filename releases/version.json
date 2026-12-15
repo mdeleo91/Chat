@@ -1,6 +1,6 @@
 {
-  "versionCode": 400,
-  "versionName": "1.0.85",
+  "versionCode": 401,
+  "versionName": "1.0.86",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Poses of your own are now matched by the words of their names, and a pose that has the rest of them in it (licking their own toes) is drawn as a picture of them, copying one of its examples, not as a feet-only picture."
+  "notes": "Pose sets now have a Body poses section for poses that are not about feet (jumping, sitting on a counter). Name one in the chat and an example from its set is copied, with the character's own look. Poses of your own are matched by the words of their names."
 }

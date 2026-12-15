@@ -747,6 +747,7 @@
   .posem{flex:1;min-width:0}
   .posem b{display:block;font-size:14px;line-height:1.25}
   .posem span{display:block;font-size:12px;color:var(--mist)}
+  .posesec{padding:16px 18px 4px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mist)}
   .posekind{display:block;margin-top:3px;padding:0;background:none;border:0;font:inherit;font-size:12px;color:var(--acc);text-decoration:underline dotted;text-align:left}
   .poserow .lx{background:none;border:none;color:var(--mist);cursor:pointer;padding:4px}
   .lacts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
@@ -1257,7 +1258,7 @@ div.vpick{justify-content:center}
           <span class="val" id="set-social-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-world"><span class="ic msr">public</span><span class="lbl">World &amp; places</span>
           <span class="val" id="set-world-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
-        <button class="srow" id="set-poses"><span class="ic msr">image</span><span class="lbl">Feet pose sets</span>
+        <button class="srow" id="set-poses"><span class="ic msr">image</span><span class="lbl">Pose sets</span>
           <span class="val" id="set-poses-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <input type="file" accept="image/*" multiple id="nc-pose-file" style="display:none">
         <div class="sechead">STORY TIME</div>
@@ -3204,7 +3205,10 @@ function poseExample(id){
   var i = opts[Math.floor(Math.random() * opts.length)]; st.used[id] = i;
   return {url: set[i], n: i + 1, of: set.length};
 }
-function footPoses(){ return FOOT_POSES.concat(footPoseStore().custom.map(function(c){ return {id: c.id, n: c.n, t: c.t, custom: true, face: poseShowsFace(c)}; })); }
+function footPoses(){ return FOOT_POSES.concat(footPoseStore().custom.filter(function(c){ return !c.body; }).map(function(c){ return {id: c.id, n: c.n, t: c.t, custom: true, face: poseShowsFace(c)}; })); }
+/* poses that are not about feet at all: jumping, sitting on a counter, looking back over a shoulder. The example is
+   the pose to copy and the character's own pictures say who it is; nothing about feet is added. */
+function bodyPoses(){ return footPoseStore().custom.filter(function(c){ return c.body; }).map(function(c){ return {id: c.id, n: c.n, t: c.t, custom: true, body: true}; }); }
 /* A pose of your own can have the rest of them in it: licking their own toes needs a mouth. Those are not feet-only
    pictures, so they are drawn as a picture of the character, with the example as the pose to copy. */
 var POSE_FACE = /\b(lick\w*|suck\w*|kiss\w*|bit(e|es|ing)|nibbl\w*|mouth|tongue|lips?|face|cheek|chin|nose|sniff\w*|smell\w*|selfie|head|smil\w*|whole body|full.?body)\b/i;
@@ -3217,10 +3221,12 @@ function poseStems(text){
 }
 function customPoseAsked(text, feetOnly){
   var have = poseStems(text), best = null, top = 0;
-  footPoses().forEach(function(x){
-    if (!x.custom || (feetOnly && x.face)) return;
+  footPoses().concat(bodyPoses()).forEach(function(x){
+    if (!x.custom || (feetOnly && (x.face || x.body))) return;
     var keys = poseStems(x.n).filter(function(k, i, a){ return a.indexOf(k) === i; }); if (!keys.length) return;
     var hits = keys.filter(function(k){ return have.indexOf(k) >= 0; }).length;
+    /* a body pose is taken from one message, not from a request for feet, so its first word (what they are doing) has to be there */
+    if (x.body && have.indexOf(keys[0]) < 0) return;
     if (hits >= Math.ceil(keys.length / 2) && hits > top) { top = hits; best = x; }
   });
   return best;
@@ -3228,7 +3234,8 @@ function customPoseAsked(text, feetOnly){
 var FOOT_POSE_IMG = "";
 /* a guide with nothing to leak: no skin, no colour, no room */
 function drawPoseGuide(pose, cb){
-  var prompt = "A plain pose guide and nothing else: two feet and lower legs sculpted in smooth pale grey clay, like an artist\u2019s anatomy model, " +
+  var prompt = pose.body ? "A plain pose guide and nothing else: one faceless artist\u2019s mannequin sculpted in smooth pale grey clay, the whole figure in frame, " +
+    "on a flat white background. No skin colour, no hair, no face, no clothing, no room, no furniture, no text. The pose: " + endStop(pose.n) + " " + pose.t : "A plain pose guide and nothing else: two feet and lower legs sculpted in smooth pale grey clay, like an artist\u2019s anatomy model, " +
     "on a flat white background. No skin colour, no nail polish, no jewellery, no shoes, no room, no furniture, no text. " + pose.t + " " + FOOT_ANATOMY;
   imgResponse(fetch(XAI_GEN_URL, {method: "POST", headers: xaiHeaders(), body: JSON.stringify({model: xaiIModel(), prompt: prompt, n: 1, response_format: "b64_json", aspect_ratio: "3:4"})}),
     "pose guide", function(u){ cb(u || null); }, function(why){ L("img", "pose guide not drawn: " + why, true); cb(null); });
@@ -3237,24 +3244,31 @@ function openPoseSheet(){
   var sh = $("asheet"), st = footPoseStore();
   function paint(busy){
     var top = sh.scrollTop;
+    var rowOf;
     sh.innerHTML = '<div class="grip"></div><div class="as-msg">Pose sets \u2014 used for every character</div>' +
+      '<div class="posesec">Feet poses</div>' +
       '<div class="phint" style="padding:0 18px 8px">Give each pose a few example pictures. When a picture is asked for, the pose is chosen from the chat, ' +
       'then one example from its set is sent as the guide for the position and camera angle. The feet and the art style still come from the character.</div>' +
-      footPoses().map(function(x){
+      footPoses().map(rowOf = function(x){
         var set = st.sets[x.id] || [];
         return '<div class="poseset" data-id="' + x.id + '"><div class="posehead"><div class="posem"><b>' + esc(x.n.replace(/^./, function(m){ return m.toUpperCase(); })) + '</b>' +
           '<span>' + (set.length ? set.length + (set.length === 1 ? " example" : " examples") : "Words only") + (x.custom ? " \u00b7 yours" : "") + '</span>' +
-          (x.custom ? '<button class="posekind" data-op="face" title="Tap to change">' + (x.face ? "Shows the rest of them, face included" : "Feet only") + '</button>' : '') + '</div>' +
+          (x.custom && !x.body ? '<button class="posekind" data-op="face" title="Tap to change">' + (x.face ? "Shows the rest of them, face included" : "Feet only") + '</button>' : '') + '</div>' +
           '<button class="lact" data-op="draw"' + (busy ? " disabled" : "") + '>Draw one</button>' +
           (x.custom ? '<button class="lx" data-op="rmpose" title="Remove this pose"><span class="msr">close</span></button>' : '') + '</div>' +
           '<div class="posestrip">' + set.map(function(u, i){
             return '<div class="posetile"><img src="' + u + '" alt="" data-i="' + i + '"><button class="posex" data-rm="' + i + '" title="Remove"><span class="msr">close</span></button></div>'; }).join("") +
           (busy === x.id ? '<div class="posetile">\u2026</div>' : '') +
           (set.length < POSE_SET_MAX ? '<button class="posetile add" data-op="pick" title="Add pictures"><span class="msr">add</span></button>' : '') + '</div></div>'; }).join("") +
-      '<button class="as-btn" id="pose-new"><span class="msr">add</span>Add a pose of your own<span class="hint">a name and how it looks, then its example pictures</span></button>';
+      '<button class="as-btn" id="pose-new"><span class="msr">add</span>Add a feet pose of your own<span class="hint">a name and how it looks, then its example pictures</span></button>' +
+      '<div class="posesec">Body poses</div>' +
+      '<div class="phint" style="padding:0 18px 8px">Any other pose: jumping, sitting on a counter, looking back over a shoulder. Name it in the chat (\u201cjump in the air for me\u201d) and one of its ' +
+      'examples is copied for the position and camera angle. Who it is, what they have on and the art style still come from the character.</div>' +
+      bodyPoses().map(rowOf).join("") +
+      '<button class="as-btn" id="pose-new-body"><span class="msr">add</span>Add a body pose<span class="hint">a name and how it looks, then its example pictures</span></button>';
     sh.scrollTop = top; poseSetsVal();
     sh.querySelectorAll(".poseset").forEach(function(row){
-      var id = row.dataset.id, pose = footPoses().filter(function(x){ return x.id === id; })[0];
+      var id = row.dataset.id, pose = footPoses().concat(bodyPoses()).filter(function(x){ return x.id === id; })[0];
       row.querySelectorAll("[data-op]").forEach(function(b){ b.onclick = function(){
         var op = b.dataset.op;
         if (op === "pick") { FOOT_POSE_IMG = id; $("nc-pose-file").click(); }
@@ -3271,6 +3285,11 @@ function openPoseSheet(){
       row.querySelectorAll("[data-rm]").forEach(function(b){ b.onclick = function(){ st.sets[id].splice(+b.dataset.rm, 1); delete st.used[id]; save(); paint(); }; });
       row.querySelectorAll(".posetile img").forEach(function(im){ im.onclick = function(){ openViewer(st.sets[id][+im.dataset.i], {}); }; });
     });
+    sh.querySelector("#pose-new-body").onclick = function(){
+      var n = prompt("Name the pose the way you would ask for it, e.g. jumping in the air"); if (!n || !n.trim()) return;
+      var t = prompt("Describe it as the camera sees it: where the view is from, and how the body is placed.", "Seen from a few steps away: "); if (!t || t.trim().length < 12) return;
+      st.custom.push({id: "p" + Date.now().toString(36), n: n.trim().slice(0, 60), t: endStop(t.trim().slice(0, 400)), body: true}); save(); paint();
+    };
     sh.querySelector("#pose-new").onclick = function(){
       var n = prompt("Name the pose, e.g. toes over the edge of the bed"); if (!n || !n.trim()) return;
       var t = prompt("Describe it as the camera sees it: where the view is from, and how the feet, ankles and toes are placed.", "Seen from the person\u2019s own eyes: "); if (!t || t.trim().length < 12) return;
@@ -3747,11 +3766,19 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
      Tagged as a selfie it used to go down the selfie road: her face, the
      phone in her hand, the building behind her. */
   var fk = promptOverride == null ? feetKind(desc, cid, isSelfie) : "", feetForce = fk === "only", feetMix = fk === "mix", mixWide = false;
-  var facePose = null, faceEx = null;
+  var facePose = null, faceEx = null, bodyPose = null;
   if (promptOverride == null && cid) {
     var myLast = (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-4);
-    facePose = (fk && customPoseAsked(myLast.map(function(m){ return m.text; }).join(" "))) || customPoseAsked(myLast.length ? myLast[myLast.length - 1].text : "") || customPoseAsked(desc);
-    if (facePose && !facePose.face) facePose = null;
+    var cpNow = customPoseAsked(myLast.length && Date.now() - (myLast[myLast.length - 1].ts || 0) < 45 * 6e4 ? myLast[myLast.length - 1].text : "") || customPoseAsked(desc);
+    var cpFeet = fk ? customPoseAsked(myLast.map(function(m){ return m.text; }).join(" ")) : null;
+    if (cpNow && cpNow.body) bodyPose = cpNow;
+    else facePose = [cpFeet, cpNow].filter(function(x){ return x && x.face; })[0] || null;
+    if (bodyPose) {
+      fk = ""; feetForce = false; feetMix = false; faceEx = poseExample(bodyPose.id);
+      L("img", "body pose \u201c" + bodyPose.n + "\u201d" + (faceEx ? " \u2014 example " + faceEx.n + " of " + faceEx.of + " is the pose to copy" : " \u2014 it has no example pictures, so the pose is described in words"), true);
+      desc = "The pose: " + endStop(bodyPose.n) + " " + endStop(bodyPose.t) + " " + desc;
+      if (!faceEx) { desc = "A picture of them taken from far enough back to show the whole pose, the phone propped up or held by someone else; the phone itself is not in the picture. " + desc; isSelfie = false; isFront = false; }
+    }
     if (facePose) {
       fk = "mix"; feetForce = false; feetMix = true; faceEx = poseExample(facePose.id);
       L("img", "pose \u201c" + facePose.n + "\u201d has the rest of them in it, so this is a picture of them, not a feet-only one" +
@@ -3781,9 +3808,9 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     desc = (mixWide && !/\bmirror\b/i.test(desc) ? "A picture they took of themselves, the phone propped up or held out far enough to show everything described; the phone itself is not in the picture. " : "") +
       endStop(desc) + (ch.feet && ch.feet.desc ? " Their feet: " + endStop(ch.feet.desc) : "") + " Toenails: " + fn.text + ". " + FOOT_ANATOMY;
   }
-  var selfIn = feetForce || feetMix || (!isSelfie && selfShown(promptOverride != null ? promptOverride : desc, mate));
-  var mine = isSelfie ? charRefs(ch, 5) : selfIn ? bodyRefs(ch, promptOverride != null ? promptOverride : desc) : [], theirs = mate ? charRefs(mate, 2) : [];
-  var bodyOnly = feetForce || (!feetMix && selfIn && !SELF_FACE.test(promptOverride != null ? promptOverride : desc)), directed = false, feetRefOn = false, feetAt = 0, poseAt = 0, poseTraced = false, traceUrl = "";
+  var selfIn = feetForce || feetMix || !!bodyPose || (!isSelfie && selfShown(promptOverride != null ? promptOverride : desc, mate));
+  var mine = isSelfie ? charRefs(ch, 5) : bodyPose ? charRefs(ch, 4) : selfIn ? bodyRefs(ch, promptOverride != null ? promptOverride : desc) : [], theirs = mate ? charRefs(mate, 2) : [];
+  var bodyOnly = feetForce || (!feetMix && !bodyPose && selfIn && !SELF_FACE.test(promptOverride != null ? promptOverride : desc)), directed = false, feetRefOn = false, feetAt = 0, poseAt = 0, poseTraced = false, traceUrl = "";
   if (feetMix) {
     mine = charRefs(ch, 2);
     if (!FEET_NOREF && ch.feet && ch.feet.ref) { mine = mine.concat([ch.feet.ref]); feetAt = mine.length; }
