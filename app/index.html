@@ -5155,14 +5155,27 @@ function roomSpeaker(room, m, ch){
   if (room.grp) { var by = getChar(m.by); return by ? by.name : "Someone"; }
   return ch.name;
 }
+/* what someone else's picture, video or link amounts to for the people who
+   were shown it: the same description its sender keeps of it. Without this
+   a picture posted to a group reached the others as its caption alone, or
+   as nothing at all. */
+function sentNote(m, n){
+  if (!m) return "";
+  if (m.link) return "[shared a link: " + m.link.title + (m.link.site ? " \u2014 " + m.link.site : "") + "]";
+  if (!m.img) return "";
+  if (m.who === "me") return m.seen ? "[sent a " + (m.vid ? "video" : "photo") + ". It shows: " + clip(m.seen, n || 400) + "]" : "[sent a " + (m.vid ? "video" : "photo") + "]";
+  if (m.web) return "[sent a real picture from the internet: " + clip(m.imgd || "a picture", n || 400) + "]";
+  var kind = m.vid ? "video" : m.sf ? "selfie" : "photo";
+  return m.imgd ? "[sent a " + kind + (m.mat ? " (18+)" : "") + " that everyone here can see: " + clip(m.imgd, n || 400) + "]" : "[sent a " + kind + "]";
+}
 function roomLines(room, ch, max){
   var out = [], used = 0, tail = room.msgs.slice(-ROOM_TAIL);
   /* newest first, so when the room is too long for its share it is the old
      end that goes */
   for (var i = tail.length - 1; i >= 0; i--) {
-    var m = tail[i], t = m.text || (m.img ? "[sent a photo]" : "");
-    if (!t) continue;
-    var line = roomSpeaker(room, m, ch) + ": " + String(t).slice(0, ROOM_LINE);
+    var m = tail[i], sn = sentNote(m, 160), t = m.text || "";
+    if (!t && !sn) continue;
+    var line = roomSpeaker(room, m, ch) + ": " + String(t).slice(0, ROOM_LINE) + (sn ? (t ? " " : "") + sn : "");
     if (max && used + line.length > max && out.length >= 4) break;
     out.unshift({st: msgStory(m), who: m.who, line: line}); used += line.length + 1;
   }
@@ -5455,7 +5468,8 @@ function buildMessages(ch, convo, nudge){
     }
     else if (convo.grp && m.by !== ch.id) {
       var by = getChar(m.by);
-      add("user", (by ? by.name : "Someone") + ": " + m.text);
+      var sn = sentNote(m), said = m.text || "";
+      if (said || sn) add("user", (by ? by.name : "Someone") + ": " + said + (sn ? (said ? "\n" : "") + sn : ""));
     } else {
       /* a photo the character sent lives on as its description, so the
          model remembers what it "showed" without re-uploading pixels */

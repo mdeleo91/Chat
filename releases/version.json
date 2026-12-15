@@ -1,6 +1,6 @@
 {
-  "versionCode": 394,
-  "versionName": "1.0.79",
+  "versionCode": 395,
+  "versionName": "1.0.80",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Sharper token report: background jobs are now listed under what they do (memory writing, characters talking, summaries) instead of one shared line, and each purpose shows how often nothing was billed at the cheaper repeated rate."
+  "notes": "Characters in a group chat can now see the pictures, videos and links the other characters post there, and carry them into their one-to-one chat with you. Also: sharper token report."
 }
