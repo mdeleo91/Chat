@@ -3147,7 +3147,13 @@ var FEET_MIX = /\b(selfie|face|cheek|mouth|lips|head|you with|with you|of you\b|
 /* "only": feet and nothing else, the camera's own view. "mix": their feet
    are in a picture that also shows them. "": not about feet. What was asked
    for comes before how the character captioned it. */
-function feetKind(desc, cid){
+/* are feet what the picture is of, or only somewhere in it? */
+function feetSubject(d){
+  var m = FEET_RX.exec(d); if (!m) return false;
+  if (m.index < 40) return true;
+  return /\b(soles?|toes?\s+(?:spread|curl\w*|wiggl\w*|point\w*|scrunch\w*)|(?:feet|foot)\s+(?:up|propped|crossed|resting|dangling|pic|picture|selfie|shot)|close.?up of (?:her|his|their|my) (?:bare )?(?:feet|foot|toes))\b/i.test(d);
+}
+function feetKind(desc, cid, tagSelf){
   var d = String(desc || "");
   if (/\bmirror\b/i.test(d)) return FEET_RX.test(d) ? "mix" : "";
   /* the request being answered, not one from earlier: a foot picture asked
@@ -3161,8 +3167,14 @@ function feetKind(desc, cid){
   }
   if (ask && Date.now() - (ask.ts || 0) > 45 * 6e4) ask = null;
   if (ask && (FEET_RX.test(d) || FEET_NEAR.test(d) || SELF_FACE.test(d))) return FEET_MIX.test(ask.text) ? "mix" : "only";
-  if (!FEET_RX.test(d)) return "";
-  return SELF_FACE.test(d) ? "mix" : "only";
+  /* "bare feet" as one item in a list of what they have on is an outfit,
+     not a request: at home most outfits end that way, and a selfie that
+     listed it used to be drawn as a feet picture */
+  var d2 = d.replace(/(^|[,;])\s*(?:and\s+)?(?:bare ?feet|barefoot)\s*(?=[,;.]|$)/ig, "$1");
+  if (!FEET_RX.test(d2)) return "";
+  if (SELF_FACE.test(d)) return tagSelf && !feetSubject(d2) ? "" : "mix";
+  if (tagSelf && !feetSubject(d2)) return "";
+  return "only";
 }
 function feetWanted(desc, cid){ return feetKind(desc, cid) === "only"; }
 /* what the toes are doing: the difference between a plain picture and one with some life in it */
@@ -3711,7 +3723,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   /* a feet picture is a feet picture whatever tag the character put on it.
      Tagged as a selfie it used to go down the selfie road: her face, the
      phone in her hand, the building behind her. */
-  var fk = promptOverride == null ? feetKind(desc, cid) : "", feetForce = fk === "only", feetMix = fk === "mix", mixWide = false;
+  var fk = promptOverride == null ? feetKind(desc, cid, isSelfie) : "", feetForce = fk === "only", feetMix = fk === "mix", mixWide = false;
   if (feetForce && (isSelfie || isFront)) { L("img", "this is a feet picture, so it is drawn as one, not as a " + (isSelfie ? "selfie" : "front-camera shot"), true); isSelfie = false; isFront = false; }
   var mates = promptOverride != null || feetForce ? [] : photoMates(ch, desc), mate = mates[0] || null;
   /* hard stops before anything is sent: a character set under 18, or words that point to a minor */
@@ -18386,7 +18398,12 @@ var LOCK_LEFT = 0, BIO_OPEN = false, BIO_LAST = 0, LOCK_BUSY = false;
 function lockCfg(){ try { return JSON.parse(localStorage.getItem(LOCKKEY) || "null"); } catch (e) { return null; } }
 function lockPut(c){
   try { if (c) localStorage.setItem(LOCKKEY, JSON.stringify(c)); else localStorage.removeItem(LOCKKEY); } catch (e) {}
-  try { if (window.PocketShell && PocketShell.secure) PocketShell.secure(!!c); } catch (e) {}
+  lockSecure(c);
+}
+/* the lock keeps people out; whether the screen can be captured is a
+   separate choice, and screenshots are allowed unless it is switched off */
+function lockSecure(c){
+  try { if (window.PocketShell && PocketShell.secure) PocketShell.secure(!!(c && c.shots === false)); } catch (e) {}
 }
 function isLocked(){ return document.documentElement.classList.contains("locked"); }
 function bioCan(){ try { return !!(window.PocketShell && PocketShell.bioCan && PocketShell.bioAsk && PocketShell.bioCan()); } catch (e) { return false; } }
@@ -18564,6 +18581,8 @@ function openLockSheet(){
         '.</div>';
       if (can) h += '<button class="srow" id="lk-biot"><span class="ic msr">lock</span><span class="lbl">Unlock with fingerprint</span>' +
         '<span class="val">' + (c.bio ? "on" : "off") + '</span></button>';
+      h += '<button class="srow" id="lk-shots"><span class="ic msr">image</span><span class="lbl">Allow screenshots</span>' +
+        '<span class="val">' + (c.shots === false ? "off" : "on") + '</span></button>';
       h += '<div class="phint" style="padding:12px 4px 6px">Ask again</div><div class="nw-opts">' +
         LOCK_AFTER.map(function(o){ return '<button class="nw-opt' + (c.after === o[0] ? " on" : "") + '" data-after="' + o[0] +
           '" style="padding:10px 14px"><span class="nw-ot"><b style="font-weight:600">' + o[1] + '</b></span></button>'; }).join("") + '</div>' +
@@ -18589,6 +18608,7 @@ function openLockSheet(){
       return;
     }
     if ($("lk-biot")) $("lk-biot").onclick = function(){ c.bio = !c.bio; lockPut(c); paintLockVal(); paint(); };
+    if ($("lk-shots")) $("lk-shots").onclick = function(){ c.shots = c.shots === false; lockPut(c); paint(); };
     sh.querySelectorAll("[data-after]").forEach(function(b){
       b.onclick = function(){ c.after = +b.dataset.after; lockPut(c); paint(); };
     });
@@ -18616,7 +18636,7 @@ function openLockSheet(){
 }
 /* a locked app starts locked: the class is already on <html> from the first
    line of the page, so nothing shows through while this script loads */
-if (lockCfg()) { try { if (window.PocketShell && PocketShell.secure) PocketShell.secure(true); } catch (e) {} lockNow(); }
+if (lockCfg()) { lockSecure(lockCfg()); lockNow(); }
 
 </script>
 </body>

@@ -1,6 +1,6 @@
 {
-  "versionCode": 398,
-  "versionName": "1.0.83",
+  "versionCode": 399,
+  "versionName": "1.0.84",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Fixed: asking for a selfie shortly after asking for a feet picture could send another feet picture. Only the request being answered now decides."
+  "notes": "Screenshots work again with the app lock on (Settings > App lock > Allow screenshots to block them). Fixed: a selfie that listed \"bare feet\" as part of the outfit was drawn as a feet picture."
 }
