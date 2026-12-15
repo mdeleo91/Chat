@@ -3150,8 +3150,16 @@ var FEET_MIX = /\b(selfie|face|cheek|mouth|lips|head|you with|with you|of you\b|
 function feetKind(desc, cid){
   var d = String(desc || "");
   if (/\bmirror\b/i.test(d)) return FEET_RX.test(d) ? "mix" : "";
-  var ask = (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-4)
-    .filter(function(m){ return /\b(foot|feet|toes?|soles?)\b/i.test(m.text); }).pop();
+  /* the request being answered, not one from earlier: a foot picture asked
+     for three messages back used to turn the selfie asked for just now into
+     another foot picture. It counts only while it is recent and nothing
+     newer has asked for a different picture. */
+  var mine = (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-4), ask = null;
+  for (var i = mine.length - 1; i >= 0; i--) {
+    if (/\b(foot|feet|toes?|soles?)\b/i.test(mine[i].text)) { ask = mine[i]; break; }
+    if (/\b(selfies?|pic(?:ture)?s?|photos?|videos?|your face|show me|send me)\b/i.test(mine[i].text)) break;
+  }
+  if (ask && Date.now() - (ask.ts || 0) > 45 * 6e4) ask = null;
   if (ask && (FEET_RX.test(d) || FEET_NEAR.test(d) || SELF_FACE.test(d))) return FEET_MIX.test(ask.text) ? "mix" : "only";
   if (!FEET_RX.test(d)) return "";
   return SELF_FACE.test(d) ? "mix" : "only";

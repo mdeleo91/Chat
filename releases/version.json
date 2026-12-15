@@ -1,6 +1,6 @@
 {
-  "versionCode": 397,
-  "versionName": "1.0.82",
+  "versionCode": 398,
+  "versionName": "1.0.83",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Calls: if the listening connection closes mid-call, the call now reconnects instead of dropping, and the log records why it closed."
+  "notes": "Fixed: asking for a selfie shortly after asking for a feet picture could send another feet picture. Only the request being answered now decides."
 }
