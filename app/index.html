@@ -3185,7 +3185,7 @@ var FEET_MIX = /\b(lick\w*|suck\w*|kiss\w*|tongue|selfie|face|cheek|mouth|lips|h
 function feetSubject(d){
   var m = FEET_RX.exec(d); if (!m) return false;
   if (m.index < 40) return true;
-  return /\b(soles?|toes?\s+(?:spread|curl\w*|wiggl\w*|point\w*|scrunch\w*)|(?:feet|foot)\s+(?:up|propped|crossed|resting|dangling|pic|picture|selfie|shot)|close.?up of (?:her|his|their|my) (?:bare )?(?:feet|foot|toes))\b/i.test(d);
+  return /\b(lick\w*|suck\w*|(?:foot|feet|toes?|toenails?)\b.{0,40}\b(?:face|mouth|lips|tongue|cheek)|(?:tongue|mouth|lips)\b.{0,40}\b(?:foot|feet|toes?|toenails?)|soles?|toes?\s+(?:spread|curl\w*|wiggl\w*|point\w*|scrunch\w*)|(?:feet|foot)\s+(?:up|propped|crossed|resting|dangling|pic|picture|selfie|shot)|close.?up of (?:her|his|their|my) (?:bare )?(?:feet|foot|toes))\b/i.test(d);
 }
 function feetKind(desc, cid, tagSelf){
   var d = String(desc || "");
@@ -3788,7 +3788,37 @@ function poseRefFor(cid){
   }
   return "";
 }
-function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride){
+/* A pose of your own is found by the words of its name, and a caption does not have to use them: "tongue out
+   touching her toenails" is the licking pose and never says lick. So when the words find nothing, the text model
+   is asked which pose on file, if any, the picture plainly is. One short question per picture, and only when
+   there are poses of your own with a person in them. */
+function poseByModel(desc, said, cands, cb){
+  var done = false, t = setTimeout(function(){ if (!done) { done = true; cb(""); } }, 7000);
+  completeOnce(REMOTE, [{role: "user", content:
+    "A character is about to send a picture. Its description: \u201c" + String(desc).slice(0, 600) + "\u201d\n" +
+    (said ? "The message it answers: \u201c" + String(said).slice(0, 300) + "\u201d\n" : "") +
+    "\nPoses on file:\n" + cands.map(function(x){ return x.id + " \u2014 " + x.n + ": " + x.t; }).join("\n") + "\n\n" +
+    "Reply with the one id whose pose this picture plainly shows, even if it is described in other words, or with the word none. " +
+    "Most pictures are none: an ordinary selfie or photo matches no pose."}], 12,
+    function(err, text){
+      if (done) return; done = true; clearTimeout(t);
+      var hit = cands.filter(function(x){ return String(text || "").indexOf(x.id) >= 0; })[0];
+      cb(hit ? hit.id : "");
+    });
+}
+function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride, poseHint){
+  if (promptOverride == null && poseHint === undefined && cid && useLLM()) {
+    var pc = footPoses().concat(bodyPoses()).filter(function(x){ return x.custom && (x.face || x.body); });
+    var pm = (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-1)[0];
+    var psaid = pm && Date.now() - (pm.ts || 0) < 45 * 6e4 ? pm.text : "";
+    if (pc.length && !customPoseAsked(psaid) && !customPoseAsked(desc)) {
+      poseByModel(desc, psaid, pc, function(id){
+        if (id) L("img", "no pose was named in so many words; the text model matched this picture to \u201c" + pc.filter(function(x){ return x.id === id; })[0].n + "\u201d", true);
+        grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride, id || "none");
+      });
+      return;
+    }
+  }
   if (promptOverride == null) desc = photoDescClean(desc);
   if (promptOverride == null ? showsNudity(desc) : showsNudity(promptOverride)) {
     if (promptOverride == null) desc = bikiniFor(desc); else promptOverride = bikiniFor(promptOverride);
@@ -3801,7 +3831,8 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   var facePose = null, faceEx = null, bodyPose = null, cap0 = desc;
   if (promptOverride == null && cid) {
     var myLast = (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-4);
-    var cpNow = customPoseAsked(myLast.length && Date.now() - (myLast[myLast.length - 1].ts || 0) < 45 * 6e4 ? myLast[myLast.length - 1].text : "") || customPoseAsked(desc);
+    var cpHint = poseHint && poseHint !== "none" ? footPoses().concat(bodyPoses()).filter(function(x){ return x.id === poseHint; })[0] : null;
+    var cpNow = cpHint || customPoseAsked(myLast.length && Date.now() - (myLast[myLast.length - 1].ts || 0) < 45 * 6e4 ? myLast[myLast.length - 1].text : "") || customPoseAsked(desc);
     var cpFeet = fk ? customPoseAsked(myLast.map(function(m){ return m.text; }).join(" ")) : null;
     if (cpNow && cpNow.body) bodyPose = cpNow;
     else facePose = [cpFeet, cpNow].filter(function(x){ return x && x.face; })[0] || null;
