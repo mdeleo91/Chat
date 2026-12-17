@@ -158,6 +158,9 @@
     transition:.25s;pointer-events:none;z-index:99;white-space:normal;width:max-content;max-width:calc(100% - 32px);
     border-radius:18px;text-align:center;line-height:1.35}
   #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  #toast.act.on{pointer-events:auto}
+  #toast button{margin-left:12px;background:none;border:0;color:var(--acc);font:inherit;font-weight:800;padding:6px 2px;cursor:pointer}
+  .mread.fail{color:#d9534f;font-weight:600;cursor:pointer;padding-top:4px;padding-bottom:8px}
 
   /* ------- onboarding ------- */
   #v-ob{z-index:80;align-items:center;justify-content:center;text-align:center;padding:32px}
@@ -1380,6 +1383,8 @@ div.vpick{justify-content:center}
       <div class="pf-sec">Manage</div>
       <div class="pf-card">
         <button class="srow" id="pf-calls"><span class="ic msr">call_end</span><span class="lbl">Remove voice calls</span><span class="val" id="pf-callcount"></span></button>
+        <button class="srow" id="pf-exp"><span class="ic msr">download</span><span class="lbl">Export character</span></button>
+        <button class="srow" id="pf-dup"><span class="ic msr">edit</span><span class="lbl">Duplicate</span></button>
         <button class="srow" id="pf-clear"><span class="ic msr">delete_sweep</span><span class="lbl">Clear chat history</span></button>
         <button class="srow danger" id="pf-del"><span class="ic msr">delete</span><span class="lbl">Delete character</span></button>
       </div>
@@ -1449,6 +1454,10 @@ div.vpick{justify-content:center}
       <button class="back" id="nc-create" style="font-size:15px;font-weight:800">Save</button>
     </div>
     <div class="rows">
+      <div class="field" id="nc-seed-field"><label>START FROM A DESCRIPTION</label>
+        <textarea id="nc-seed" rows="2" placeholder="Describe them in a sentence or two and the app writes the profile. e.g. Priya, 22, barista and grad student, dry sense of humour, lives two doors down."></textarea>
+        <div class="lacts"><button class="lact" id="nc-seed-go">Write the profile</button><button class="lact" id="nc-import">Import a character file</button></div></div>
+      <input type="file" accept=".json,application/json,text/plain" id="nc-import-file" style="display:none">
       <div class="sechead">PHOTO</div>
       <div class="photorow">
         <div class="bigav" id="nc-av" style="width:84px;height:84px;font-size:30px"></div>
@@ -1464,8 +1473,8 @@ div.vpick{justify-content:center}
         <textarea id="nc-back" rows="3" placeholder="Who are they? Background, quirks, how they ended up here…"></textarea></div>
       <div class="field"><label>PERSONALITY</label>
         <textarea id="nc-pers" rows="2" placeholder="e.g. Grumpy, curious, warm, dramatic, blunt…"></textarea></div>
-      <div class="field"><label>SPEAKING STYLE</label><input id="nc-style" placeholder="e.g. Terse and dry. Formal. Excitable."></div>
-      <div class="field"><label>INTERESTS</label><input id="nc-int" placeholder="Subjects they light up about…"></div>
+      <div class="field"><label>SPEAKING STYLE</label><textarea id="nc-style" rows="1" placeholder="e.g. Terse and dry. Formal. Excitable."></textarea></div>
+      <div class="field"><label>INTERESTS</label><textarea id="nc-int" rows="1" placeholder="Subjects they light up about…"></textarea></div>
       <div class="field"><label>SCENARIO <span style="font-weight:400;text-transform:none">— optional</span></label>
         <textarea id="nc-scene" rows="2" placeholder="The setting and situation the roleplay always sits in. e.g. Set in 18th century Europe, {{char}} is a witch and the Inquisition hunts magic."></textarea></div>
       <div class="field"><label>FAMILY <span style="font-weight:400;text-transform:none">— optional</span></label>
@@ -2605,6 +2614,7 @@ function picAge(id){
   var m = /i-([0-9a-z]+)[0-9a-z]{6}$/.exec(String(id)), t = m ? parseInt(m[1], 36) : 0;
   return t ? Date.now() - t : Infinity;
 }
+var SWEEP_HOLD = 0;
 function idbSweepLater(){
   clearTimeout(SWEEP_T);
   /* a clean-up after a failed or partial picture load would see every picture as unused */
@@ -2612,6 +2622,7 @@ function idbSweepLater(){
   var prefix = wsPicPrefix(S.activeWorkspace);
   SWEEP_T = setTimeout(function(){
     if (!PICS_OK || TEXT_LOADING || STORE_BAD) return;
+    if (Date.now() < SWEEP_HOLD) { SWEEP_T = setTimeout(idbSweepLater, SWEEP_HOLD - Date.now() + 500); return; }   // an undo is still on offer
     var used = picsUsed();
     idbOpen(function(db){
       if (!db) return;
@@ -6198,10 +6209,13 @@ function buildMessages(ch, convo, nudge){
 }
 /* ---- rolling summary of evicted history ---- */
 var SUMBUSY = {};
-function completeOnce(engine, messages, maxTok, cb){
+function completeOnce(engine, messages, maxTok, cb0){
+  var settled = false, ac = window.AbortController ? new AbortController() : null;
+  var timer = setTimeout(function(){ if (ac) try { ac.abort(); } catch (e) {} cb(new Error("timed out")); }, 45000);
+  function cb(err, text){ if (settled) return; settled = true; clearTimeout(timer); cb0(err, text); }
   if (engine === REMOTE) {
     fetch(GLM_URL, {
-      method:"POST", headers:apiHeaders(),
+      method:"POST", headers:apiHeaders(), signal: ac ? ac.signal : undefined,
       /* glm-5.x is a hybrid-reasoning model: left to think, it can spend
          the entire token budget reasoning and return empty content — which
          is exactly how the photo director died ("empty reply"). Utility
@@ -6441,6 +6455,7 @@ function pump(){
 }
 function aiDeliver(convo, ch, userText, nudge){
   delete CANCELREQ[convo.id];   // a fresh send supersedes an earlier stop
+  (S.msgs[convo.id] || []).slice(-12).forEach(function(m0){ if (m0.noans) delete m0.noans; });
   beginGen(convo.id);
   inflightMark(convo.id, ch.id);
   enqueue(function(done){
@@ -7875,19 +7890,27 @@ async function runGeneration(convo, ch, nudge, done){
       done(); return;
     }
     var emsg = String(e && e.message || e);
+    (function(){
+      var arr0 = S.msgs[convo.id] || [];
+      for (var i0 = arr0.length - 1; i0 >= 0; i0--) {
+        if (arr0[i0].who === "them") break;
+        if (arr0[i0].who === "me") { arr0[i0].noans = 1; delete arr0[i0].rd; break; }
+      }
+      if (cur === convo.id) renderStream();
+    })();
     glm().err = emsg; save();
     var route = LASTREQ
       ? LASTREQ.via + " · " + LASTREQ.model + " · " + LASTREQ.kb + "KB sent"
       : "Z.ai";
     L("gen", "glm FAILED for " + ch.name + " @" + route + ": " + emsg.slice(0,200));
     if (e && e.isTimeout)
-      toast("The reply timed out — send again.");
+      toast("The reply took too long \u2014 tap \u201cNot answered\u201d under your message to try again.");
     else if (e && e.refused)
       toast(emsg.slice(0, 200));
     else if (/network|fetch/i.test(emsg))
-      toast("Network hiccup — that reply didn't make it. Send again.");
+      toast("No connection \u2014 that reply didn't arrive. Tap \u201cNot answered\u201d under your message to try again.");
     else
-      toast("GLM didn't answer — check your API key and credit in Settings");
+      toast("The text model didn't answer \u2014 check your key and credit in Settings, then tap \u201cNot answered\u201d to try again.");
     renderModelUI();
   }
   done();
@@ -9027,8 +9050,16 @@ var DRIFT_MS = 10 * 1000;
 function driftStory(){
   if (S.clock && !clockLive()) S.clock.t += DRIFT_MS;
 }
-function toast(t, ms){
+function toast(t, ms, label, fn){
   var el = $("toast"); el.textContent = t; el.classList.add("on");
+  el.classList.toggle("act", !!fn);
+  if (fn) {
+    var bt = document.createElement("button"); bt.textContent = label || "Undo";
+    bt.onclick = function(){ el.classList.remove("on", "act"); clearTimeout(toast._t); fn(); };
+    el.appendChild(bt);
+    if (!ms) ms = 7000;
+    SWEEP_HOLD = Date.now() + ms + 2000;
+  }
   /* long enough to read: longer messages stay up longer */
   clearTimeout(toast._t); toast._t = setTimeout(function(){ el.classList.remove("on"); }, ms || Math.max(2200, Math.min(8000, String(t).length * 60)));
 }
@@ -9097,6 +9128,8 @@ function renderHome(){
         (pend.stage ? 'image' : 'chat_bubble') + '</span> ' +
         '<i class="pendprev" data-cid="' + c.id + '" style="color:var(--acc-deep)">' +
         esc(pendLabel(pend) || "typing…") + '</i>';
+    } else if (c.draft && c.id !== cur) {
+      prev = '<span style="color:var(--acc-deep);font-weight:700">Draft:</span> ' + esc(c.draft);
     } else if (lm) {
       var body = lm.link
         ? '<span class="msr" style="font-size:12px">public</span> ' + esc(lm.link.title)
@@ -9202,9 +9235,20 @@ function dayBreakLabel(t, sh){
   return STORY_DAYS[d.getDay()] + ", " + d.getDate() + " " + STORY_MONTHS[d.getMonth()] +
     (d.getFullYear() !== now.getFullYear() ? " " + d.getFullYear() : "");
 }
+function draftKeep(){
+  var c0 = cur && getConvo(cur), inp0 = $("input"); if (!c0 || !inp0 || c0.duo) return;
+  var v = inp0.value.replace(/\s+$/, "");
+  if ((c0.draft || "") === v) return;
+  if (v) c0.draft = v; else delete c0.draft;
+  save();
+}
+document.addEventListener("visibilitychange", function(){ if (document.hidden) try { draftKeep(); } catch (e) {} });
 function openChat(id, hideImages){
+  if (cur && cur !== id) draftKeep();
   setImgHide(id, hideImages);
   cur = id; var c = getConvo(id);
+  try { var inpD = $("input"); inpD.value = (c && !c.duo && c.draft) || ""; inpD.style.height = "auto";
+    if (inpD.value) setTimeout(function(){ inpD.style.height = Math.min(inpD.scrollHeight, 140) + "px"; }, 0); } catch (e) {}
   if (c.nochat) delete c.nochat;                     // opened again from Contacts: the chat is back in the list
   setReply(null);
   /* where reading left off in a between-them chat: the first of the messages that came in since it was last open */
@@ -9542,7 +9586,12 @@ function renderStream(){
     b.innerHTML = msgInnerHTML(msg, idx, out, c);
     rw.appendChild(b); st.appendChild(rw);
     wireMsgBubble(b, msg, idx);
-    if (idx === lastMe && msg.rd && msg.md !== "person") {
+    if (idx === lastMe && msg.noans) {
+      var na = document.createElement("div"); na.className = "mread fail";
+      na.textContent = "Not answered \u00b7 tap to try again";
+      na.onclick = function(){ delete msg.noans; renderStream(); continueConvo(); };
+      st.appendChild(na);
+    } else if (idx === lastMe && msg.rd && msg.md !== "person") {
       var rd = document.createElement("div"); rd.className = "mread";
       rd.textContent = "Read " + storyClock(msg.rd);
       st.appendChild(rd);
@@ -10529,7 +10578,7 @@ function clearConvo(cid){
   renderHome();
   if (taught.length) setTimeout(function(){
     offerForget(taught, "Conversation cleared", undoClear, "Undo \u2014 put the conversation back"); }, 300);
-  else toast("Conversation cleared");
+  else toast("Conversation cleared", 8000, "Undo", undoClear);
 }
 function deleteConvo(cid){
   var c = getConvo(cid); if (!c) return;
@@ -10538,6 +10587,8 @@ function deleteConvo(cid){
        memories and everything else about them stay under Contacts. Removing the character is done from their profile. */
     if (!confirm("Delete the chat with " + c.name + "? Every message in it will be gone for good. " +
         c.name + " stays in Contacts, with their memories.")) return;
+    var was1 = {msgs: S.msgs[cid], sum: S.sums[cid], scene: S.scenes[cid], memts: {}, unread: c.unread};
+    Object.keys(S.memts || {}).forEach(function(k){ if (k === cid || k.indexOf(cid + "/") === 0) was1.memts[k] = S.memts[k]; });
     S.msgs[cid] = []; delete S.sums[cid]; delete S.scenes[cid];
     Object.keys(S.memts || {}).forEach(function(k){ if (k === cid || k.indexOf(cid + "/") === 0) delete S.memts[k]; });
     c.unread = 0; c.nochat = true;
@@ -10545,17 +10596,31 @@ function deleteConvo(cid){
     L("msg", "deleted the chat with " + c.name + " (character kept)");
     if (cur === cid) { hide("v-chat"); cur = null; }
     renderHome(); try { renderCalls(); } catch (e) {}
-    toast("Chat deleted \u2014 " + c.name + " is still in Contacts");
+    toast("Chat deleted \u2014 " + c.name + " is still in Contacts", 9000, "Undo", function(){
+      S.msgs[cid] = was1.msgs || [];
+      if (was1.sum) S.sums[cid] = was1.sum;
+      if (was1.scene) S.scenes[cid] = was1.scene;
+      Object.keys(was1.memts).forEach(function(k){ (S.memts = S.memts || {})[k] = was1.memts[k]; });
+      c.unread = was1.unread || 0; delete c.nochat;
+      save(); renderHome(); try { renderCalls(); } catch (e) {}
+      toast("Chat put back");
+    });
     return;
   }
   if (!confirm("Delete " + c.name + "? The chat will be gone for good.")) return;
+  var was2 = {at: S.groups.indexOf(c), msgs: S.msgs[cid], mems: S.mems[cid], sum: S.sums[cid], scene: S.scenes[cid]};
   S.groups = S.groups.filter(function(x){ return x.id !== cid; });
   delete S.msgs[cid]; delete S.mems[cid]; delete S.sums[cid]; delete S.scenes[cid];
   S.removed[cid] = true;
   save();
   if (cur === cid) { hide("v-chat"); cur = null; }
   renderHome(); renderContacts();
-  toast("Deleted");
+  toast(c.name + " deleted", 9000, "Undo", function(){
+    S.groups.splice(Math.max(0, Math.min(was2.at, S.groups.length)), 0, c);
+    if (was2.msgs) S.msgs[cid] = was2.msgs; if (was2.mems) S.mems[cid] = was2.mems;
+    if (was2.sum) S.sums[cid] = was2.sum; if (was2.scene) S.scenes[cid] = was2.scene;
+    delete S.removed[cid]; save(); renderHome(); renderContacts(); toast("Chat put back");
+  });
 }
 /* ---- long-press a row in the chat list ---- */
 function openConvoSheet(cid){
@@ -10815,6 +10880,7 @@ function msgAction(act, idx){
     closeSheet();
     if (taught.length) setTimeout(function(){
       offerForget(taught, "Message deleted", undoDel, "Undo \u2014 put the message back"); }, 260);
+    else toast("Message deleted", 7000, "Undo", undoDel);
   }
 }
 /* ================= lessons =================
@@ -11130,6 +11196,7 @@ function sendCurrent(){
   if (!cur) return;
   if (!text && !staged) { continueConvo(); return; }
   inp.value = ""; inp.style.height = "auto"; descBtn();
+  var cD = getConvo(cur); if (cD && cD.draft) delete cD.draft;
   var media = staged; setStaged(null);
   sendUserMessage(text, media);
 }
@@ -14850,9 +14917,125 @@ function openCharForm(id){
   renderWardRows();
   lastField = null;
   initNewChar(); wireMacroChips(); updateMacroHint(); showMacroBar(false); show("v-new");
+  $("nc-seed").value = ""; $("nc-seed-field").style.display = ch ? "none" : "";
+  setTimeout(function(){ ncGrow(); NC_SNAP = ncSig(); }, 60);
+}
+/* what the editor holds, to tell whether leaving would lose anything */
+var NC_SNAP = "";
+function ncSig(){
+  var out = [];
+  [].forEach.call($("v-new").querySelectorAll("input,textarea,select"), function(e){
+    if (e.type === "file" || e.id === "nc-seed") return;
+    out.push(e.type === "checkbox" ? (e.checked ? 1 : 0) : e.value);
+  });
+  ["nc-refs", "nc-feet-ref", "nc-av"].forEach(function(id){ var e = $(id); if (e) out.push(e.innerHTML.length); });
+  return out.join("\u0001");
+}
+/* long text shows in full instead of scrolling inside a two-line box */
+function ncGrow(){
+  [].forEach.call($("v-new").querySelectorAll("textarea"), function(t){
+    if (t.hidden || !t.offsetParent) return;
+    t.style.height = "auto"; t.style.height = Math.min(600, t.scrollHeight + 2) + "px";
+  });
+}
+$("v-new").addEventListener("input", function(e){
+  var t = e.target;
+  if (t && t.tagName === "TEXTAREA") { t.style.height = "auto"; t.style.height = Math.min(600, t.scrollHeight + 2) + "px"; }
+});
+var NC_FILL = [["name", "nc-name"], ["age", "nc-age"], ["tagline", "nc-tag"], ["status", "nc-status"], ["relationship", "nc-rel"],
+  ["description", "nc-back"], ["personality", "nc-pers"], ["style", "nc-style"], ["interests", "nc-int"],
+  ["look", "nc-fashion"], ["greeting", "nc-greet"], ["example", "nc-ex"]];
+function ncFill(o, all){
+  var n = 0;
+  NC_FILL.forEach(function(f){
+    var v = o[f[0]]; if (v == null || v === "") return;
+    if (Array.isArray(v)) v = v.join(", ");
+    v = String(v).trim(); if (!v) return;
+    var el = $(f[1]);
+    if (!all && el.value.trim()) return;
+    el.value = v; n++;
+  });
+  ncGrow();
+  return n;
+}
+$("nc-seed-go").onclick = function(){
+  var seed = $("nc-seed").value.trim(), b = this;
+  if (!seed) { toast("Describe them first, in a sentence or two"); $("nc-seed").focus(); return; }
+  if (!useLLM()) { toast("Add a text model key in Settings first"); return; }
+  var all = NC_FILL.some(function(f){ return $(f[1]).value.trim(); }) ? confirm("Replace what is already filled in? Cancel keeps it and fills only the empty fields.") : true;
+  b.disabled = true; b.textContent = "Writing the profile\u2026";
+  var me = (S.profile && S.profile.name) ? S.profile.name : "";
+  completeOnce(REMOTE, [{role: "user", content:
+    "Write a profile for a fictional character in a private texting app, from this note by the person who will text them:\n\"" + seed.slice(0, 900) + "\"\n\n" +
+    "Keep everything the note states. Invent the rest so they are a specific, believable person, not a type: a job or course with details, where they grew up, " +
+    "people in their life, habits, a couple of contradictions, things they dislike. They are an adult, 18 or older; if the note gives no age, choose one that fits." +
+    (me ? " The person texting them is called " + me + "." : "") + "\n\n" +
+    "Reply with one JSON object and nothing else, with these keys:\n" +
+    "name: first and last name\nage: a number\ntagline: 2-4 words, what they are (e.g. \"Barista, grad student\")\nstatus: a short status line in their own voice, lowercase is fine\n" +
+    "relationship: what they are to the person texting them, a few words\n" +
+    "description: 90-140 words, third person: background, daily life, quirks, how they know the person\n" +
+    "personality: 30-50 words of specifics, not a list of adjectives\n" +
+    "style: 25-40 words on how they text: length, punctuation, capitals, emoji or none, pet phrases\n" +
+    "interests: 6-10 specific things, comma separated\n" +
+    "look: 25-40 words on how they dress day to day\n" +
+    "greeting: the first text they would send this person, one or two sentences, as they would type it\n" +
+    "example: four lines of a sample exchange in their voice, each line starting {{user}}: or {{char}}:, separated by \\n"}], 1500, function(err, text){
+      b.disabled = false; b.textContent = "Write the profile";
+      var o = null, m = String(text || "").match(/\{[\s\S]*\}/);
+      try { o = m ? JSON.parse(m[0]) : null; } catch (e) { o = null; }
+      if (err || !o) { toast("Couldn\u2019t write it \u2014 try again"); L("gen", "profile from a description failed: " + (err ? err.message : "no JSON in the reply")); return; }
+      var n = ncFill(o, all);
+      toast(n ? "Profile written \u2014 read it through, then Save" : "Nothing to fill in", 3500);
+    });
+};
+/* a character file made by Export, or a common character card in JSON */
+function charFromFile(o){
+  if (!o || typeof o !== "object") return null;
+  if (o.pocketaiChar && o.ch && o.ch.name) return {full: o};
+  var d = (o.data && typeof o.data === "object") ? o.data : o;
+  if (!d.name) return null;
+  return {form: {name: d.name, description: d.description, personality: d.personality, greeting: d.first_mes, example: d.mes_example,
+    tagline: d.creator_notes && String(d.creator_notes).length < 40 ? d.creator_notes : "", scenario: d.scenario}};
+}
+function newCharId(){ var n = Date.now(); while (getChar("c" + n)) n++; return "c" + n; }
+function charAdopt(src, mems, rename){
+  var ch = JSON.parse(JSON.stringify(src));
+  ch.id = newCharId(); ch.custom = true; ch.edited = true;
+  if (rename) ch.name = rename;
+  ["unread", "fav", "outfit", "fp", "fpast", "owes", "said"].forEach(function(k){ delete ch[k]; });
+  S.chars.push(ch);
+  if (mems && mems.length) S.mems[ch.id] = JSON.parse(JSON.stringify(mems));
+  save();
+  return ch;
+}
+$("nc-import").onclick = function(){ $("nc-import-file").value = ""; $("nc-import-file").click(); };
+$("nc-import-file").onchange = function(){
+  var f = this.files && this.files[0]; if (!f) return;
+  var fr = new FileReader();
+  fr.onload = function(){
+    var o = null; try { o = JSON.parse(String(fr.result)); } catch (e) {}
+    var got = charFromFile(o);
+    if (!got) { toast("That file isn\u2019t a character this app can read"); return; }
+    if (got.full) {
+      var ch = charAdopt(got.full.ch, got.full.mems);
+      NC_SNAP = ncSig(); hide("v-new"); renderHome(); renderContacts(); openProfile(ch.id);
+      toast(ch.name + " imported" + (got.full.mems && got.full.mems.length ? " with " + got.full.mems.length + " memories" : ""), 3500);
+      return;
+    }
+    ncFill(got.form, true);
+    if (got.form.scenario) $("nc-scene").value = String(got.form.scenario);
+    ncGrow(); toast("Filled in from the file \u2014 check it, then Save", 3500);
+  };
+  fr.readAsText(f);
+};
+function saveTextFile(name, text){
+  var url = "data:application/json;base64," + btoa(unescape(encodeURIComponent(text)));
+  if (window.PocketShell && PocketShell.shareMedia) { var r = PocketShell.shareMedia(url, name); if (r !== "ok") toast("Couldn\u2019t share the file"); }
+  else { var a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
 }
 function saveChar(){
-  var name = $("nc-name").value.trim(); if (!name) { $("nc-name").focus(); return; }
+  var name = $("nc-name").value.trim();
+  if (!name) { toast("Give them a name first"); $("nc-name").scrollIntoView({block: "center"}); $("nc-name").focus(); return; }
   var pers = $("nc-pers").value.trim();
   var style = $("nc-style").value.trim();
   var back = $("nc-back").value.trim();
@@ -17988,7 +18171,7 @@ $("q-contacts").oninput = renderContacts;
 $("q-mem").oninput = renderMemHub;
 
 $("scene-pill").onclick = openSceneSheet;
-$("chat-back").onclick = function(){ hide("v-chat"); cur=null; renderHome(); };
+$("chat-back").onclick = function(){ draftKeep(); hide("v-chat"); cur=null; renderHome(); };
 $("chat-contact").onclick = function(){ var c = getConvo(cur); if (!c) return; if (c.grp) openContact(c.id); else openProfile(c.id); };
 $("chat-av").onclick = function(){
   if (!cur) return;
@@ -18111,19 +18294,35 @@ $("pf-calls").onclick = function(){
   $("pf-callcount").textContent = "";
 };
 $("pf-clear").onclick = function(){
-  if (confirm("Clear this chat's history?")) {
-    S.msgs[profId]=[]; delete S.sums[profId]; save(); toast("Chat history cleared");
-    if (cur===profId) renderStream(); renderHome();
-  }
+  clearConvo(profId);
+};
+$("pf-exp").onclick = function(){
+  var ch = getChar(profId); if (!ch) return;
+  var mems = S.mems[profId] || [];
+  saveTextFile(ch.name.replace(/[^\w-]+/g, "_") + ".pocketai.json",
+    JSON.stringify({pocketaiChar: 1, made: new Date().toISOString(), ch: ch, mems: mems}));
+  toast("Exported with reference pictures and " + mems.length + " memories; chats are not included", 4000);
+};
+$("pf-dup").onclick = function(){
+  var ch = getChar(profId); if (!ch) return;
+  var nu = charAdopt(ch, null, ch.name + " (copy)");
+  renderHome(); renderContacts(); openProfile(nu.id); toast("Duplicated \u2014 edit the copy to make it someone new", 3500);
 };
 $("pf-del").onclick = function(){
   var ch = getChar(profId); if (!ch) return;
-  if (confirm("Delete " + ch.name + "? Their chat and memories will be gone for good.")) {
-    S.chars = S.chars.filter(function(x){ return x.id!==profId; });
-    delete S.msgs[profId]; delete S.mems[profId]; delete S.sums[profId]; delete S.scenes[profId]; delete S.lessons[profId]; delete S.guides[profId];
-    S.removed[profId] = true; save();
-    hide("v-prof"); if (cur===profId){ hide("v-chat"); cur=null; }
-    renderHome(); renderContacts(); toast("Deleted");
+  if (confirm("Delete " + ch.name + "? Their chat, memories and pictures go with them. You get a few seconds to undo.")) {
+    var id = profId, was = {at: S.chars.indexOf(ch)};
+    ["msgs", "mems", "sums", "scenes", "lessons", "guides"].forEach(function(k){ was[k] = S[k] && S[k][id]; });
+    S.chars = S.chars.filter(function(x){ return x.id!==id; });
+    delete S.msgs[id]; delete S.mems[id]; delete S.sums[id]; delete S.scenes[id]; delete S.lessons[id]; delete S.guides[id];
+    S.removed[id] = true; save();
+    hide("v-prof"); if (cur===id){ hide("v-chat"); cur=null; }
+    renderHome(); renderContacts();
+    toast(ch.name + " deleted", 12000, "Undo", function(){
+      S.chars.splice(Math.max(0, Math.min(was.at, S.chars.length)), 0, ch);
+      ["msgs", "mems", "sums", "scenes", "lessons", "guides"].forEach(function(k){ if (was[k] !== undefined) S[k][id] = was[k]; });
+      delete S.removed[id]; save(); renderHome(); renderContacts(); toast(ch.name + " is back");
+    });
   }
 };
 
@@ -18165,7 +18364,10 @@ $("rel-back").onclick = function(){ hide("v-rel"); initSettings(); };
 /* the input lives outside #memhub-list, so repainting the list on every
    keystroke does not cost the caret */
 $("q-mem-x").onclick = function(){ $("q-mem").value = ""; renderMemHub(); $("q-mem").focus(); };
-$("new-back").onclick = function(){ hide("v-new"); };
+$("new-back").onclick = function(){
+  if (NC_SNAP && ncSig() !== NC_SNAP && !confirm("Leave without saving? The changes you made here will be lost.")) return;
+  hide("v-new");
+};
 $("nc-create").onclick = saveChar;
 
 
@@ -19043,7 +19245,10 @@ $("prof-new").onclick = function(){
   if (nm !== null) createWorkspace(nm);
 };
 $("set-wipe").onclick = function(){
-  if (confirm("Erase ALL data on this device? Every profile — chats, characters, memories and pictures — will be gone for good.")) eraseEverything();
+  if (!confirm("Erase ALL data on this device? Every profile \u2014 chats, characters, memories, pictures and the backup \u2014 will be gone for good.")) return;
+  var t = prompt("This cannot be undone. Type ERASE to wipe the app.", "");
+  if (t !== null && t.trim().toUpperCase() === "ERASE") eraseEverything();
+  else if (t !== null) toast("Nothing was erased");
 };
 $("set-lock").onclick = openLockSheet;
 $("set-backup").onclick = openBackupSheet;

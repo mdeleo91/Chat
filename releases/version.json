@@ -1,6 +1,6 @@
 {
-  "versionCode": 413,
-  "versionName": "1.0.98",
+  "versionCode": 414,
+  "versionName": "1.0.99",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Safer storage: a backup that keeps earlier copies and a 30-day bin, backup files you can save and restore, and the app now recovers by itself if Android closes its storage."
+  "notes": "Describe a character and have the profile written; import, export and duplicate characters; a failed reply can be retried; drafts are kept per chat; deletes can be undone."
 }
