@@ -1,6 +1,6 @@
 {
-  "versionCode": 410,
-  "versionName": "1.0.95",
+  "versionCode": 411,
+  "versionName": "1.0.96",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "If saved chats can't be read at start-up, the app now shows what is still stored on the device and lets you copy the details, instead of a bare message."
+  "notes": "The screen shown when saved chats can't be read can now save the full log as a file."
 }

@@ -2033,6 +2033,16 @@ function storeLost(why, info, raw){
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function(){ prompt("Copy this:", t); });
     else prompt("Copy this:", t);
   });
+  /* the log is kept apart from the chats and still holds recent memory notes, picture descriptions and prompts:
+     the only record left when the store is empty, and it is trimmed as new entries arrive */
+  btn("Save or share the full log as a file", function(){
+    try {
+      var t = logText([], 0), nm = "pocketai-log-" + new Date().toISOString().slice(0, 10) + ".txt";
+      var url = "data:text/plain;base64," + btoa(unescape(encodeURIComponent(t)));
+      if (window.PocketShell && PocketShell.shareMedia) { var r = PocketShell.shareMedia(url, nm); if (r !== "ok") alert("Couldn't share the log: " + r); }
+      else { var a = document.createElement("a"); a.href = url; a.download = nm; a.click(); }
+    } catch (e) { alert("Couldn't save the log: " + (e && e.message || e)); }
+  });
   if (raw != null) btn("Save a copy of the damaged chat text", function(){
     try {
       var url = "data:text/plain;base64," + btoa(unescape(encodeURIComponent(raw)));
