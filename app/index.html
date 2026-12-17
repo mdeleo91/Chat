@@ -4958,7 +4958,8 @@ function veniceInpaint(img, mask, ch, text){
           throw new Error("Venice HTTP " + r.status + (j && (j.details || j.error) ? " — " + JSON.stringify(j.details || j.error).slice(0, 200) : ""));
         });
         if (r.headers.get("x-venice-is-content-violation") === "true") throw new Error("Venice refused this edit as against its rules");
-        if (body.safe_mode === false && r.headers.get("x-venice-is-blurred") === "true") throw new Error("Venice blurred the edit");
+        if (r.headers.get("x-venice-is-blurred") === "true") throw new Error(body.safe_mode === false ? "Venice blurred the edit"
+          : "Venice blurred this edit because 18+ content is turned off in this app. It was reset with your data: turn it back on under Settings \u203a Services & keys");
         return r.blob();
       })
       .then(function(b){ return loadImg(URL.createObjectURL(b)); })

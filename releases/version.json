@@ -1,6 +1,6 @@
 {
-  "versionCode": 424,
-  "versionName": "1.0.109",
+  "versionCode": 425,
+  "versionName": "1.0.110",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "The log now records what a picture edit sent and what came back."
+  "notes": "A picture edit that Venice blurs is reported with the reason, not shown as a blurry picture."
 }
