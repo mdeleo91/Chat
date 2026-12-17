@@ -1,6 +1,6 @@
 {
-  "versionCode": 418,
-  "versionName": "1.0.103",
+  "versionCode": 419,
+  "versionName": "1.0.104",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "A notification when a character texts while the app is closed, your own reactions and a Reply button on messages, and call fixes: cheaper prompts, a time limit on a stuck reply and a plain message when a call drops."
+  "notes": "Search now looks inside messages, a missing key says so with a button to add it, and deleting a profile is safer."
 }
