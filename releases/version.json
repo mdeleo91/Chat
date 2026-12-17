@@ -1,6 +1,6 @@
 {
-  "versionCode": 408,
-  "versionName": "1.0.93",
+  "versionCode": 409,
+  "versionName": "1.0.94",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters now know the names of the poses you have added and start a picture's description with the pose name when it is one of them, so the right pose is picked far more often. The chat shows 'copying the pose' while such a picture is made."
+  "notes": "Start-up now says when it is still loading your chats and pictures, and shows the error if it cannot finish, instead of an empty chat list."
 }

@@ -17367,7 +17367,32 @@ load();
 applyTheme();
 /* the state is text now; the pictures come from the device store, and
    nothing that shows them runs until they are back */
-textLoad(function(){ inflatePictures(bootState); });
+/* Start-up reads every saved chat and picture before anything is drawn. Until now that wait showed an empty chat
+   list with nothing to say why, and an error in it left the same empty list for good. Now the wait says what it is
+   doing, and a failure says what failed. Nothing is saved while this runs, so an empty list here loses nothing. */
+var BOOT_T0 = Date.now(), BOOT_DONE = false;
+var BOOT_NOTE = setTimeout(function bootNote(){
+  if (BOOT_DONE) return;
+  var el = document.getElementById("boot-note");
+  if (!el) { el = document.createElement("div"); el.id = "boot-note";
+    el.style.cssText = "position:fixed;left:16px;right:16px;top:40%;z-index:9999;padding:16px 18px;border-radius:16px;background:var(--surface,#1b2420);color:var(--ink,#e8efe9);font-size:14px;line-height:1.4;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.35)";
+    document.body.appendChild(el); }
+  var s = Math.round((Date.now() - BOOT_T0) / 1000);
+  el.textContent = s < 20 ? "Loading your chats and pictures\u2026"
+    : "Still loading your chats and pictures (" + s + " s). They are safe on this device; nothing is changed while this runs. If this never finishes, close the app fully and open it again.";
+  BOOT_NOTE = setTimeout(bootNote, 5000);
+}, 1500);
+function bootEnd(){ BOOT_DONE = true; clearTimeout(BOOT_NOTE); var el = document.getElementById("boot-note"); if (el) el.remove(); }
+textLoad(function(){ L("boot", "chats read in " + secs(Date.now() - BOOT_T0)); inflatePictures(function(){
+  L("boot", "pictures read, " + secs(Date.now() - BOOT_T0) + " since start");
+  try { bootState(); bootEnd(); }
+  catch (e) {
+    bootEnd();
+    var why = String(e && e.message || e), at = String(e && e.stack || "").split("\n").slice(1, 3).join(" ").replace(/\s+/g, " ").slice(0, 200);
+    try { L("boot", "start-up stopped by an error: " + why + " " + at, true); } catch (e2) {}
+    alert("The app hit an error while starting and could not show your chats:\n\n" + why + "\n" + at + "\n\nYour chats are still saved on this device. Send this message along so it can be fixed.");
+  }
+}); });
 function bootState(){
 if (!S.seeded) { S.chars = CAST.slice(); S.seeded = true; save(); }
 else {
