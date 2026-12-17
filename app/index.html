@@ -1470,6 +1470,7 @@ div.vpick{justify-content:center}
         <div class="cstat" id="lab-stat">Make and edit their pictures without a chat</div></div>
     </div>
     <div id="lab-body"></div>
+    <input type="file" id="lab-file" accept="image/*" multiple hidden>
   </div>
 
   <!-- ============ NEW / EDIT CHARACTER ============ -->
@@ -11740,8 +11741,10 @@ function renderLab(){
     '<div class="labgo">' + (LAB.busy
       ? '<button class="btn ghost" id="lab-stop">Stop</button><span id="lab-run" style="font-size:13px;color:var(--mist)"></span>'
       : '<button class="btn" id="lab-go">Make the picture</button>') + '</div>' +
+    '<div class="labgo" style="margin-top:0"><button class="lact" id="lab-phone"><span class="msr">image</span>Add from your phone</button>' +
+      '<button class="lact" id="lab-theirs"><span class="msr">person</span>Pick from their photos</button></div>' +
     '<div class="labnote">Made the same way as a picture sent in a chat, with their reference pictures, today\u2019s outfit and your pose sets. ' +
-      'Name a pose from your pose sets in the description to use it. Each picture is kept in ' + esc(ch ? ch.name : "their") + '\u2019s photos.</div>';
+      'Name a pose from your pose sets in the description to use it. Each picture is kept in ' + esc(ch ? ch.name : "their") + '\u2019s photos. A picture you add or pick can be edited here too.</div>';
   var pics = ch ? labPics(ch.id) : [];
   h += pics.length ? '<div class="labgrid">' + pics.map(function(p){
       return '<figure data-pid="' + esc(p.id) + '"><img src="' + p.src + '" alt=""><figcaption>' +
@@ -11754,6 +11757,8 @@ function renderLab(){
   $("lab-kind").querySelectorAll("button").forEach(function(b){ b.onclick = function(){ f.kind = b.dataset.k; save(); renderLab(); }; });
   if ($("lab-mat")) $("lab-mat").querySelectorAll("button").forEach(function(b){ b.onclick = function(){ f.mat = b.dataset.m === "1"; save(); renderLab(); }; });
   if ($("lab-go")) $("lab-go").onclick = labRun;
+  $("lab-phone").onclick = function(){ $("lab-file").value = ""; $("lab-file").click(); };
+  $("lab-theirs").onclick = function(){ labPickSheet(f.ch); };
   if ($("lab-stop")) $("lab-stop").onclick = labStop;
   body.querySelectorAll("figure[data-pid]").forEach(function(el){ el.onclick = function(){ labPicSheet(f.ch, el.dataset.pid); }; });
   labTick();
@@ -11794,24 +11799,54 @@ function labKeep(id, src, lab){
   (S.galSeen = S.galSeen || {})[galSig(src)] = 1;
   if (!save()) { arr.pop(); toast("Couldn\u2019t save that picture: storage is full"); }
 }
+/* a picture that was not made here can be worked on here: from the phone, or one already in their photos */
+function labAddFiles(files){
+  var id = labForm().ch; if (!getChar(id) || !files || !files.length) return;
+  var left = files.length, added = 0;
+  Array.prototype.forEach.call(files, function(fl){
+    readChatPhoto(fl, function(src){
+      if (src) { var n = galOf(id).length; labKeep(id, src, {desc: "Added from your phone", pick: 1}); if (galOf(id).length > n) added++; }
+      if (--left <= 0) { renderLab(); if (added) toast(added + (added === 1 ? " picture added" : " pictures added")); }
+    });
+  });
+}
+function labPickSheet(id){
+  var ch = getChar(id), sh = $("asheet"); if (!ch) return;
+  var rest = galOf(id).filter(function(p){ return !p.lab && p.src && /^data:image\//.test(p.src); })
+    .sort(function(a, b){ return (b.ts || 0) - (a.ts || 0); });
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc(ch.name) + '\u2019s photos</div>' +
+    (rest.length ? '<div class="galgrid" style="max-height:60vh;overflow-y:auto">' + rest.map(function(p){
+      return '<img data-pid="' + esc(p.id) + '" src="' + p.src + '" alt="">'; }).join("") + '</div>'
+    : '<div class="empty" style="padding:22px 30px">Nothing in their photos that isn\u2019t here already.</div>');
+  sh.querySelectorAll("img[data-pid]").forEach(function(el){
+    el.onclick = function(){
+      var p = galOf(id).filter(function(x){ return x.id === el.dataset.pid; })[0];
+      if (p) { p.lab = {desc: "From their photos", pick: 1}; save(); }
+      closeSheet(); renderLab();
+    };
+  });
+  openSheet();
+}
 function labPicSheet(id, pid){
   var ch = getChar(id), p = galOf(id).filter(function(x){ return x.id === pid; })[0], sh = $("asheet");
   if (!ch || !p) return;
   sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc(String(p.lab && p.lab.desc || "").slice(0, 180)) + '</div>' +
     actBtn("view", "image", "Open full screen", "save, share, set as profile picture") +
     actBtn("edit", "edit", "Edit this picture", "brush over a part and say what changes") +
-    actBtn("again", "refresh", "Make it again", "same description, a new picture") +
-    actBtn("use", "content_copy", "Put its description back in the box") +
+    (p.lab.pick ? actBtn("drop", "close", "Take it off this screen", "it stays in their photos")
+      : actBtn("again", "refresh", "Make it again", "same description, a new picture") +
+        actBtn("use", "content_copy", "Put its description back in the box")) +
     actBtn("del", "delete", "Delete", "", "danger");
   sh.querySelectorAll("[data-op]").forEach(function(el){
     el.onclick = function(){
       var op = el.getAttribute("data-op"), f = labForm();
       closeSheet();
       if (op === "view") { openViewer(p.src, {owner: id}); return; }
+      if (op === "drop") { delete p.lab; save(); renderLab(); return; }
       if (op === "edit") {
         setTimeout(function(){
           openInpaint({who: "them", by: id, img: p.src, imgd: p.lab.desc, ts: p.ts}, ch, function(res){
-            labKeep(id, res, {desc: p.lab.desc, sf: p.lab.sf, fr: p.lab.fr, mat: p.lab.mat, edit: 1});
+            labKeep(id, res, {desc: p.lab.desc, sf: p.lab.sf, fr: p.lab.fr, mat: p.lab.mat, edit: 1, pick: p.lab.pick});
             renderLab(); toast("Edit kept as a new picture");
           });
         }, 180);
@@ -19567,6 +19602,7 @@ function poseSetsVal(){
 $("set-poses").onclick = openPoseSheet;
 $("set-lab").onclick = openLab;
 $("lab-back").onclick = function(){ hide("v-lab"); };
+$("lab-file").onchange = function(){ labAddFiles(this.files); };
 $("nc-pose-file").onchange = function(){
   var fs = [].slice.call(this.files || []), id = FOOT_POSE_IMG, st = footPoseStore(); this.value = "";
   if (!id) return;

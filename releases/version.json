@@ -1,6 +1,6 @@
 {
-  "versionCode": 422,
-  "versionName": "1.0.107",
+  "versionCode": 423,
+  "versionName": "1.0.108",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Photo test in Settings: make a character's picture without a chat, then edit it or make it again. Each one is kept in their photos."
+  "notes": "Photo test: add a picture from your phone or pick one from their photos, then edit it."
 }
