@@ -3796,7 +3796,7 @@ function poseByModel(desc, said, cands, cb){
   var done = false, t = setTimeout(function(){ if (!done) { done = true; cb(""); } }, 7000);
   completeOnce(REMOTE, [{role: "user", content:
     "A character is about to send a picture. Its description: \u201c" + String(desc).slice(0, 600) + "\u201d\n" +
-    (said ? "The message it answers: \u201c" + String(said).slice(0, 300) + "\u201d\n" : "") +
+    (said ? "The last messages it answers, oldest first: \u201c" + String(said).slice(0, 500) + "\u201d\n" : "") +
     "\nPoses on file:\n" + cands.map(function(x){ return x.id + " \u2014 " + x.n + ": " + x.t; }).join("\n") + "\n\n" +
     "Reply with the one id whose pose this picture plainly shows, even if it is described in other words, or with the word none. " +
     "Most pictures are none: an ordinary selfie or photo matches no pose."}], 12,
@@ -3812,7 +3812,9 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     var pm = (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text; }).slice(-1)[0];
     var psaid = pm && Date.now() - (pm.ts || 0) < 45 * 6e4 ? pm.text : "";
     if (pc.length && !customPoseAsked(psaid) && !customPoseAsked(desc)) {
-      poseByModel(desc, psaid, pc, function(id){
+      /* the request is often a few messages back: "send me a picture of you licking your toes", then "please", then "yes" */
+      var pback = (S.msgs[cid] || []).filter(function(m){ return m.who === "me" && m.text && Date.now() - (m.ts || 0) < 45 * 6e4; }).slice(-4).map(function(m){ return m.text; }).join(" / ");
+      poseByModel(desc, pback, pc, function(id){
         if (id) L("img", "no pose was named in so many words; the text model matched this picture to \u201c" + pc.filter(function(x){ return x.id === id; })[0].n + "\u201d", true);
         grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverride, id || "none");
       });
