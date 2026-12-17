@@ -1,6 +1,6 @@
 {
-  "versionCode": 421,
-  "versionName": "1.0.106",
+  "versionCode": 422,
+  "versionName": "1.0.107",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Pictures that leave them undressed without saying so (clothes in a pile, an arm across the chest, only a towel) now get the micro bikini too."
+  "notes": "Photo test in Settings: make a character's picture without a chat, then edit it or make it again. Each one is kept in their photos."
 }

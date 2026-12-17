@@ -1112,6 +1112,15 @@ div.vpick{justify-content:center}
     cursor:pointer;font-size:11px;color:var(--mist)}
   .sh-mem .nm{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* ---- gallery ---- */
+  #lab-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
+  #lab-body textarea{width:100%;min-height:96px;background:var(--card2);border:1px solid var(--line);border-radius:10px;color:var(--ink);font:inherit;font-size:14px;padding:9px 10px;resize:vertical}
+  .labgo{display:flex;gap:10px;align-items:center;margin:12px 16px}
+  .labgo .btn{flex:1}
+  .labnote{margin:4px 18px 10px;font-size:12.5px;color:var(--mist);line-height:1.5}
+  .labgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;padding:4px 12px}
+  .labgrid figure{margin:0;background:var(--card);border-radius:12px;overflow:hidden;cursor:pointer}
+  .labgrid img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block}
+  .labgrid figcaption{font-size:11.5px;color:var(--mist);padding:6px 8px 8px;line-height:1.35;max-height:3.9em;overflow:hidden}
   #gal-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding-bottom:calc(16px + env(safe-area-inset-bottom))}
   body.priv .lcard img{display:none}
   body.priv .galgrid img, body.priv .refthumb img{opacity:0}
@@ -1269,6 +1278,8 @@ div.vpick{justify-content:center}
         <button class="srow" id="set-poses"><span class="ic msr">image</span><span class="lbl">Pose sets</span>
           <span class="val" id="set-poses-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <input type="file" accept="image/*" multiple id="nc-pose-file" style="display:none">
+        <button class="srow" id="set-lab"><span class="ic msr">auto_awesome</span><span class="lbl">Photo test</span>
+          <span class="val">make &amp; edit pictures</span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="sechead">STORY TIME</div>
         <button class="srow" id="set-clock"><span class="ic msr">sync</span><span class="lbl">Clock</span>
           <span class="val" id="set-clock-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
@@ -1449,6 +1460,16 @@ div.vpick{justify-content:center}
     </div>
     <input type="file" id="gal-file" accept="image/*" multiple hidden>
     <div id="gal-body"></div>
+  </div>
+
+  <!-- ============ PHOTO TEST ============ -->
+  <div class="view right" id="v-lab">
+    <div class="subhead">
+      <button class="back" id="lab-back"><span class="msr" style="font-size:22px">arrow_back_ios_new</span></button>
+      <div class="cwrap"><div class="cname">Photo test</div>
+        <div class="cstat" id="lab-stat">Make and edit their pictures without a chat</div></div>
+    </div>
+    <div id="lab-body"></div>
   </div>
 
   <!-- ============ NEW / EDIT CHARACTER ============ -->
@@ -4956,7 +4977,7 @@ function veniceInpaint(img, mask, ch, text){
   });
 }
 /* the editor: paint over the area, say what should change, see it, keep it or not */
-function openInpaint(m, c){
+function openInpaint(m, c, done){
   var ch = c.grp ? getChar(m.by) : c;
   if (!m.img || !/^data:image\//.test(m.img)) { toast("This picture can't be edited"); return; }
   if (!veniceReady()) { toast("Add your Venice key under Settings → Services & keys → Picture edits · Venice"); return; }
@@ -5009,6 +5030,7 @@ function openInpaint(m, c){
     m.img = result;
     var x = JSON.parse(JSON.stringify(msgSnapshot(m))); x.img = result;
     m.alts = carried.concat([x]); m.altIdx = carried.length;
+    if (done) { close(); done(result); return; }
     save(); patchMsg(m); renderHome(); close();
     toast("Edit kept — swipe the picture to see the earlier versions");
   };
@@ -11687,6 +11709,128 @@ function openMsgPhoto(msg){
   }
 }
 function picId(){ return "p-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+/* ---- photo test ----
+   The same picture a character would send in a chat, asked for directly: pick who, say what, and it is made
+   through the same steps (their references, what they have on, poses, the same checks). What comes back goes
+   in their photos, marked with the description that made it, and can be edited or made again from here. */
+var LAB = {busy: null, tick: null, run: 0};
+function labForm(){
+  var f = S.labForm = S.labForm || {};
+  if (!f.ch || !getChar(f.ch)) f.ch = (S.chars[0] || {}).id || "";
+  if (["selfie", "front", "photo"].indexOf(f.kind) < 0) f.kind = "selfie";
+  if (!matureActive()) f.mat = false;
+  return f;
+}
+function labPics(id){
+  return galOf(id).filter(function(p){ return p.lab; }).sort(function(a, b){ return (b.ts || 0) - (a.ts || 0); });
+}
+function openLab(){ renderLab(); show("v-lab"); }
+function renderLab(){
+  var f = labForm(), body = $("lab-body"), ch = getChar(f.ch);
+  if (!S.chars.length) { body.innerHTML = '<div class="empty">Create a character first.<br>Their pictures are made from their profile and reference pictures.</div>'; return; }
+  var kinds = [["selfie", "Selfie"], ["front", "Front camera"], ["photo", "Photo"]];
+  var h = '<div class="field"><label>WHO</label><select id="lab-ch">' + S.chars.map(function(c){
+      return '<option value="' + esc(c.id) + '"' + (c.id === f.ch ? " selected" : "") + '>' + esc(c.name || "Unnamed") + '</option>'; }).join("") + '</select></div>' +
+    '<div class="field"><label>KIND OF PICTURE</label><div class="seg" id="lab-kind">' + kinds.map(function(k){
+      return '<button data-k="' + k[0] + '"' + (f.kind === k[0] ? ' class="on"' : "") + '>' + k[1] + '</button>'; }).join("") + '</div></div>' +
+    '<div class="field"><label>WHAT THE PICTURE SHOWS</label>' +
+      '<textarea id="lab-desc" placeholder="Written the way they would describe it: sitting on the sofa at home, hair up, laughing at something off to the side">' + esc(f.desc || "") + '</textarea></div>' +
+    (matureActive() ? '<div class="field"><label>18+</label><div class="seg" id="lab-mat"><button data-m="0"' + (f.mat ? "" : ' class="on"') + '>Off</button>' +
+      '<button data-m="1"' + (f.mat ? ' class="on"' : "") + '>On</button></div></div>' : "") +
+    '<div class="labgo">' + (LAB.busy
+      ? '<button class="btn ghost" id="lab-stop">Stop</button><span id="lab-run" style="font-size:13px;color:var(--mist)"></span>'
+      : '<button class="btn" id="lab-go">Make the picture</button>') + '</div>' +
+    '<div class="labnote">Made the same way as a picture sent in a chat, with their reference pictures, today\u2019s outfit and your pose sets. ' +
+      'Name a pose from your pose sets in the description to use it. Each picture is kept in ' + esc(ch ? ch.name : "their") + '\u2019s photos.</div>';
+  var pics = ch ? labPics(ch.id) : [];
+  h += pics.length ? '<div class="labgrid">' + pics.map(function(p){
+      return '<figure data-pid="' + esc(p.id) + '"><img src="' + p.src + '" alt=""><figcaption>' +
+        (p.lab.edit ? "Edited \u00b7 " : "") + esc(p.lab.desc || "") + '</figcaption></figure>'; }).join("") + '</div>'
+    : '<div class="empty" style="padding:22px 30px">Nothing made here for ' + esc(ch ? ch.name : "them") + ' yet.</div>';
+  body.innerHTML = h;
+  $("lab-ch").onchange = function(){ f.ch = this.value; save(); renderLab(); };
+  $("lab-desc").oninput = function(){ f.desc = this.value; };
+  $("lab-desc").onblur = function(){ save(); };
+  $("lab-kind").querySelectorAll("button").forEach(function(b){ b.onclick = function(){ f.kind = b.dataset.k; save(); renderLab(); }; });
+  if ($("lab-mat")) $("lab-mat").querySelectorAll("button").forEach(function(b){ b.onclick = function(){ f.mat = b.dataset.m === "1"; save(); renderLab(); }; });
+  if ($("lab-go")) $("lab-go").onclick = labRun;
+  if ($("lab-stop")) $("lab-stop").onclick = labStop;
+  body.querySelectorAll("figure[data-pid]").forEach(function(el){ el.onclick = function(){ labPicSheet(f.ch, el.dataset.pid); }; });
+  labTick();
+}
+function labTick(){
+  var el = $("lab-run"); if (!el || !LAB.busy) return;
+  el.textContent = "Painting\u2026 " + fmtMS(Math.floor((Date.now() - LAB.busy.t) / 1000));
+}
+function labStop(){
+  if (!LAB.busy) return;
+  CANCELREQ.lab = 1; LAB.run++; LAB.busy = null; clearInterval(LAB.tick);
+  L("img", "photo test stopped by the user", true); renderLab();
+}
+function labRun(){
+  var f = labForm(), ch = getChar(f.ch), desc = String(f.desc || "").replace(/\s+/g, " ").trim();
+  if (!ch || LAB.busy) return;
+  if (!desc) { toast("Say what the picture shows first"); return; }
+  if (!imagesReady()) { toast("Pictures need an xAI key", 8000, "Add one", openKeySetup); return; }
+  var sf = f.kind === "selfie", fr = f.kind === "front", mat = !!f.mat && matureActive(), run = ++LAB.run, t0 = Date.now();
+  delete CANCELREQ.lab; save();
+  L("img", (ch.name || "character") + " asked for a " + (sf ? "selfie" : fr ? "front-camera photo" : "photo") + (mat ? " (18+)" : "") +
+    " in the photo test: \u201c" + desc + "\u201d", true, 1500);
+  var d = desc;
+  try { d = dressPhoto(ch, desc, sf, fr); } catch (e) { L("img", "couldn't dress the picture: " + (e.message || e), true); }
+  LAB.busy = {t: t0}; clearInterval(LAB.tick); LAB.tick = setInterval(labTick, 1000); renderLab();
+  paintPhoto(d, ch, sf, fr, mat, function(url){
+    if (run !== LAB.run) return;
+    LAB.busy = null; clearInterval(LAB.tick);
+    L("img", "timing: photo " + (url ? "arrived" : "failed") + " " + secs(Date.now() - t0) + " after it was asked for in the photo test", true);
+    if (url) labKeep(ch.id, url, {desc: desc, sf: sf, fr: fr, mat: mat});
+    else toast("The picture didn\u2019t come through \u2014 the log says why", 7000);
+    renderLab();
+  }, "lab");
+}
+function labKeep(id, src, lab){
+  var arr = (S.gal = S.gal || {})[id] = galOf(id).slice();
+  arr.push({id: picId(), src: src, ts: Date.now(), lab: lab});
+  (S.galSeen = S.galSeen || {})[galSig(src)] = 1;
+  if (!save()) { arr.pop(); toast("Couldn\u2019t save that picture: storage is full"); }
+}
+function labPicSheet(id, pid){
+  var ch = getChar(id), p = galOf(id).filter(function(x){ return x.id === pid; })[0], sh = $("asheet");
+  if (!ch || !p) return;
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc(String(p.lab && p.lab.desc || "").slice(0, 180)) + '</div>' +
+    actBtn("view", "image", "Open full screen", "save, share, set as profile picture") +
+    actBtn("edit", "edit", "Edit this picture", "brush over a part and say what changes") +
+    actBtn("again", "refresh", "Make it again", "same description, a new picture") +
+    actBtn("use", "content_copy", "Put its description back in the box") +
+    actBtn("del", "delete", "Delete", "", "danger");
+  sh.querySelectorAll("[data-op]").forEach(function(el){
+    el.onclick = function(){
+      var op = el.getAttribute("data-op"), f = labForm();
+      closeSheet();
+      if (op === "view") { openViewer(p.src, {owner: id}); return; }
+      if (op === "edit") {
+        setTimeout(function(){
+          openInpaint({who: "them", by: id, img: p.src, imgd: p.lab.desc, ts: p.ts}, ch, function(res){
+            labKeep(id, res, {desc: p.lab.desc, sf: p.lab.sf, fr: p.lab.fr, mat: p.lab.mat, edit: 1});
+            renderLab(); toast("Edit kept as a new picture");
+          });
+        }, 180);
+        return;
+      }
+      if (op === "again" || op === "use") {
+        f.desc = p.lab.desc; f.kind = p.lab.sf ? "selfie" : p.lab.fr ? "front" : "photo"; f.mat = !!p.lab.mat && matureActive();
+        save(); renderLab(); if (op === "again") labRun();
+        return;
+      }
+      if (op === "del") {
+        var was = galOf(id).slice();
+        S.gal[id] = was.filter(function(x){ return x.id !== pid; }); save(); renderLab();
+        toast("Picture deleted", 7000, "Undo", function(){ S.gal[id] = was; save(); renderLab(); });
+      }
+    };
+  });
+  openSheet();
+}
 /* the app already has one bottom sheet, with its own scrim, animation and
    row style. This builds into that rather than standing up a second one —
    an earlier pass had its own #sheet and its own .scrim rule, which
@@ -19421,6 +19565,8 @@ function poseSetsVal(){
   var el = $("set-poses-val"); if (el) el.textContent = n ? n + (n === 1 ? " picture" : " pictures") + " in " + k + (k === 1 ? " pose" : " poses") : "Words only";
 }
 $("set-poses").onclick = openPoseSheet;
+$("set-lab").onclick = openLab;
+$("lab-back").onclick = function(){ hide("v-lab"); };
 $("nc-pose-file").onchange = function(){
   var fs = [].slice.call(this.files || []), id = FOOT_POSE_IMG, st = footPoseStore(); this.value = "";
   if (!id) return;
