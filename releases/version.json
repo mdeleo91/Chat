@@ -1,6 +1,6 @@
 {
-  "versionCode": 407,
-  "versionName": "1.0.92",
+  "versionCode": 408,
+  "versionName": "1.0.93",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Pose copies now keep the character's art style and likeness: the style is stated first and last as in every other picture, four of their reference pictures are sent, and only the pose is taken from the example (not its nail colour or look)."
+  "notes": "Characters now know the names of the poses you have added and start a picture's description with the pose name when it is one of them, so the right pose is picked far more often. The chat shows 'copying the pose' while such a picture is made."
 }

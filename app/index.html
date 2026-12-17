@@ -2473,7 +2473,7 @@ function ctxDiff(key, msgs){
   else if (i >= head.length) where = "conversation";
   else {
     /* the stable sections come last in the instructions, in this order */
-    var tail = ["life", "summary", "scene", "you"], at = head.length; where = "profile";
+    var tail = ["life", "summary", "scene", "you", "poses"], at = head.length; where = "profile";
     for (var k = 0; k < tail.length; k++) { at -= parts[tail[k]] || 0; if (i >= at) { where = tail[k]; break; } }
   }
   var kept = Math.round(100 * Math.min(i, was.keep) / was.keep), gap = Date.now() - was.t;
@@ -3251,7 +3251,14 @@ function poseStems(text){
   return (String(text || "").toLowerCase().match(/[a-z]+/g) || []).map(function(w){ return w.replace(/(ing|ed|es|s)$/, "").replace(/([b-df-hj-np-tv-z])\1$/, "$1"); })
     .filter(function(w){ return w.length > 2 && !POSE_STOP.test(w); });
 }
+/* the caption says which pose it is, by name, at its start */
+function poseStated(desc){
+  var d = String(desc || "").replace(/^[\s\u201c"']+/, "").toLowerCase();
+  return footPoses().concat(bodyPoses()).filter(function(x){ return x.custom && d.indexOf(x.n.toLowerCase()) === 0; })
+    .sort(function(a, b){ return b.n.length - a.n.length; })[0] || null;
+}
 function customPoseAsked(text, feetOnly){
+  var named = poseStated(text); if (named && !(feetOnly && (named.face || named.body))) return named;
   var have = poseStems(text), best = null, top = 0;
   footPoses().concat(bodyPoses()).forEach(function(x){
     if (!x.custom || (feetOnly && (x.face || x.body))) return;
@@ -3891,6 +3898,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
   }
   var refs = mine, faces = refs.length, locs = [], locName = "";
   var kind = isSelfie ? "selfie" : isFront ? "front-camera photo" : "photo";
+  var poseCopied = false;
   function run(styleNote){
     var drawn = styleDrawn(styleNote);
     var scene = promptOverride != null ? promptOverride : buildSceneText(desc, ch, isFront && !directed, isMature, styleNote, isSelfie);
@@ -3922,6 +3930,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
           (clothesIn(cap0) || showsNudity(cap0) || !wr ? "" : "They wear " + endStop(wr) + " ") +
           (feetMix ? "Toenails: " + feetNails(ch).text + ". " : "") +
           "The setting and what they wear, never the pose: " + endStop(cap0) + styleTail(styleNote);
+        poseCopied = true;
         L("img", "pose copy: the pose picture first, then " + who.length + " of their pictures, asked for as a plain swap", true);
       }
     }
@@ -3966,7 +3975,7 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
           Object.keys(sent).join("\n— and without the references —\n"), true, 6000);
         cb(null); return;
       }
-      if (cid) setStage(cid, n === 1 ? "painting" : "painting, try " + n + " of " + GROK_TRIES);
+      if (cid) setStage(cid, n === 1 ? (poseCopied ? "copying the pose" : "painting") : "painting, try " + n + " of " + GROK_TRIES);
       attempt(n, useRefsNow);
     }
     function got(n, u){
@@ -5193,6 +5202,13 @@ function sysPrompt(ch, convo){
     sz[name] = (sz[name] || 0) + text.length;
     if (moves) late += text; else p += text;
   }
+  /* The one writing the caption knows best which pose it is. Told the names, it can say so outright, and nothing
+     has to be guessed from "tongue out touching her toenails" afterwards. The list only changes when the pose
+     sets do, so it sits with the parts that hold still. */
+  var myPoses = footPoses().concat(bodyPoses()).filter(function(x){ return x.custom; });
+  if (myPoses.length && imagesReady())
+    part("poses", "Poses that a picture of you can copy exactly: " + myPoses.map(function(x){ return x.n; }).join("; ") + ". When a picture you send is one of these, " +
+      "whether it was asked for or is your own idea, begin its description with that exact name and a colon, then describe the rest as usual. Only when it really is that pose.\n");
   var me = S.profile || {};
   if (me.name) part("you", "The user's name is " + me.name + ".\n");
   if (me.desc && me.on !== false) part("you", "About the user: " + me.desc + "\n");
