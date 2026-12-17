@@ -2026,6 +2026,14 @@ function storeLost(why, info, raw){
   add("div", head, "margin-bottom:10px");
   add("div", "Nothing has been changed or saved over. Don\u2019t clear the app\u2019s storage or uninstall it.", "margin-bottom:10px;opacity:.8");
   add("div", det, "font-size:12px;opacity:.6;margin-bottom:8px;word-break:break-word");
+  var bk = bkFind(id);
+  if (bk) {
+    var rb = btn("Restore from the backup made " + new Date(bk.t).toLocaleString() + " (" + bk.pics.length + " pictures)", function(){
+      var b = this; b.disabled = true; b.textContent = "Putting your chats back\u2026";
+      bkRestore(id, bk, function(t){ b.textContent = t; });
+    });
+    rb.style.background = "var(--acc,#22C55E)"; rb.style.color = "#06140b";
+  } else if (bkOK()) add("div", "No backup copy was found on this phone.", "opacity:.7;margin-top:6px");
   btn("Try again", function(){ location.reload(); });
   btn("Copy the details and storage log", function(){
     var t = det + "\n\n" + logText(["store", "boot"], 0), b = this;
@@ -2096,8 +2104,105 @@ function save(){
   }
   if (r.fresh.length) imgStore(r.fresh);
   else if (ok && IDB_OK) idbSweepLater(r.used);
+  if (ok && !r.fresh.length) bkText(r.json);
   return ok;
 }
+/* ================= backup outside the web store =================
+   Chats and pictures live in the WebView's own storage, which Android may clear or reset on its own; that took
+   everything once. A second copy is kept in the app's private files, which Android does not clear for space:
+   the chat text a couple of minutes after it changes (with the copy before it kept too), and each picture once,
+   when it is stored. Start-up offers that copy when the store comes back empty. */
+function bkOK(){ return !!(window.PocketShell && PocketShell.bkPut && PocketShell.bkGet && PocketShell.bkList); }
+function bkPicName(id){ return "pic-" + String(id).replace(/\//g, "~"); }
+function bkTextName(id){ return "text-" + id + ".json"; }
+var BK_Q = [], BK_T = null, BK_JSON = null, BK_TEXT_T = null, BK_TEXT_AT = 0, BK_FAILS = 0;
+function bkPump(){
+  BK_T = null;
+  var j = BK_Q.shift(); if (!j) return;
+  try { j(); } catch (e) {}
+  BK_T = setTimeout(bkPump, 40);
+}
+function bkQueue(fn){ if (!bkOK()) return; BK_Q.push(fn); if (!BK_T) BK_T = setTimeout(bkPump, 40); }
+function bkFail(what, r){ if (BK_FAILS++ < 5) L("store", "backup: " + what + " not copied: " + r, true); }
+function bkPic(id, url){
+  bkQueue(function(){ var r = PocketShell.bkPut(bkPicName(id), url); if (r !== "ok") bkFail("a picture", r); });
+}
+function bkPicGone(id){ bkQueue(function(){ if (PocketShell.bkDel) PocketShell.bkDel(bkPicName(id)); }); }
+function bkWriteText(){
+  clearTimeout(BK_TEXT_T); BK_TEXT_T = null;
+  if (!bkOK() || TEXT_LOADING || BK_JSON == null) return;
+  var json = BK_JSON; BK_JSON = null; BK_TEXT_AT = Date.now();
+  var r = PocketShell.bkPut(bkTextName(S.activeWorkspace), json);
+  if (r !== "ok") bkFail("the chats", r);
+  else try { localStorage.setItem("chat.bk.at", String(Date.now())); } catch (e) {}
+}
+/* called with what was just saved; written at most every two minutes, and at once when the app is put away */
+function bkText(json){
+  if (!bkOK() || TEXT_LOADING) return;
+  BK_JSON = json;
+  if (BK_TEXT_T) return;
+  BK_TEXT_T = setTimeout(bkWriteText, Math.max(3000, 120000 - (Date.now() - BK_TEXT_AT)));
+}
+document.addEventListener("visibilitychange", function(){ if (document.hidden) bkWriteText(); });
+function bkList(){ try { return JSON.parse(PocketShell.bkList()) || []; } catch (e) { return []; } }
+/* the newest readable copy of a profile's chat text: {json, t} or null */
+function bkFind(id){
+  if (!bkOK()) return null;
+  var list = bkList(), out = null;
+  [bkTextName(id), bkTextName(id) + ".prev"].forEach(function(n){
+    if (out) return;
+    var f = list.filter(function(x){ return x.n === n; })[0]; if (!f) return;
+    var raw = null, o = null;
+    try { raw = PocketShell.bkGet(n); o = JSON.parse(raw); } catch (e) {}
+    if (o && typeof o === "object") out = {json: raw, t: f.t, pics: list.filter(function(x){ return x.n.indexOf("pic-") === 0; }).map(function(x){ return x.n; })};
+  });
+  return out;
+}
+/* put the copy back into the store, pictures a few at a time, then start again */
+function bkRestore(id, bk, say){
+  idbOpen(function(db){
+    if (!db) { alert("The device storage can't be opened, so the backup can't be put back yet."); return; }
+    var tx = db.transaction(IDB_STORE, "readwrite");
+    tx.objectStore(IDB_STORE).put(bk.json, textKey(id));
+    tx.onerror = tx.onabort = function(){ alert("Couldn't put the chats back: " + (tx.error && tx.error.name || "write failed")); };
+    tx.oncomplete = function(){
+      try { localStorage.setItem(wsKey(id), '{"$idb":1}'); } catch (e) {}
+      var i = 0, bad = 0;
+      (function next(){
+        if (i >= bk.pics.length) {
+          L("store", "restored from the backup: chats and " + (bk.pics.length - bad) + " of " + bk.pics.length + " pictures", true);
+          location.reload(); return;
+        }
+        var part = bk.pics.slice(i, i + 6); i += part.length;
+        say("Putting pictures back: " + Math.min(i, bk.pics.length) + " of " + bk.pics.length);
+        var t2 = db.transaction(IDB_STORE, "readwrite"), st = t2.objectStore(IDB_STORE);
+        part.forEach(function(n){
+          var v = null; try { v = PocketShell.bkGet(n); } catch (e) {}
+          if (v) st.put(v, n.slice(4).replace(/~/g, "/")); else bad++;
+        });
+        t2.oncomplete = function(){ setTimeout(next, 0); };
+        t2.onerror = t2.onabort = function(){ bad += part.length; setTimeout(next, 0); };
+      })();
+    };
+  });
+}
+/* once the app is up: copy any picture the backup does not have yet, and say where the backup stands */
+function bkSync(){
+  if (!bkOK()) return;
+  var have = {}, list = bkList(), add = 0;
+  list.forEach(function(x){ have[x.n] = 1; });
+  IMGID.forEach(function(id, pic){ if (!have[bkPicName(id)]) { add++; bkPic(id, pic); } });
+  var txt = list.filter(function(x){ return x.n === bkTextName(S.activeWorkspace); })[0];
+  L("store", "backup: chats " + (txt ? "last copied " + new Date(txt.t).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "not copied yet") +
+    ", " + (list.filter(function(x){ return x.n.indexOf("pic-") === 0; }).length) + " pictures copied" + (add ? ", " + add + " more being copied now" : ""), true);
+  if (!txt) { BK_JSON = slimJSON().json; BK_TEXT_T = setTimeout(bkWriteText, 3000); }
+}
+function bkBrief(){
+  if (!bkOK()) return "";
+  var at = 0; try { at = +localStorage.getItem("chat.bk.at") || 0; } catch (e) {}
+  return " · backup " + (at ? "last made " + new Date(at).toLocaleString() : "not made yet");
+}
+
 /* ================= picture store =================
    localStorage is a 5–10MB pocket, and every chat photo, gallery picture,
    reference photo and pose thumbnail used to live in it as text — a few
@@ -2153,7 +2258,7 @@ function imgStore(entries){
     var tx = db.transaction(IDB_STORE, "readwrite"), st = tx.objectStore(IDB_STORE);
     entries.forEach(function(e){ st.put(e[1], e[0]); });
     tx.oncomplete = function(){
-      entries.forEach(function(e){ delete IMGPEND[e[0]]; });
+      entries.forEach(function(e){ delete IMGPEND[e[0]]; bkPic(e[0], e[1]); });
       /* now that they are on the device, write the text without them */
       save();
     };
@@ -2191,7 +2296,7 @@ function inflatePictures(cb){
         if (picMine(c.key, prefix)) all[c.key] = c.value;
         c.continue(); return;
       }
-      var missing = 0, found = 0;
+      var missing = 0, found = 0, back = [];
       (function walk(o){
         if (!o || typeof o !== "object") return;
         Object.keys(o).forEach(function(k){
@@ -2199,6 +2304,10 @@ function inflatePictures(cb){
           if (typeof v === "string") {
             if (v.slice(0, 4) === "idb:") {
               var pic = all[v.slice(4)];
+              if (!pic && bkOK()) {
+                try { pic = PocketShell.bkGet(bkPicName(v.slice(4))); } catch (e) { pic = null; }
+                if (pic) { all[v.slice(4)] = pic; back.push([v.slice(4), pic]); }
+              }
               if (pic) { o[k] = pic; IMGID.set(pic, v.slice(4)); found++; }
               else { o[k] = ""; missing++; }
             }
@@ -2209,7 +2318,12 @@ function inflatePictures(cb){
       var stray = Object.keys(all).filter(function(id){ return all[id] === null; }).length;
       L("store", "pictures: " + found + " loaded from device storage" +
         (missing ? ", " + missing + " MISSING (reference without a picture)" : "") +
-        (stray ? ", " + stray + " unreferenced (swept)" : ""), true);
+        (stray ? ", " + stray + " unreferenced (swept)" : "") +
+        (back.length ? ", " + back.length + " brought back from the backup" : ""), true);
+      if (back.length) idbOpen(function(db2){
+        if (!db2) return;
+        try { var tb = db2.transaction(IDB_STORE, "readwrite"), sb = tb.objectStore(IDB_STORE); back.forEach(function(e){ sb.put(e[1], e[0]); }); } catch (e) {}
+      });
       if (stray) idbSweepLater(null);
       cb();
     };
@@ -2234,7 +2348,7 @@ function idbSweepLater(used){
         var gone = 0;
         (req.result || []).forEach(function(id){
           if (!picMine(id, prefix)) return;   // never touch another profile's pictures
-          if (!used[id] && !IMGPEND[id]) { st.delete(id); gone++; }
+          if (!used[id] && !IMGPEND[id]) { st.delete(id); bkPicGone(id); gone++; }
         });
         if (gone) {
           IMGID.forEach(function(id, pic){ if (picMine(id, prefix) && !used[id] && !IMGPEND[id]) IMGID.delete(pic); });
@@ -2263,13 +2377,13 @@ function storageBrief(){
   return "Storage: text " + Math.round(text / 1024) + "KB in localStorage (this profile) · " + pics +
     " picture" + (pics === 1 ? "" : "s") + ", " + (bytes * 0.75 / 1048576).toFixed(1) +
     "MB in device storage" + (IDB_OK === false ? " (unavailable here — pictures stay in localStorage)" : "") +
-    (((S.workspaces || []).length > 1) ? " · " + S.workspaces.length + " profiles on this device" : "");
+    (((S.workspaces || []).length > 1) ? " · " + S.workspaces.length + " profiles on this device" : "") + bkBrief();
 }
 function storageBriefBig(){
   var pics = 0, bytes = 0;
   IMGID.forEach(function(id, pic){ pics++; bytes += pic.length; });
   return "Storage: text " + (TEXT_LEN / 1048576).toFixed(1) + "MB in device storage (moved there when the small store filled) · " +
-    pics + " picture" + (pics === 1 ? "" : "s") + ", " + (bytes * 0.75 / 1048576).toFixed(1) + "MB · " + sizeBrief();
+    pics + " picture" + (pics === 1 ? "" : "s") + ", " + (bytes * 0.75 / 1048576).toFixed(1) + "MB" + bkBrief() + " · " + sizeBrief();
 }
 
 /* ================= theming ================= */
@@ -17460,7 +17574,7 @@ var BOOT_NOTE = setTimeout(function bootNote(){
 function bootEnd(){ BOOT_DONE = true; clearTimeout(BOOT_NOTE); var el = document.getElementById("boot-note"); if (el) el.remove(); }
 textLoad(function(){ L("boot", "chats read in " + secs(Date.now() - BOOT_T0)); inflatePictures(function(){
   L("boot", "pictures read, " + secs(Date.now() - BOOT_T0) + " since start");
-  try { bootState(); bootEnd(); }
+  try { bootState(); bootEnd(); setTimeout(bkSync, 8000); }
   catch (e) {
     bootEnd();
     var why = String(e && e.message || e), at = String(e && e.stack || "").split("\n").slice(1, 3).join(" ").replace(/\s+/g, " ").slice(0, 200);

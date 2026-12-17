@@ -199,6 +199,62 @@ public class MainActivity extends Activity {
         }
 
         /**
+         * Backup. A second copy of chats and pictures in the app's private
+         * files: the WebView's own storage can be cleared or reset by the
+         * system, and these files are not. Names are flattened to one folder.
+         */
+        private File bkFile(String name) {
+            File d = new File(getFilesDir(), "backup");
+            d.mkdirs();
+            return new File(d, name.replaceAll("[^A-Za-z0-9._~-]", "_"));
+        }
+        @JavascriptInterface
+        public String bkPut(String name, String data) {
+            try {
+                File f = bkFile(name), tmp = bkFile(name + ".tmp");
+                FileOutputStream os = new FileOutputStream(tmp);
+                try { os.write(data.getBytes("UTF-8")); os.getFD().sync(); } finally { os.close(); }
+                if (f.exists()) {
+                    if (name.startsWith("text-")) { File prev = bkFile(name + ".prev"); prev.delete(); f.renameTo(prev); }
+                    else f.delete();
+                }
+                return tmp.renameTo(f) ? "ok" : "err:could not replace the file";
+            } catch (Throwable e) {
+                return "err:" + e.getClass().getSimpleName() + ": " + e.getMessage();
+            }
+        }
+        @JavascriptInterface
+        public String bkGet(String name) {
+            try {
+                File f = bkFile(name);
+                if (!f.exists()) return null;
+                byte[] buf = new byte[(int) f.length()];
+                java.io.FileInputStream in = new java.io.FileInputStream(f);
+                try { int n = 0; while (n < buf.length) { int r = in.read(buf, n, buf.length - n); if (r < 0) break; n += r; } }
+                finally { in.close(); }
+                return new String(buf, "UTF-8");
+            } catch (Throwable e) {
+                return null;
+            }
+        }
+        @JavascriptInterface
+        public String bkList() {
+            StringBuilder sb = new StringBuilder("[");
+            File[] fs = new File(getFilesDir(), "backup").listFiles();
+            if (fs != null) for (File f : fs) {
+                if (f.getName().endsWith(".tmp")) continue;
+                if (sb.length() > 1) sb.append(',');
+                sb.append("{\"n\":\"").append(f.getName()).append("\",\"s\":").append(f.length())
+                  .append(",\"t\":").append(f.lastModified()).append('}');
+            }
+            return sb.append(']').toString();
+        }
+        @JavascriptInterface
+        public void bkDel(String name) {
+            try { bkFile(name).delete(); } catch (Throwable ignored) { }
+        }
+
+        /**
          * App lock. secure(true) keeps the app out of screenshots and blanks
          * its card in the recent-apps list, so a locked app shows nothing.
          */

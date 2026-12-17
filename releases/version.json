@@ -1,6 +1,6 @@
 {
-  "versionCode": 411,
-  "versionName": "1.0.96",
+  "versionCode": 412,
+  "versionName": "1.0.97",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "The screen shown when saved chats can't be read can now save the full log as a file."
+  "notes": "Automatic backup: chats and pictures are now also copied to the app's own files, and the app offers to restore them if its storage is ever emptied."
 }
