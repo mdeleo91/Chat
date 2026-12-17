@@ -5417,7 +5417,7 @@ async function remoteGenerate(messages, onDelta, cid){
     var finishReason = "", sawReasoning = false;
     function noteFinish(j){
       var c0 = j && j.choices && j.choices[0];
-      if (c0 && c0.finish_reason) finishReason = String(c0.finish_reason);
+      if (c0 && c0.finish_reason) { finishReason = String(c0.finish_reason); GEN_FINISH = finishReason; }
     }
     function fromChoice(j){
       var c = j && j.choices && j.choices[0];
@@ -5494,7 +5494,15 @@ function ensureEngine(cb){
    the parts that never change (who the character is) go before the parts
    that do (summary, memories). A change invalidates the cache only from
    the point it occurs. */
-var SYS_LATE = "";
+var SYS_LATE = "", GEN_FINISH = "";
+/* a reply that ran into its length limit stops mid-sentence; end it at the last finished one */
+function trimCut(t){
+  if (/\[[^\]]*$/.test(t)) return t;            // an open tag is dealt with by its own code
+  var m = t.match(/^[\s\S]*[.!?\u2026)"\u201d*~][\s]*(?=\S)/);
+  if (/[.!?\u2026)"\u201d*~]\s*$/.test(t)) return t;
+  if (m && m[0].trim().length >= 6) return m[0].trim();
+  return t;
+}
 function sysPrompt(ch, convo){
   var p = "You are " + ch.name + ", " + (fill(ch.tag, ch) || "someone close to " + userPoss().replace(/'s$/, "")) + ". You are a person in " +
     userPoss() + " life, with a life of your own — not an assistant.\n";
@@ -5694,6 +5702,7 @@ function sysPrompt(ch, convo){
     part("summary", "Summary of the conversation before the messages below:\n" + sm.text + "\n");
   part("life", lifeBlock(ch));
   part("routine", routineBlock(ch, convo), 1);
+  part("feeling", feelBlock(ch), 1);
   part("wearing", wearingBlock(ch) + nailsBlock(ch), 1);
   if (!(convo && effectiveMode(convo, ch) === "person")) part("place", placeBlock(ch), 1);
   var mb = memoryBlocks(ch, convo);
@@ -6013,13 +6022,25 @@ function memDay(ymdStr){
   return STORY_DAYS[d.getDay()].slice(0, 3) + " " + d.getDate() + " " + STORY_MONTHS[d.getMonth()].slice(0, 3);
 }
 /* everything the character remembers, as prompt text — one block per kind */
+/* how the last conversation left them feeling about the user. It fades: a mood from last night colours this
+   morning, one from a week ago has passed. */
+function feelBlock(ch){
+  var f = ch && ch.feelU; if (!f || !f.t) return "";
+  var age = storyNow() - f.at;
+  if (age < 0 || age > 4 * 864e5) return "";
+  return "How you were left feeling about " + userName() + " " + storyWhen(f.at) + ": " + f.t +
+    (age > 864e5 ? " It has had time to settle, so it is fainter now." : " It still colours how you talk to them, without you announcing it.") + "\n";
+}
 function memoryBlocks(ch, convo){
   var out = {mems: "", self: "", diary: "", todo: ""};
   var mems = pickMemories(ch, convo);
   if (mems.length) {
     out.mems = "Things you remember about the user (the date is when you learned it — if two " +
       "disagree, the newer one is true):\n";
-    mems.forEach(function(m){ out.mems += "- " + m.text + (m.st ? " (" + memDate(m.st) + ")" : "") + "\n"; });
+    var others = convo && convo.grp;
+    mems.forEach(function(m){ out.mems += "- " + m.text + (m.st ? " (" + memDate(m.st) + ")" : "") +
+      (others && m.sec === 2 ? " [told to you in confidence: not something you say in front of the others here]"
+        : others && m.sec === 1 ? " [personal: not yours to bring up in front of the others here]" : "") + "\n"; });
   }
   var self = pickFrom(memsOfKind(ch, "self"), convo, 8, 8, SELF_SEND);
   if (self.length) {
@@ -6056,6 +6077,17 @@ function memoryBlocks(ch, convo){
 var HIST_CAP = 48, EVICT_CHUNK = 20, HIST_HARD = 72;
 /* worth a dated line: the first thing in view when it is not from just now,
    a new day, or a break of three hours or more */
+function gapWords(ms){
+  var m = Math.round(ms / 6e4);
+  if (m < 90) return "about " + (m < 50 ? "half an hour" : "an hour");
+  var h = Math.round(m / 60);
+  if (h < 20) return h + " hours";
+  var d = Math.round(h / 24);
+  if (d <= 1) return "a day";
+  if (d < 12) return d + " days";
+  if (d < 45) return Math.round(d / 7) + " weeks";
+  return "about " + Math.round(d / 30) + " months";
+}
 function gapWorthSaying(prev, st){
   if (!st) return false;
   if (!prev) return storyNow() - st > 3 * 36e5;
@@ -6113,7 +6145,7 @@ function buildMessages(ch, convo, nudge){
       if (!prevSt || gapWorthSaying(prevSt, gst)) {
         add("user", "[" + (texting ? charStampFull(ch, gst) : storyStampFull(gst)) + " \u2014 " +
           (!prevSt ? "what follows was said then"
-            : "time has passed since the lines above; what follows was said " + (gst === lastGap ? storyWhen(gst) : "then")) + "]");
+            : gapWords(gst - prevSt) + " after the lines above" + (gst === lastGap ? "; what follows was said " + storyWhen(gst) : "")) + "]");
         gaps++;
       }
       prevSt = gst;
@@ -6180,31 +6212,35 @@ function buildMessages(ch, convo, nudge){
       "note: that is where you are coming from now. This chat's earlier messages are older " +
       "than it, so continue from there, not from where this chat left off.";
   if (person) {
-    if (len.k !== "long") last = "Before you answer, check the length. " + len.scene + " — no more. ";
+    if (len.k !== "long") last = "Length: " + len.scene + ". ";
   } else {
-    last = "Before you answer: this is a text message, not a scene. Type words only — " +
-      "no actions, nothing in *asterisks*, no narration, no stage directions. " +
-      (len.k !== "long" ? len.text + " — no more. " : "");
+    last = "You are texting: plain typed words, the way you type on your phone. " +
+      (len.k !== "long" ? "Length: usually " + len.text + ", and it varies the way real texts do \u2014 sometimes only a few words, " +
+        "now and then a little more when you have something to say. " : "");
   }
   /* the clock goes here for the same reason the length does: read once near
      the top of a long prompt it gets approximated, and a character glancing
-     at the microwave invents 2:34 when the story says 2:32 */
-  msgs.push({role: "system", content:
+     at the microwave invents 2:34 when the story says 2:32.
+     It used to come with a quoted example of what not to write, and the example was what got written: a
+     sentence the model has just read is the likeliest sentence for it to produce. So the time is stated once,
+     plainly, with what to do and no specimen of what not to. */
+  var closing = {role: "system", content:
     (lateSys ? "Where things stand for you at this moment, and what you remember. It is current, and it is as much a part of " +
       "who you are as everything you were told before the conversation:\n" + lateSys + "\n\n" : "") +
     (nowCall ? nowCall.replace(/^\n+/, "") + "\n\n" : "") +
-    (last ? last + "Earlier messages here may be longer than that, or written as a scene " +
-      "with actions in asterisks — they are not the example. Follow this instruction, not " +
-      "the history. " : "") +
-    "It is " + (effectiveMode(convo, ch) === "person" ? storyStampFull() : charStampFull(ch)) + " right now. Any time you name — reading a clock, saying " +
-    "how late it is, how long you have waited — must match that exactly. Do not invent a " +
-    "different one. The time, the day and what you are doing are things you simply know, as background: " + userName() +
-    " knows what time and day it is too, so you do not announce them. Mention them only when they are the point \u2014 you are " +
-    "about to be late, you cannot talk right now, or you were asked. Never build a reply on reciting them back as a tease, " +
-    "as in \u201cYou\u2019re really doing this at 11 AM on a Friday while I\u2019m in class?\u201d: no naming the hour and the day " +
-    "together, and no \u201cwhile I\u2019m \u2026\u201d tacked on. React to what was said, in your own words." + (gaps ? " The bracketed dated lines in the transcript say when each part of it was " +
+    (last ? last + "Earlier messages here may be longer than that or written as a scene; go by this, not by them. " : "") +
+    "It is " + (effectiveMode(convo, ch) === "person" ? storyStampFull() : charStampFull(ch)) + " right now; if you name a time, it matches that. " +
+    "You and " + userName() + " both know the time and the day, and what you are in the middle of is just background, " +
+    "so those come up only when they are the point: you are about to be late, you cannot talk, or you were asked. " +
+    "Answer what " + userName() + " actually said, in your own words." + (gaps ? " The bracketed dated lines in the transcript say when each part of it was " +
       "said. Go by them when you refer back: something from days ago is not \u201clast night\u201d, and " +
-      "something from this morning already happened today. How long ago each one was is the difference between its date and the time it is right now." : "") + sinceHere});
+      "something from this morning already happened today." : "") + sinceHere};
+  /* the newest thing in the prompt is what gets answered. With these notes after the user's message, the
+     notes were what got answered; they go just before it, so the message itself is last. */
+  var tail = msgs[msgs.length - 1];
+  if (msgs.length > 2 && tail.role === "user" && msgs[msgs.length - 2].role === "assistant" && !nudge)
+    msgs.splice(msgs.length - 1, 0, closing);
+  else msgs.push(closing);
   return msgs;
 }
 /* ---- rolling summary of evicted history ---- */
@@ -7401,12 +7437,16 @@ function routineBlock(ch, convo){
           "as if you had all the time in the world. ";
     }
   }
-  if (r.mood === "absorbed")
+  var toldIt = ch.told && ch.told.key === r.key && ch.told.n >= 1;
+  if (toldIt)
+    p += (r.mood === "absorbed" || r.state === "busy" ? "You are mid-activity, so your texts run shorter. " : "") +
+      userName() + " already knows this is what you are doing, so it does not need saying again. ";
+  else if (r.mood === "absorbed")
     p += "You're into it and only half paying attention to your phone — replies come a little " +
-      "slower and more distracted, and you might mention what you're in the middle of. ";
+      "slower and more distracted. ";
   else if (r.state === "busy")
-    p += "You're in the middle of it — text back the way someone does mid-activity: shorter, " +
-      "maybe mentioning what you're doing or that you'll be free later. ";
+    p += "You're in the middle of it — text back the way someone does mid-activity: shorter. " +
+      "It can come up once if it explains a short answer. ";
   else if (r.state === "asleep")
     p += "You were asleep and the phone woke you — groggy, short, and it's fine to say you're " +
       "going back to sleep. ";
@@ -7716,8 +7756,10 @@ async function runGeneration(convo, ch, nudge, done){
     var msgs = buildMessagesAsOf(ch, convo, nudge);
     ctxLog(ch, msgs);
     try { ctxDiff(ch.id + ":" + convo.id, msgs); } catch (e) {}
+    GEN_FINISH = "";
     await remoteGenerate(msgs, onDelta, convo.id);
     txt = visible(txt).trim();
+    if (GEN_FINISH === "length") { var cut0 = trimCut(txt); if (cut0 !== txt) { L("gen", ch.name + "'s reply hit the length limit; ended at the last full sentence", true); txt = cut0; } }
     /* the character may have decided to look something up first */
     var searchHits = [];
     var sq = txt.match(/\[search:\s*([^\]\n]{2,200})\]?/i);
@@ -7872,6 +7914,7 @@ async function runGeneration(convo, ch, nudge, done){
       else { convo.unread = (convo.unread||0)+1; save(); }
       renderHome();
     } else if (liveEl) liveEl.remove();
+    try { var rT = routineNow(ch); if (rT && rT.key) { if (!ch.told || ch.told.key !== rT.key) ch.told = {key: rT.key, n: 0}; ch.told.n++; } } catch (e) {}
     scheduleSummarize(convo);
     scheduleMemory(convo, ch);
     try {
@@ -8105,6 +8148,10 @@ function applyMemoryPass(ch, convo, r, shown, open0, from, today, at){
      stamped with when it happened rather than with now */
   var arr = S.mems[ch.id] = S.mems[ch.id] || [], notes = [], made = 0;
   var stamp = at ? {st: at} : null;
+  if (!at && typeof r.feeling === "string" && r.feeling.trim().length > 6) {
+    ch.feelU = {t: r.feeling.trim().slice(0, 220), at: storyNow()};
+    L("mem", ch.name + " is left feeling: " + ch.feelU.t, true);
+  }
   function ex(o){ if (at) { o = o || {}; o.st = at; } return o; }
   /* 1. facts this exchange made untrue — never a pinned one (the user put
      that there), and never more than a few at once: a pass that wants to
@@ -8246,6 +8293,9 @@ function memPassPrompt(ch, o){
       "\"today\": one plain past-tense sentence from " + ch.name + "'s side about anything notable that " +
       "happened between them in this exchange — an event, a decision, an argument, a first, real " +
       "news. \"\" if it was ordinary chat.\n" +
+      (o.old ? "" : "\"feeling\": one short sentence from " + ch.name + "'s side on how they are left feeling toward " + userName() +
+        " after this exchange, and why, when it would still colour the next conversation: hurt, closer, annoyed, missing them, " +
+        "embarrassed, proud of them (\"Still a bit stung that he cancelled, though the call helped\"). \"\" when it was ordinary chat.\n") +
       (memOthers(ch) ? "\"shared\": things that happened in this exchange while " + ch.name + " was physically WITH one of these people, who " +
         "have memories of their own: " + memOthers(ch) + ". Each is {\"who\": that person's name exactly as listed, \"what\": one plain " +
         "past-tense sentence written from THAT person's side, naming " + ch.name.split(/\s+/)[0] + ", about what they saw happen or took part in " +
@@ -9033,7 +9083,10 @@ function storyWhen(st){
   var part = storyPart(then.getHours());
   if (days <= 0) {
     var mins = Math.round((nowT - st) / 6e4);
-    if (mins < 45) return "a few minutes ago";
+    if (mins < 3) return "just now";
+    if (mins < 20) return "a few minutes ago";
+    if (mins < 40) return "about half an hour ago";
+    if (mins < 80) return "about an hour ago";
     if (mins < 150) return "a couple of hours ago";
     return "earlier " + (part === "night" ? "tonight" : "this " + part);
   }
@@ -14113,6 +14166,19 @@ function reachPicsLeft(){
   if (r.day !== day) { r.day = day; r.sent = 0; }
   return r.cap ? Math.max(0, r.cap - (r.sent || 0)) : 99;
 }
+/* their last message said they would get back to you: when that falls due. Null when it said no such thing. */
+function saidLater(c, m, now){
+  var t = String(m.text || "");
+  if (c.laterDone === m.ts || !m.ts) return null;
+  if (!/\b(i'?ll|i will|i'?m gonna|gonna|going to|let me)\b[^.!?\n]{0,40}\b(text|message|msg|call|ring|tell|let you know|update|hit you up|write|talk)\b/i.test(t)) return null;
+  if (!/\b(after|when|once|later|tonight|tomorrow|in a (bit|few|minute|sec)|soon|as soon as|on my (break|lunch)|before bed)\b/i.test(t)) return null;
+  var wait = /\btomorrow\b/i.test(t) ? (14 + (m.ts % 5)) * 36e5 : /\btonight|before bed\b/i.test(t) ? (3 + (m.ts % 3)) * 36e5
+    : /\bin a (bit|few|minute|sec)|soon\b/i.test(t) ? (15 + (m.ts % 25)) * 6e4 : (50 + (m.ts % 80)) * 6e4;
+  if (now - m.ts > 3 * 864e5) return null;                         // too old to be picking up now
+  var due = now - m.ts >= wait;
+  if (due) { try { if (routineNow(c).state === "asleep") due = false; } catch (e) {} }
+  return {due: due};
+}
 function reachNote(ch, kind, t, promise){
   var u = userName(), doing = "", busy = false; try { var rn = routineNow(ch, t); doing = rn.doing || ""; busy = rn.state === "busy"; } catch (e) {}
   var p = "[" + u + " has not texted you since your last message. You are texting them first, on your own" +
@@ -14382,6 +14448,7 @@ function reachDecide(c, x, allowed, cb){
     "Character: " + c.name + (c.age ? ", " + c.age : "") + (c.tag ? ", " + fill(c.tag, c) : "") + ".\n" +
     (c.rel ? "To " + u + " they are: " + c.rel + ".\n" : "") +
     (c.pers ? "Personality: " + String(fill(c.pers, c)).slice(0, 500) + "\n" : "") +
+    (c.feelU && c.feelU.t && storyNow() - c.feelU.at < 4 * 864e5 ? "How " + first + " was left feeling after they last talked: " + c.feelU.t + "\n" : "") +
     "\nTheir most recent messages:\n" + tail + "\n\n" +
     "Now: it is " + storyClock(x.t) + (doing ? " and " + first + " is " + doing : "") + ". " + u + " has not written since.\n" +
     (x.promise ? first + " said: “" + String(x.promise.text).slice(0, 200) + "” and has not sent it yet. " + first +
@@ -14433,15 +14500,23 @@ function reachTick(){
       if (canPic && now >= k.at) plan.push({c: c, t: live ? Math.min(k.at, now) : storyNow(), promise: {id: k.id, ts: k.ts, st: k.st, text: k.text, feet: k.feet}});
       return;
     }
-    if (!away || c.owed) return;
+    if (c.owed) return;
     var last = null;
     for (var i = arr.length - 1; i >= 0; i--) if (arr[i].who === "me" || arr[i].who === "them") { last = arr[i]; break; }
-    if (!last || last.who === "me") return;                         // they owe an answer: that is not texting first
+    /* a reaction is an answer: a thumbs-up on your last message does not leave them owing a reply for ever */
+    if (!last || (last.who === "me" && !(last.react && last.rby))) return;   // they owe an answer: that is not texting first
+    /* "I'll text you after class" is a promise like any other, and it is kept */
+    var sl = last.who === "them" ? saidLater(c, last, now) : null;
+    if (sl) { if (sl.due) plan.push({c: c, t: live ? now : storyNow(), said: {text: last.text, ts: last.ts}}); return; }
+    /* with the app open they can still text first, in a chat you are not looking at that has been quiet a while */
+    var openIdle = !away;
+    if (openIdle && (cur === c.id || now - (last.ts || 0) < 2 * 36e5 || now - (c.reachAt || 0) < 3 * 36e5)) return;
+    if (openIdle) { try { if (routineNow(c).state === "asleep") return; } catch (e) { return; } }
     /* two unanswered in a row and they stop, the way a person would */
     if (arr.some(function(m){ return m.who === "me" && (m.ts || 0) > (c.reachAt || 0); })) c.reachUn = 0;
     if ((c.reachUn || 0) >= 2) return;
-    if (Math.random() > 1 - Math.exp(-hours / REACH_EVERY[r.rate])) return;
-    var t = live ? reachMoment(c, from, to) : storyNow();
+    if (Math.random() > 1 - Math.exp(-(openIdle ? 1 / 60 : hours) / REACH_EVERY[r.rate])) return;
+    var t = openIdle ? (live ? now : storyNow()) : live ? reachMoment(c, from, to) : storyNow();
     if (t) plan.push({c: c, t: t});
   });
   if (away) r.seen = now;
@@ -14457,6 +14532,7 @@ function reachTick(){
       x.kind = x.promise.paint || x.promise.feet ? "feet" : "selfie"; x.why = x.promise.paint ? "painting their toenails" : "";
       go.push(x); if (--left === 0) deliver(); return;
     }
+    if (x.said) { x.kind = "text"; x.why = "said they would"; go.push(x); if (--left === 0) deliver(); return; }
     /* a picture that was promised is not held back by the day's limit */
     var allowed = ["TEXT"];
     if (canPic && (x.promise || picsOpen > 0)) { allowed.push("SELFIE"); if (r.feet) allowed.push("FEET"); }
@@ -14486,8 +14562,9 @@ function reachTick(){
       if (x.promise && x.promise.paint) { c.feet.paintPicDone = Date.now(); delete c.feet.paintPic; }
       else if (x.promise) (c.owes || []).forEach(function(k){ if (k.id === x.promise.id) { k.sentAt = Date.now(); k.tries = (k.tries || 0) + 1; } });
       else { c.reachUn = (c.reachUn || 0) + 1; c.reachAt = now; }
+      if (x.said) c.laterDone = x.said.ts;
       if (back) ASOF[c.id] = x.t;
-      aiDeliver(c, c, null, reachNote(c, x.kind, x.t, x.promise));
+      aiDeliver(c, c, null, reachNote(c, x.kind, x.t, x.promise || x.said));
       if (back) backdateReply(c, n0, x.t);
     });
     save();

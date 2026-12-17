@@ -1,6 +1,6 @@
 {
-  "versionCode": 414,
-  "versionName": "1.0.99",
+  "versionCode": 415,
+  "versionName": "1.0.100",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Describe a character and have the profile written; import, export and duplicate characters; a failed reply can be retried; drafts are kept per chat; deletes can be undone."
+  "notes": "More natural texting: no more reciting the time and day, varied reply length, feelings carry over between conversations, promised texts are kept, and they can text first while the app is open."
 }
