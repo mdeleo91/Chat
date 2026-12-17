@@ -108,7 +108,7 @@ const { chromium } = require("playwright");
       if (i === 45) ch.events.push({ id: "e1", title: "dentist appointment", date: iso(storyNow() + 864e5), from: "10:00", to: "11:00", state: "busy", yearly: false });
       pushMsg(id, who, text, id);
       rollLife(ch);
-      if (who === "me") { scheduleMemory(convo, ch); scheduleSummarize(convo); await flush(); }
+      if (who === "me") { scheduleMemory(convo, ch, i % 4 === 2); scheduleSummarize(convo); await flush(); }
       if (i === 100) midThreadOpen = memoryBlocks(ch, convo).todo.includes("lasagne");
     }
     await flush();

@@ -2936,7 +2936,8 @@ function spendCtxAdd(cid, sys, hist, turns, parts){
 var CTX_LAST = {};
 function ctxDiff(key, msgs){
   var flat = function(m){ return m.role + ":" + (typeof m.content === "string" ? m.content : JSON.stringify(m.content)) + "\n"; };
-  var head = flat(msgs[0]), mid = msgs.slice(1, -1).map(flat).join(""), all = head + mid + flat(msgs[msgs.length - 1]);
+  var cut = msgs.length - 1; for (var q = msgs.length - 1; q > 0; q--) if (msgs[q].role === "system") { cut = q; break; }
+  var head = flat(msgs[0]), mid = msgs.slice(1, cut).map(flat).join(""), all = head + mid + msgs.slice(cut).map(flat).join("");
   var parts = CTX_PARTS || {}, was = CTX_LAST[key];
   CTX_LAST[key] = {all: all, keep: head.length + mid.length, t: Date.now()};
   if (!was) return;
@@ -2946,7 +2947,7 @@ function ctxDiff(key, msgs){
   else if (i >= head.length) where = "conversation";
   else {
     /* the stable sections come last in the instructions, in this order */
-    var tail = ["life", "summary", "scene", "you", "poses"], at = head.length; where = "profile";
+    var tail = ["diary", "self", "memories", "life", "summary", "scene", "you", "poses"], at = head.length; where = "profile";
     for (var k = 0; k < tail.length; k++) { at -= parts[tail[k]] || 0; if (i >= at) { where = tail[k]; break; } }
   }
   var kept = Math.round(100 * Math.min(i, was.keep) / was.keep), gap = Date.now() - was.t;
@@ -5705,10 +5706,11 @@ function sysPrompt(ch, convo){
   part("feeling", feelBlock(ch), 1);
   part("wearing", wearingBlock(ch) + nailsBlock(ch), 1);
   if (!(convo && effectiveMode(convo, ch) === "person")) part("place", placeBlock(ch), 1);
-  var mb = memoryBlocks(ch, convo);
-  part("memories", mb.mems, 1);
-  part("self", mb.self, 1);
-  part("diary", mb.diary, 1);
+  var mb = memoryBlocks(ch, convo), fz = frozenBlocks(ch, convo, mb);
+  part("memories", fz.mems);
+  part("self", fz.self);
+  part("diary", fz.diary);
+  part("recalled", fz.late, 1);
   part("threads", mb.todo, 1);
   part("people", peopleBlock(ch, convo), 1);
   part("timeline", timelineBlock(ch, convo), 1);
@@ -6030,6 +6032,29 @@ function feelBlock(ch){
   if (age < 0 || age > 4 * 864e5) return "";
   return "How you were left feeling about " + userName() + " " + storyWhen(f.at) + ": " + f.t +
     (age > 864e5 ? " It has had time to settle, so it is fainter now." : " It still colours how you talk to them, without you announcing it.") + "\n";
+}
+/* What a character recalls is re-chosen for every message, so those sections changed on every reply and could
+   only go after the conversation, where nothing is ever billed at the repeated rate. Now the choice made at the
+   start of a stretch is held still and sent ahead of the conversation; anything newly called to mind is added
+   after it. Same memories, but about 1,700 tokens a reply move to the cheap side. */
+var FROZEN = {};
+function frozenBlocks(ch, convo, mb){
+  var cid = convo ? convo.id : ch.id, key = ch.id + ":" + cid, sm = S.sums[cid], smTs = sm ? sm.ts : 0;
+  var day = ymd(new Date(storyNow())), f = FROZEN[key], live = {};
+  (S.mems[ch.id] || []).forEach(function(m){ live[m.text] = 1; });
+  function lines(t){ return t ? t.split("\n").filter(function(l){ return l.indexOf("- ") === 0; }) : []; }
+  function still(t){ return lines(t).every(function(l){ var b = l.slice(2); for (var k in live) if (b.indexOf(k) >= 0) return true; return false; }); }
+  var ok = f && f.sm === smTs && f.day === day && Date.now() - f.at < 8 * 36e5 && still(f.mems) && still(f.self) && still(f.diary);
+  if (!ok) { f = FROZEN[key] = {sm: smTs, day: day, at: Date.now(), mems: mb.mems, self: mb.self, diary: mb.diary}; }
+  function extra(now, was, head){
+    var had = {}; lines(was).forEach(function(l){ had[l] = 1; });
+    var add = lines(now).filter(function(l){ return !had[l]; });
+    return add.length ? head + "\n" + add.join("\n") + "\n" : "";
+  }
+  return {mems: f.mems, self: f.self, diary: f.diary,
+    late: extra(mb.mems, f.mems, "Also on your mind right now, about " + userName() + ":") +
+          extra(mb.self, f.self, "And about your own life:") +
+          extra(mb.diary, f.diary, "And from your diary:")};
 }
 function memoryBlocks(ch, convo){
   var out = {mems: "", self: "", diary: "", todo: ""};
@@ -6480,14 +6505,20 @@ setInterval(function(){
 }, 1000);
 
 /* one generation at a time — it's a single GPU */
-var GEN = {q:[], busy:false};
-function enqueue(job){ try { job.why = spendWhy(); } catch (e) {} GEN.q.push(job); pump(); }
+/* Two lanes. Replies used to wait in the same line as everything the app does on its own (memory notes, free
+   time, texting first, summaries), so a reply could sit behind four background questions. Replies have their own
+   lane now and only ever wait for another reply. */
+var GEN = {q:[], busy:false}, GENBG = {q:[], busy:false};
+function enqueue(job, reply){ try { job.why = spendWhy(); } catch (e) {} (reply ? GEN : GENBG).q.push(job); pump(); }
 function pump(){
-  if (GEN.busy || !GEN.q.length) return;
-  GEN.busy = true;
-  var job = GEN.q.shift();
-  SPEND_JOB = job.why || "";
-  job(function(){ GEN.busy = false; setTimeout(pump, 300); });
+  [GEN, GENBG].forEach(function(lane){
+    if (lane.busy || !lane.q.length) return;
+    lane.busy = true;
+    var job = lane.q.shift(), fin = false;
+    SPEND_JOB = job.why || "";
+    try { job(function(){ if (fin) return; fin = true; lane.busy = false; setTimeout(pump, lane === GEN ? 100 : 300); }); }
+    catch (e) { if (!fin) { fin = true; lane.busy = false; setTimeout(pump, 300); } try { L("gen", "a queued job failed: " + String(e && e.message || e), true); } catch (e2) {} }
+  });
 }
 function aiDeliver(convo, ch, userText, nudge){
   delete CANCELREQ[convo.id];   // a fresh send supersedes an earlier stop
@@ -6506,7 +6537,7 @@ function aiDeliver(convo, ch, userText, nudge){
       }
       runGeneration(convo, ch, nudge, done);
     });
-  });
+  }, true);
 }
 /* ---- a life on their own schedule ----
    Each character has a rough week: when they work, train, eat, sleep. It is
@@ -8064,7 +8095,7 @@ function deliverPhoto(convo, ch, desc, isSelfie, isFront, isMature, clip){
    exchange instead and writes down what is worth keeping, which is the
    difference between a character who knows you and one who knows your
    name and one hobby. */
-var MEM_MAX = 600, MEM_EVERY = 2, MEM_TAIL_MAX = 30;
+var MEM_MAX = 600, MEM_EVERY = 4, MEM_TAIL_MAX = 30, MEM_IDLE = {};
 function memNorm(t){
   return String(t).toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 }
@@ -8389,14 +8420,21 @@ function memSince(convo, ch){
   if (t[k] != null) return t[k];
   return t[convo.id] || 0;                      // watermarks written before the split
 }
-function scheduleMemory(convo, ch){
+function scheduleMemory(convo, ch, quiet){
   if (!useLLM() || !ch) return;
   var key = memKey(convo, ch);
   if (MEMBUSY[key]) return;
   var arr = S.msgs[convo.id] || [];
   var since = memSince(convo, ch);
   var fresh = arr.filter(function(m){ return m.ts > since && m.who === "me"; });
-  if (fresh.length < MEM_EVERY) return;
+  /* every few messages while the talk is flowing, and once more when it has gone quiet, so nothing said at the
+     end of a conversation waits until the next one to be remembered */
+  clearTimeout(MEM_IDLE[key]);
+  if (fresh.length && fresh.length < MEM_EVERY && !quiet) {
+    MEM_IDLE[key] = setTimeout(function(){ try { scheduleMemory(convo, ch, true); } catch (e) {} }, 3 * 6e4);
+    return;
+  }
+  if (!fresh.length) return;
   /* the excerpt has to cover everything about to be marked read. A fixed
      last-ten window left a hole whenever the pass fell behind — and it fell
      behind on every failure, because the watermark used to move anyway. */

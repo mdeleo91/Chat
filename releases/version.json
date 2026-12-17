@@ -1,6 +1,6 @@
 {
-  "versionCode": 415,
-  "versionName": "1.0.100",
+  "versionCode": 416,
+  "versionName": "1.0.101",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "More natural texting: no more reciting the time and day, varied reply length, feelings carry over between conversations, promised texts are kept, and they can text first while the app is open."
+  "notes": "Faster and cheaper: replies no longer wait behind background work, and more of each prompt is billed at the repeated rate."
 }
