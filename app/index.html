@@ -1964,17 +1964,21 @@ function textPut(json){
 }
 function textLoad(cb){
   if (!TEXT_LOADING) { cb(); return; }
-  function stuck(why){
+  function stuck(why, raw){
     L("store", "couldn't read chats from device storage: " + why, true);
-    alert("Couldn't read your saved chats from device storage (" + why + "). Nothing has been changed — close the app and open it again.");
+    storeProbe(function(info){ storeLost(why, info, raw); });
   }
   idbOpen(function(db){
     if (!db) { stuck("store unavailable"); return; }
     var req = db.transaction(IDB_STORE, "readonly").objectStore(IDB_STORE).get(textKey(ACCT.activeWorkspace));
     req.onsuccess = function(){
-      var ws = null;
-      try { ws = JSON.parse(req.result); } catch (e) {}
-      if (!ws || typeof ws !== "object") { stuck("nothing stored"); return; }
+      var ws = null, raw = req.result;
+      try { ws = JSON.parse(raw); } catch (e) {}
+      if (!ws || typeof ws !== "object") {
+        if (raw == null) stuck("nothing stored");
+        else stuck("stored but unreadable, " + (typeof raw === "string" ? raw.length + " characters" : typeof raw), typeof raw === "string" ? raw : null);
+        return;
+      }
       TEXT_LEN = req.result.length;
       settle(ACCT, ws);
       TEXT_LOADING = false;
@@ -1982,6 +1986,67 @@ function textLoad(cb){
     };
     req.onerror = function(){ stuck(req.error && req.error.name || "read failed"); };
   });
+}
+/* When the chat text cannot be read, look at what the store does hold and say so, in place of a bare alert:
+   whether the pictures are still there tells a cleared store from a missing entry. Nothing is written here. */
+function storeProbe(cb){
+  idbOpen(function(db){
+    if (!db) { cb({ok: false}); return; }
+    var req;
+    try { req = db.transaction(IDB_STORE, "readonly").objectStore(IDB_STORE).getAllKeys(); }
+    catch (e) { cb({ok: false}); return; }
+    req.onsuccess = function(){
+      var keys = (req.result || []).map(String);
+      var texts = keys.filter(function(k){ return k.indexOf("text/") === 0; });
+      cb({ok: true, total: keys.length, pics: keys.length - texts.length, texts: texts});
+    };
+    req.onerror = function(){ cb({ok: false}); };
+  });
+}
+function storeLost(why, info, raw){
+  var id = ACCT.activeWorkspace, lines = [], head;
+  if (!info.ok) { head = "The app's device storage could not be opened."; }
+  else if (raw != null) { head = "Your chat text is still stored (" + (raw.length / 1048576).toFixed(1) + " MB) but it is damaged and can't be read as it is. It can probably be repaired."; }
+  else if (!info.total) { head = "The app's device storage is empty: no chat text and no pictures are in it. The app did not delete them. Android or the phone's web component cleared or reset that storage."; }
+  else if (info.texts.length) { head = "Chat text is stored, but under a different profile than the one this app is set to open (" + info.texts.join(", ") + "). It has not been lost."; }
+  else { head = info.pics + " picture" + (info.pics === 1 ? " is" : "s are") + " still stored, but the chat text for this profile is missing."; }
+  var det = "Saved chats could not be read: " + why + ". Profile " + id + ". Store: " +
+    (info.ok ? info.total + " entries, " + info.pics + " pictures, text entries: " + (info.texts.join(", ") || "none") : "could not be opened") + ". App " + (typeof MY_VN !== "undefined" ? MY_VN : "") + ".";
+  L("store", det, true);
+  clearTimeout(BOOT_NOTE); BOOT_DONE = true;
+  var old = document.getElementById("boot-note"); if (old) old.remove();
+  var el = document.createElement("div"); el.id = "store-lost";
+  el.style.cssText = "position:fixed;inset:0;z-index:9998;overflow:auto;padding:56px 22px 30px;background:var(--surface,#0e1512);color:var(--ink,#e8efe9);font-size:15px;line-height:1.45";
+  function add(tag, text, css){ var n = document.createElement(tag); n.textContent = text; if (css) n.style.cssText = css; el.appendChild(n); return n; }
+  function btn(text, fn){
+    var b = add("button", text, "display:block;width:100%;margin:10px 0 0;padding:14px;border-radius:14px;border:1px solid var(--line,#2a3630);background:var(--card,#18211c);color:inherit;font:inherit;font-weight:600");
+    b.onclick = fn; return b;
+  }
+  add("div", "Your saved chats couldn\u2019t be read", "font-size:20px;font-weight:700;margin-bottom:12px");
+  add("div", head, "margin-bottom:10px");
+  add("div", "Nothing has been changed or saved over. Don\u2019t clear the app\u2019s storage or uninstall it.", "margin-bottom:10px;opacity:.8");
+  add("div", det, "font-size:12px;opacity:.6;margin-bottom:8px;word-break:break-word");
+  btn("Try again", function(){ location.reload(); });
+  btn("Copy the details and storage log", function(){
+    var t = det + "\n\n" + logText(["store", "boot"], 0), b = this;
+    function done(){ b.textContent = "Copied"; }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, function(){ prompt("Copy this:", t); });
+    else prompt("Copy this:", t);
+  });
+  if (raw != null) btn("Save a copy of the damaged chat text", function(){
+    try {
+      var url = "data:text/plain;base64," + btoa(unescape(encodeURIComponent(raw)));
+      if (window.PocketShell && PocketShell.shareMedia) PocketShell.shareMedia(url, "pocketai-chats-" + id + ".txt");
+      else { var a = document.createElement("a"); a.href = url; a.download = "pocketai-chats-" + id + ".txt"; a.click(); }
+    } catch (e) { alert("Couldn't make the copy: " + (e && e.message || e)); }
+  });
+  btn("Start again with an empty app", function(){
+    if (!confirm("Start again with no chats or characters? Only do this once you are sure the saved chats can't be brought back. Your settings and keys are kept.")) return;
+    if (!confirm("This can't be undone. Start again empty?")) return;
+    try { localStorage.setItem(wsKey(id), "{}"); } catch (e) {}
+    location.reload();
+  }).style.opacity = ".7";
+  document.body.appendChild(el);
 }
 /* what is taking the room, biggest first — pictures not counted */
 function sizeBrief(){
