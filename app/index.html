@@ -159,6 +159,9 @@
     border-radius:18px;text-align:center;line-height:1.35}
   #toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
   #toast.act.on{pointer-events:auto}
+  .reactrow{display:flex;justify-content:center;gap:12px;padding:4px 16px 12px}
+  .reactrow button{width:46px;height:46px;border-radius:50%;border:0;background:var(--card);color:var(--ink);font-size:24px;cursor:pointer}
+  .reactrow button.on{background:var(--acc);color:#fff}
   #toast button{margin-left:12px;background:none;border:0;color:var(--acc);font:inherit;font-weight:800;padding:6px 2px;cursor:pointer}
   .mread.fail{color:#d9534f;font-weight:600;cursor:pointer;padding-top:4px;padding-bottom:8px}
 
@@ -6241,6 +6244,7 @@ function buildMessages(ch, convo, nudge){
         t = (t ? t + "\n" : "") + "[" + (m.vid ? "video" : m.sf ? "selfie" : "photo") +
             (m.mat ? " 18+" : "") + ": " + m.imgd + "]";
       add("assistant", t);
+      if (m.react && m.rby === "me") add("user", "[" + userName() + " reacted to that message with " + (REACT_NAMES[m.react] || "a reaction") + "]");
     }
   });
   while (ii < inter.length) add("user", inter[ii++].text);
@@ -10911,6 +10915,24 @@ function openMsgSheet(idx){
     (isCall ? '<button class="as-btn" data-act="delcall"><span class="msr">call_end</span>Remove this call' +
       '<span class="hint">the whole call</span></button>' : '') +
     '<button class="as-btn danger" data-act="del"><span class="msr">delete</span>Delete message</button>';
+  if (!duo && (m.who === "me" || m.who === "them")) {
+    var grip = sh.querySelector(".grip"), rp = document.createElement("button");
+    rp.className = "as-btn"; rp.dataset.act = "reply"; rp.innerHTML = '<span class="msr">chat_bubble</span>Reply to this';
+    var firstBtn = sh.querySelector(".as-btn"); if (firstBtn) sh.insertBefore(rp, firstBtn);
+    if (!mine && grip) {
+      /* your own reaction to something they sent: they see it the next time they pick up their phone */
+      var rr = document.createElement("div"); rr.className = "reactrow";
+      Object.keys(REACT_NAMES).forEach(function(ic){
+        var bt = document.createElement("button"); bt.className = "msr fill" + (m.react === ic && m.rby === "me" ? " on" : ""); bt.textContent = ic;
+        bt.onclick = function(){
+          if (m.react === ic && m.rby === "me") { delete m.react; delete m.rby; } else { m.react = ic; m.rby = "me"; }
+          save(); closeSheet(); renderStream();
+        };
+        rr.appendChild(bt);
+      });
+      grip.parentNode.insertBefore(rr, grip.nextSibling);
+    }
+  }
   var btns = sh.querySelectorAll(".as-btn");
   for (var i=0;i<btns.length;i++) (function(b){
     b.onclick = function(){ msgAction(b.dataset.act, idx); };
@@ -10921,6 +10943,7 @@ function msgAction(act, idx){
   var arr = S.msgs[cur] || []; var m = arr[idx]; if (!m) { closeSheet(); return; }
   var c = getConvo(cur);
   if (act === "pic") { closeSheet(); setTimeout(function(){ openMsgPhoto(m); }, 180); return; }
+  if (act === "reply") { closeSheet(); setReply(m); try { $("input").focus(); } catch (e) {} return; }
   if (act === "savephone" || act === "sharemedia") {
     closeSheet();
     var mby = getChar(m.by) || (c && !c.grp ? c : null), msrc = (m.vid && m.vidSrc) || m.img;
@@ -14272,8 +14295,42 @@ function saidLater(c, m, now){
   if (now - m.ts > 3 * 864e5) return null;                         // too old to be picking up now
   var due = now - m.ts >= wait;
   if (due) { try { if (routineNow(c).state === "asleep") due = false; } catch (e) {} }
-  return {due: due};
+  return {due: due, at: m.ts + wait};
 }
+/* ---- a notification while the app is closed ----
+   Nothing can be written while the app is asleep, but who texts next, and when, can be decided as it closes.
+   The phone is asked to show a notification at that moment; the message is written when the app opens, dated to
+   when the notification went out. One at a time: the next one is planned the next time the app closes. */
+function reachAhead(){
+  var r = reach();
+  if (!(window.PocketShell && PocketShell.notifyAt)) return;
+  if (!r.on || r.note === false || !useLLM()) { try { PocketShell.notifyCancel(); } catch (e) {} delete r.ahead; return; }
+  var now = Date.now(), best = null, live = clockLive();
+  (S.chars || []).forEach(function(c){
+    var arr = S.msgs[c.id] || [];
+    if (!c || c.grp || arr.length < 4 || PENDING[c.id] || c.owed) return;
+    try { if (effectiveMode(c, c) === "person") return; } catch (e) {}
+    var last = null;
+    for (var i = arr.length - 1; i >= 0; i--) if (arr[i].who === "me" || arr[i].who === "them") { last = arr[i]; break; }
+    if (!last || (last.who === "me" && !(last.react && last.rby))) return;
+    var sl = last.who === "them" ? saidLater(c, last, now) : null, t;
+    if (sl) t = Math.max(sl.at, now + 10 * 6e4);
+    else {
+      if ((c.reachUn || 0) >= 2) return;
+      t = now + REACH_GAP + -Math.log(1 - Math.random() * 0.999) * REACH_EVERY[r.rate] * 36e5;
+    }
+    /* with the story on its own clock there is no telling what they will be doing at a real time of day */
+    if (live) for (var k = 0; k < 30; k++) { try { if (routineNow(c, t).state !== "asleep") break; } catch (e) { break; } t += 30 * 6e4; }
+    if (t - now > 36 * 36e5) return;
+    if (!best || t < best.at) best = {id: c.id, at: Math.round(t), name: c.name.split(/\s+/)[0]};
+  });
+  try { PocketShell.notifyCancel(); } catch (e) {}
+  if (!best) { delete r.ahead; return; }
+  r.ahead = {id: best.id, at: best.at};
+  var res = ""; try { res = PocketShell.notifyAt(best.at, privOn() ? "PocketAI" : best.name, privOn() ? "New message" : "sent you a message"); } catch (e) { res = "err"; }
+  L("gen", res === "ok" ? "notification planned: " + best.name + " in about " + Math.round((best.at - now) / 6e4) + " min" : "couldn\u2019t plan a notification (" + res + ")", true);
+}
+function reachAheadFor(c, r, now){ return r.ahead && r.ahead.id === c.id && r.ahead.at <= now ? r.ahead.at : 0; }
 function reachNote(ch, kind, t, promise){
   var u = userName(), doing = "", busy = false; try { var rn = routineNow(ch, t); doing = rn.doing || ""; busy = rn.state === "busy"; } catch (e) {}
   var p = "[" + u + " has not texted you since your last message. You are texting them first, on your own" +
@@ -14602,7 +14659,10 @@ function reachTick(){
     if (!last || (last.who === "me" && !(last.react && last.rby))) return;   // they owe an answer: that is not texting first
     /* "I'll text you after class" is a promise like any other, and it is kept */
     var sl = last.who === "them" ? saidLater(c, last, now) : null;
-    if (sl) { if (sl.due) plan.push({c: c, t: live ? now : storyNow(), said: {text: last.text, ts: last.ts}}); return; }
+    var ah = reachAheadFor(c, r, now);
+    if (sl) { if (sl.due || ah) plan.push({c: c, t: live ? (ah || now) : storyNow(), said: {text: last.text, ts: last.ts}}); return; }
+    /* a notification already went out for this one: the message it announced is written now, dated to then */
+    if (ah) { plan.push({c: c, t: live ? ah : storyNow(), forced: true}); return; }
     /* with the app open they can still text first, in a chat you are not looking at that has been quiet a while */
     var openIdle = !away;
     if (openIdle && (cur === c.id || now - (last.ts || 0) < 2 * 36e5 || now - (c.reachAt || 0) < 3 * 36e5)) return;
@@ -14615,6 +14675,7 @@ function reachTick(){
     if (t) plan.push({c: c, t: t});
   });
   if (away) r.seen = now;
+  if (r.ahead && (r.ahead.at <= now || away)) delete r.ahead;
   if (!plan.length) { if (away) save(); return; }
   plan.sort(function(a, b){ return a.t - b.t; });
   var kept = plan.filter(function(x){ return x.promise; });
@@ -14632,6 +14693,7 @@ function reachTick(){
     var allowed = ["TEXT"];
     if (canPic && (x.promise || picsOpen > 0)) { allowed.push("SELFIE"); if (r.feet) allowed.push("FEET"); }
     reachDecide(x.c, x, allowed, function(kind, why){
+      if (x.forced && kind === "none") { kind = "text"; why = "the notification had already gone out"; }
       x.kind = kind; x.why = why;
       if (kind !== "none") go.push(x);
       else L("gen", x.c.name.split(/\s+/)[0] + " does not text first this time (" + why + ")", true);
@@ -14670,7 +14732,8 @@ function reachTick(){
   }
 }
 document.addEventListener("visibilitychange", function(){
-  if (document.hidden) reachSeen(); else setTimeout(reachTick, 1500);
+  if (document.hidden) { reachSeen(); try { reachAhead(); save(); } catch (e) {} }
+  else { try { if (window.PocketShell && PocketShell.notifyCancel) PocketShell.notifyCancel(); } catch (e) {} setTimeout(reachTick, 1500); }
 });
 setInterval(function(){
   if (document.hidden) return;
@@ -14691,6 +14754,7 @@ function openReachSheet(){
       '<div class="as-msg full">Characters you have been chatting with can text you on their own. The app is asleep while it is closed, so ' +
         'what they sent is written when you open it again and shown at the time they would have sent it.</div>' +
       '<button class="as-btn" id="rc-on"><span class="msr">person</span>They text you first<span class="hint">' + (r.on ? "on" : "off") + '</span></button>' +
+      (window.PocketShell && PocketShell.notifyAt ? '<button class="as-btn" id="rc-note"><span class="msr">chat_bubble</span>Notify me when they do<span class="hint">' + (r.note !== false ? "on" : "off") + '</span></button>' : "") +
       '<div class="as-msg" style="padding-top:10px">How often</div>' + seg("rate", [[0, "Rarely"], [1, "Sometimes"], [2, "Often"]]) +
       '<button class="as-btn" id="rc-pics" style="margin-top:10px"><span class="msr">image</span>Selfies<span class="hint">' + (r.pics ? "on" : "off") + '</span></button>' +
       '<button class="as-btn" id="rc-feet"><span class="msr">image</span>Feet pictures<span class="hint">' + (r.pics && r.feet ? "on" : "off") + '</span></button>' +
@@ -14698,7 +14762,8 @@ function openReachSheet(){
       seg("cap", [[3, "3"], [8, "8"], [20, "20"], [0, "No limit"]]) +
       '<button class="as-btn" id="rc-owed" style="margin-top:10px"><span class="msr">image</span>Pictures they owe you<span class="hint">' + (owedAll().length || "none") + '</span></button>';
     $("rc-owed").onclick = openOwedSheet;
-    $("rc-on").onclick = function(){ r.on = !r.on; r.seen = Date.now(); save(); paint(); paintReachVal(); };
+    if ($("rc-note")) $("rc-note").onclick = function(){ r.note = r.note === false; if (r.note) try { PocketShell.notifyReady(); } catch (e) {} save(); paint(); };
+    $("rc-on").onclick = function(){ r.on = !r.on; r.seen = Date.now(); if (r.on && r.note !== false) try { PocketShell.notifyReady(); } catch (e) {} save(); paint(); paintReachVal(); };
     $("rc-pics").onclick = function(){ r.pics = !r.pics; save(); paint(); paintReachVal(); };
     $("rc-feet").onclick = function(){ if (!r.pics) r.pics = true; else r.feet = !r.feet; save(); paint(); };
     sh.querySelectorAll("[data-k]").forEach(function(b){
@@ -15457,13 +15522,15 @@ function callPrompt(ch, convo, el, hist){
       .replace(/text back the way someone does mid-activity: shorter/g, "talk the way someone does mid-activity: shorter")
       .replace(/You were asleep and the phone woke you/g, "You were asleep and the call woke you");
   }
-  k = spoken(k);
-  if (k) p += "\n## What You Know\n" + k;
+  /* everything that never changes during a call goes first and what belongs to this minute goes last: what is
+     sent is only billed at the repeated rate up to the first character that differs from the turn before */
   p += "\n## Guardrails & Escalation\nStay " + ch.name + " throughout. Speak only from what you know above and from this " +
     "call; when you do not remember something, say so the way a person would instead of inventing it. If " + u +
     " sounds like they are in real danger or a real emergency, drop everything else, take it seriously and urge them " +
     "to contact emergency services or someone they trust.\n";
-  return p + callStyleEl(ch);
+  p += callStyleEl(ch);
+  if (k) p += "\n\n## What You Know\n" + spoken(kn) + (kv ? "Right now:\n" + spoken(kv) : "");
+  return p;
 }
 /* the conversation so far, as texting sees it: everything since the summary,
    with scene and time markers and what photos showed */
@@ -15825,7 +15892,14 @@ function callLLM(messages, onDelta, signal, maxTok, ch){
   var eng = textEngine(ch);
   var body = engBody(eng, {messages: messages, stream: true, temperature: 0.9, top_p: 0.95,
     max_tokens: maxTok || 320, presence_penalty: 0.3, frequency_penalty: 0.3});
-  return fetch(eng.url, {method: "POST", headers: engHeaders(eng), body: body, signal: signal}).then(function(r){
+  /* a call that waits for ever on a reply that is not coming is dead air: give up after half a minute */
+  var tc = window.AbortController ? new AbortController() : null, slow = false;
+  var tm = setTimeout(function(){ slow = true; if (tc) tc.abort(); }, 30000);
+  if (signal && tc) { if (signal.aborted) tc.abort(); else signal.addEventListener("abort", function(){ tc.abort(); }); }
+  return fetch(eng.url, {method: "POST", headers: engHeaders(eng), body: body, signal: tc ? tc.signal : signal}).catch(function(e){
+    clearTimeout(tm); if (slow) throw new Error("the text model took too long to answer"); throw e;
+  }).then(function(r){
+    clearTimeout(tm);
     if (!r.ok) return r.text().then(function(t){ throw new Error("the text model answered HTTP " + r.status + (t ? " — " + t.slice(0, 160) : "")); });
     var reader = r.body.getReader(), dec = new TextDecoder(), buf = "";
     function step(){
@@ -16185,8 +16259,8 @@ function callOnAir(c){
 }
 function callSeed(ch, convo){
   if (!convo) return [];
-  return histWindow(convo).filter(function(m){ return (m.who === "me" || (m.who === "them" && (!convo.grp || m.by === ch.id))) && (m.text || "").trim(); }).slice(-HIST_CAP)
-    .map(function(m){ return {who: m.who, text: String(m.text).slice(0, 700)}; });
+  return histWindow(convo).filter(function(m){ return (m.who === "me" || (m.who === "them" && (!convo.grp || m.by === ch.id))) && (m.text || "").trim(); }).slice(-24)
+    .map(function(m){ return {who: m.who, text: String(m.text).slice(0, 400)}; });
 }
 /* the members the user just spoke to by name, in the order they named them */
 function callNamed(c){
@@ -16997,7 +17071,7 @@ function ecallMicOpen(c){
           L("call", "the listening connection closed mid-call (" + why + "), " + Math.round((now - c.t0) / 1000) + " s in \u2014 " +
             (c.drops <= 3 ? "reconnecting" : "it keeps closing, ending the call"), true);
           if (c.drops <= 3) { c.redials = (c.redials || 0) + 1; callStatus("Reconnecting\u2026"); ecallMicClose(c); ecallMicOpen(c); }
-          else { callStatus("The call dropped (" + why + ")", true); endCall(true); }
+          else { callStatus("The call lost its connection and could not get it back. Check your signal, then call again.", true); endCall(true); }
         }
       };
     });

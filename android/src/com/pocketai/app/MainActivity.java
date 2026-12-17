@@ -131,6 +131,47 @@ public class MainActivity extends Activity {
      * connection mid-reply.
      */
     public class Shell {
+        /** Schedule one message notification for a time in the future; a later call replaces it. */
+        @JavascriptInterface
+        public String notifyAt(final double atMs, final String title, final String text) {
+            try {
+                NoteReceiver.channel(MainActivity.this);
+                android.content.Intent in = new android.content.Intent(MainActivity.this, NoteReceiver.class);
+                in.putExtra("title", title); in.putExtra("text", text);
+                android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(MainActivity.this, NoteReceiver.NOTE_ID, in,
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT | 0x04000000);
+                android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+                long at = (long) atMs;
+                boolean done = false;
+                if (android.os.Build.VERSION.SDK_INT >= 23) {
+                    try {
+                        android.app.AlarmManager.class.getMethod("setAndAllowWhileIdle", int.class, long.class, android.app.PendingIntent.class)
+                                .invoke(am, android.app.AlarmManager.RTC_WAKEUP, at, pi);
+                        done = true;
+                    } catch (Throwable ignored) { }
+                }
+                if (!done) am.set(android.app.AlarmManager.RTC_WAKEUP, at, pi);
+                return "ok";
+            } catch (Throwable e) { return "err:" + e; }
+        }
+
+        @JavascriptInterface
+        public void notifyCancel() {
+            try {
+                android.content.Intent in = new android.content.Intent(MainActivity.this, NoteReceiver.class);
+                android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(MainActivity.this, NoteReceiver.NOTE_ID, in,
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT | 0x04000000);
+                ((android.app.AlarmManager) getSystemService(ALARM_SERVICE)).cancel(pi);
+                ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(NoteReceiver.NOTE_ID);
+            } catch (Throwable ignored) { }
+        }
+
+        /** Makes the notification channel while the app is on screen, which is when Android asks for permission. */
+        @JavascriptInterface
+        public void notifyReady() {
+            runOnUiThread(new Runnable() { @Override public void run() { NoteReceiver.channel(MainActivity.this); } });
+        }
+
         @JavascriptInterface
         public void keepAwake(final boolean on) {
             runOnUiThread(new Runnable() {

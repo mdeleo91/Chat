@@ -1,6 +1,6 @@
 {
-  "versionCode": 417,
-  "versionName": "1.0.102",
+  "versionCode": 418,
+  "versionName": "1.0.103",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Choose which text model writes: Z.ai GLM, Grok on your xAI key, or another service. It can be set for everyone in Settings or for one character from their profile."
+  "notes": "A notification when a character texts while the app is closed, your own reactions and a Reply button on messages, and call fixes: cheaper prompts, a time limit on a stuck reply and a plain message when a call drops."
 }

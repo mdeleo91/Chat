@@ -194,6 +194,10 @@ def build_manifest(package, version_code, version_name):
                  A("grantUriPermissions", True)]),
               # foreground "still working" service, held only while the page
               # has a reply or photo generating (PocketShell.working)
+              # shows a message notification that was scheduled before the app was closed
+              Elem("receiver",
+                [A("name", package + ".NoteReceiver"),
+                 A("exported", False)]),
               Elem("service",
                 [A("name", package + ".GenService"),
                  A("exported", False)]),
