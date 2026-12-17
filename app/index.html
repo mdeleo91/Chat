@@ -2457,6 +2457,32 @@ function spendCtxAdd(cid, sys, hist, turns, parts){
   c[0]++; c[1] += sys; c[2] += hist;
   clearTimeout(SPEND_T); SPEND_T = setTimeout(spendSave, 1200);
 }
+/* Where this reply's prompt first stops matching the last one sent in the same chat. Everything before that point
+   is what the service can bill at the repeated rate; ideally it is all of last time's instructions and conversation.
+   Sizes and section names only are kept, never the text. */
+var CTX_LAST = {};
+function ctxDiff(key, msgs){
+  var flat = function(m){ return m.role + ":" + (typeof m.content === "string" ? m.content : JSON.stringify(m.content)) + "\n"; };
+  var head = flat(msgs[0]), mid = msgs.slice(1, -1).map(flat).join(""), all = head + mid + flat(msgs[msgs.length - 1]);
+  var parts = CTX_PARTS || {}, was = CTX_LAST[key];
+  CTX_LAST[key] = {all: all, keep: head.length + mid.length, t: Date.now()};
+  if (!was) return;
+  var i = 0, n = Math.min(all.length, was.all.length); while (i < n && all.charCodeAt(i) === was.all.charCodeAt(i)) i++;
+  var where;
+  if (i >= was.keep) where = "nowhere early (all reused)";
+  else if (i >= head.length) where = "conversation";
+  else {
+    /* the stable sections come last in the instructions, in this order */
+    var tail = ["life", "summary", "scene", "you"], at = head.length; where = "profile";
+    for (var k = 0; k < tail.length; k++) { at -= parts[tail[k]] || 0; if (i >= at) { where = tail[k]; break; } }
+  }
+  var kept = Math.round(100 * Math.min(i, was.keep) / was.keep), gap = Date.now() - was.t;
+  var s = spendLoad(), mk = spendMonth(); s.d = s.d || {};
+  var b = s.d[mk] || (s.d[mk] = {n: 0, kept: 0, by: {}, late: 0});
+  b.n++; b.kept += kept; b.by[where] = (b.by[where] || 0) + 1; if (gap > 10 * 6e4) b.late++;
+  L("ctx", "compared with the last reply here: first change in " + where + ", " + kept + "% of what could be reused is unchanged");
+  clearTimeout(SPEND_T); SPEND_T = setTimeout(spendSave, 1200);
+}
 /* the report: this month, plain text, safe to hand to someone else.
    Characters are numbered, never named. */
 function spendReport(){
@@ -2521,6 +2547,12 @@ function spendReport(){
       o.push("    " + pad(k, 12) + lpad(num(T(p.parts[k] / p.n)), 7) + lpad(pct(p.parts[k], p.sys), 6));
     });
     if (p.sys > named) o.push("    " + pad("rules, rest", 12) + lpad(num(T((p.sys - named) / p.n)), 7) + lpad(pct(p.sys - named, p.sys), 6));
+  }
+  var dd = (s.d || {})[mk];
+  if (dd && dd.n) {
+    o.push("  Where a reply's prompt first differs from the one before it in the same chat (" + dd.n + " compared, from 1.0.89):");
+    Object.keys(dd.by).sort(function(a, b){ return dd.by[b] - dd.by[a]; }).forEach(function(k){ o.push("    " + pad(k, 28) + lpad(num(dd.by[k]), 6) + lpad(pct(dd.by[k], dd.n), 6)); });
+    o.push("    Unchanged, of what could be reused: " + Math.round(dd.kept / dd.n) + "% on average \u00b7 " + dd.late + " came more than 10 minutes after the one before");
   }
   o.push("");
   o.push("5. CHARACTERS (numbered, largest prompt first)");
@@ -2741,7 +2773,7 @@ function spendRender(){
     else if (k === "defaults") { s.rates = {}; spendSave(); }
     else if (k === "reset") {
       if (!confirm("Clear the spending count and start again from today? Your prices are kept.")) return;
-      s.m = {}; s.w = {}; s.p = {}; s.since = Date.now(); spendSave();
+      s.m = {}; s.w = {}; s.p = {}; s.d = {}; s.since = Date.now(); spendSave();
     }
     spendRender();
   };
@@ -5538,14 +5570,24 @@ function buildMessages(ch, convo, nudge){
      directly above one from this morning and reads as the same evening. So
      wherever the story jumped, the line that follows says when it is. */
   var prevSt = 0, gaps = 0, texting = effectiveMode(convo, ch) !== "person";
+  /* "What follows was said a couple of hours ago" is true for a while and then is not: the wording moved on its
+     own as the day went by, and every time it did, everything after it in the transcript was billed as new. Only
+     about four tenths of the conversation was being reused. So a dated line now says its date and nothing that
+     ages, and the one place "how long ago" is put in words is the newest break, where it matters and where little
+     comes after it. The top of the transcript always carries its date, so that line never appears or vanishes. */
+  var lastGap = 0, pv = 0;
+  w.forEach(function(m){
+    if (m.who !== "me" && m.who !== "them") return;
+    var g0 = msgStory(m); if (pv && gapWorthSaying(pv, g0)) lastGap = g0; pv = g0;
+  });
   w.forEach(function(m){
     while (ii < inter.length && inter[ii].st <= msgStory(m)) add("user", inter[ii++].text);
     if (m.who === "me" || m.who === "them") {
       var gst = msgStory(m);
-      if (gapWorthSaying(prevSt, gst)) {
+      if (!prevSt || gapWorthSaying(prevSt, gst)) {
         add("user", "[" + (texting ? charStampFull(ch, gst) : storyStampFull(gst)) + " \u2014 " +
-          (prevSt ? "time has passed since the lines above; what follows was said " : "what follows was said ") +
-          storyWhen(gst) + "]");
+          (!prevSt ? "what follows was said then"
+            : "time has passed since the lines above; what follows was said " + (gst === lastGap ? storyWhen(gst) : "then")) + "]");
         gaps++;
       }
       prevSt = gst;
@@ -5636,7 +5678,7 @@ function buildMessages(ch, convo, nudge){
     "as in \u201cYou\u2019re really doing this at 11 AM on a Friday while I\u2019m in class?\u201d: no naming the hour and the day " +
     "together, and no \u201cwhile I\u2019m \u2026\u201d tacked on. React to what was said, in your own words." + (gaps ? " The bracketed dated lines in the transcript say when each part of it was " +
       "said. Go by them when you refer back: something from days ago is not \u201clast night\u201d, and " +
-      "something from this morning already happened today." : "") + sinceHere});
+      "something from this morning already happened today. How long ago each one was is the difference between its date and the time it is right now." : "") + sinceHere});
   return msgs;
 }
 /* ---- rolling summary of evicted history ---- */
@@ -7143,6 +7185,7 @@ async function runGeneration(convo, ch, nudge, done){
     await Promise.race([new Promise(function(res){ decideFree(ch, res); }), sleepMs(8000)]);
     var msgs = buildMessagesAsOf(ch, convo, nudge);
     ctxLog(ch, msgs);
+    try { ctxDiff(ch.id + ":" + convo.id, msgs); } catch (e) {}
     await remoteGenerate(msgs, onDelta, convo.id);
     txt = visible(txt).trim();
     /* the character may have decided to look something up first */

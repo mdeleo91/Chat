@@ -1,6 +1,6 @@
 {
-  "versionCode": 403,
-  "versionName": "1.0.88",
+  "versionCode": 404,
+  "versionName": "1.0.89",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "A pose copied from an example with a person in it is now asked for as a plain swap: the pose picture, two of the character's pictures and a few short sentences, in one request."
+  "notes": "Dated lines in the conversation now carry a fixed date, with 'how long ago' only on the newest one, so more of each prompt is billed at the repeated rate. The token report now shows where each reply's prompt first differs from the one before."
 }
