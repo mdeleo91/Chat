@@ -3458,6 +3458,23 @@ var NUDE_RE = new RegExp("\\b(nude|nudity|naked|topless|bottomless|nipples?|areo
   "without (?:a )?(?:bra|top|panties|underwear) on|no (?:bra|panties|underwear) on|" +
   "(?:bra|top|panties|underwear) (?:off|removed|pulled (?:down|aside|up)))\\b", "i");
 function showsNudity(desc){ return NUDE_RE.test(String(desc || "")); }
+/* a description can leave them undressed without one bare word in it: the
+   clothes are in a pile, an arm is across the chest, there is only a towel.
+   Pictures treat that the same as nudity that is named. */
+var GARB = "(?:clothes|clothing|outfit|t-?shirt|shirt|tee|top|tank(?: top)?|blouse|sweater|hoodie|dress|bra|pants|jeans|leggings|shorts|skirt|underwear|panties|pajamas|pyjamas|robe|towel)";
+var UNDRESS_RE = new RegExp("\\b(" +
+  "(?<!\\b(?:of|folding|folded|packing|sorting|clean|fresh) )" + GARB + "(?: and (?:[a-z-]+ ){0,2}" + GARB + ")? (?:(?:lying|left|sitting|tossed|thrown|dropped|discarded|crumpled|bunched|heaped|piled) )?(?:in a (?:pile|heap)|on the (?:floor|bed|chair|ground|carpet|rug)|at (?:her|his|their) feet|around (?:her|his|their) ankles)|" +
+  "(?:pile|heap) of (?:[a-z-]+ ){0,2}" + GARB + "|" +
+  "(?:discarded|shed|removed|taken off|stripped off|slipped off|peeled off) (?:[a-z-]+ ){0,3}" + GARB + "|" +
+  GARB + " (?:taken|stripped|slipped|peeled|slid|pulled|coming|came|comes) off|" +
+  "(?:arms?|hands?|forearms?) (?:[a-z]+ )?(?:across|over|covering|shielding|hiding) (?:(?:her|his|their|my) )?(?:[a-z-]+ )?(?:chest|breasts?|boobs|body|self)|" +
+  "cover(?:s|ed|ing)? (?:herself|himself|themselves|themself|up with (?:a|an|her|his|their))|" +
+  "(?:holding|clutching|pressing|hugging|pulling) (?:a |an |her |his |their |the )?(?:[a-z-]+ )?(?:towel|sheet|blanket|pillow|shirt|duvet|comforter) (?:[a-z]+ )?(?:to|against|over|up to|up over|in front of) (?:her|his|their|my) (?:[a-z-]+ )?(?:chest|breasts?|body|front)|" +
+  "(?:only|just|nothing but|wrapped in|wearing) (?:a |an |her |his |their )?(?:[a-z-]+ )?(?:towel|bedsheet|sheet|blanket)|" +
+  "undress(?:ed|ing|es)?|stripp(?:ed|ing) (?:down|off|out)|strips (?:down|off)|" +
+  "nothing (?:underneath|under it|under that)|not wearing (?:anything|a thing)|" +
+  "(?:in|stepping out of|getting out of|fresh out of|just out of) the (?:shower|bath|bathtub|tub))\\b", "i");
+function impliesUndress(desc){ return UNDRESS_RE.test(String(desc || "")); }
 /* a front-camera shot should feel like it came from the same camera, and
    match the same art style, as her selfies — a photoreal character's shot
    should look photographic, an animated or illustrated character's should
@@ -4340,9 +4357,11 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
     }
   }
   if (promptOverride == null) desc = photoDescClean(desc);
-  if (promptOverride == null ? showsNudity(desc) : showsNudity(promptOverride)) {
+  var bkSrc = promptOverride == null ? desc : promptOverride, bkNamed = showsNudity(bkSrc);
+  if (bkNamed || impliesUndress(bkSrc)) {
     if (promptOverride == null) desc = bikiniFor(desc); else promptOverride = bikiniFor(promptOverride);
-    L("img", "the picture called for nudity, so they're in " + NUDE_SWAP + " instead", true);
+    L("img", bkNamed ? "the picture called for nudity, so they're in " + NUDE_SWAP + " instead"
+      : "the picture left them undressed without saying so, so they're in " + NUDE_SWAP, true);
   }
   /* a feet picture is a feet picture whatever tag the character put on it.
      Tagged as a selfie it used to go down the selfie road: her face, the
@@ -7346,7 +7365,7 @@ function wearPhrase(desc){
    description already says what they wear — they were asked to change, or
    the moment called for it — it stands, and becomes what they have on. */
 function dressPhoto(ch, desc, isSelfie, isFront){
-  if (!(isSelfie || isFront) || !wardOn(ch) || showsNudity(desc)) return desc;
+  if (!(isSelfie || isFront) || !wardOn(ch) || showsNudity(desc) || impliesUndress(desc)) return desc;
   var t = storyNow();
   if (clothesIn(desc)) {
     var p = wearPhrase(desc), o = ch.outfit;
