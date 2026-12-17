@@ -151,6 +151,7 @@
   .pill{min-width:20px;height:20px;border-radius:10px;background:var(--acc);color:#fff;
     font-size:11.5px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 6px}
   .sechead{padding:18px 20px 6px;font-size:11px;font-weight:800;letter-spacing:1px;color:var(--mist)}
+  .firstrun{display:flex;flex-direction:column;align-items:center;gap:10px;padding:0 30px 30px}
   .empty{text-align:center;color:var(--mist);font-size:13.5px;padding:40px 30px;line-height:1.6}
   #toast{position:absolute;bottom:calc(84px + env(safe-area-inset-bottom));left:50%;
     transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--surface);
@@ -9355,6 +9356,16 @@ function renderHome(){
     chatFilter === "fav" ? "No favorites yet.<br>Long-press a chat to add one." :
     chatFilter === "grp" ? "No group chats yet.<br>Tap <b style=\"color:var(--acc)\">+</b> to start one." :
     'Nothing here yet.<br>Tap <b style="color:var(--acc)">+</b> to create a character.') + '</div>';
+  /* nothing can answer without a key, and an empty list has one next step:
+     both are one tap from here */
+  if (!q && !onDuo && chatFilter !== "fav" && chatFilter !== "grp" && (!shown || !useLLM())) {
+    var fr = document.createElement("div"); fr.className = "firstrun";
+    fr.innerHTML = (useLLM() ? "" : '<button class="lact" data-fr="key"><span class="msr">edit</span>Add a text model key so they can answer</button>') +
+      (shown ? "" : '<button class="lact" data-fr="new"><span class="msr">add</span>Create a character</button>');
+    if (shown) { fr.style.padding = "10px 30px 4px"; list.insertBefore(fr, list.firstChild); } else list.appendChild(fr);
+    var fn = fr.querySelector('[data-fr="new"]'); if (fn) fn.onclick = function(){ $("b-new2").click(); };
+    var fk = fr.querySelector('[data-fr="key"]'); if (fk) fk.onclick = function(){ openKeySetup(); };
+  }
 }
 
 /* ================= contacts ================= */
@@ -10932,6 +10943,8 @@ function openMsgSheet(idx){
         '<span class="hint">' + (m.vid && m.vidSrc ? "video" : "photo") + ' to your gallery</span></button>' +
       '<button class="as-btn" data-act="sharemedia"><span class="msr">send</span>Share…' +
         '<span class="hint">Google Photos, Drive, Files…</span></button>' : "") +
+    (!mine && m.text && sayWho(m, cv) ? '<button class="as-btn" data-act="say"><span class="msr">call</span>' +
+        (SAY.ts === m.ts ? "Stop" : "Hear it in their voice") + '</button>' : "") +
     (mine ? "" : 
             (m.text ? '<button class="as-btn" data-act="teach"><span class="msr">history_edu</span>Correct this reply' +
               '<span class="hint">teaches them</span></button>' : '')) +
@@ -10976,6 +10989,7 @@ function msgAction(act, idx){
     if (act === "savephone") saveMediaToPhone(msrc, mby && mby.name); else shareMedia(msrc, mby && mby.name);
     return;
   }
+  if (act === "say") { closeSheet(); sayMsg(m, c); return; }
   if (act === "copy") {
     var done = function(ok){ toast(ok ? "Copied" : "Copy failed"); };
     if (navigator.clipboard && navigator.clipboard.writeText)
@@ -11331,15 +11345,18 @@ function nudgeFrom(c, ch){
   else noKeyToast();
 }
 function noKeyToast(){
-  toast("Replies need a text model key", 9000, "Add one", function(){
+  toast("Replies need a text model key", 9000, "Add one", openKeySetup);
+}
+function openKeySetup(){
+  (function(){
     try {
-      draftKeep(); hide("v-chat"); cur = null;
+      if (cur) { draftKeep(); hide("v-chat"); cur = null; }
       var tb = document.querySelector('.tabbtn[data-tab="set"]'); if (tb) tb.click();
       var mc = $("modelcard"); if (mc && !mc.classList.contains("on")) $("set-model").onclick();
       ACCOPEN.glm = true; renderModelUI();
       setTimeout(function(){ try { $("set-model").scrollIntoView({block: "start"}); } catch (e) {} }, 200);
     } catch (e) {}
-  });
+  })();
 }
 function continueConvo(){
   var c = getConvo(cur); if (!c) return;
@@ -15866,6 +15883,45 @@ function elSay(vid, text, steady){
   }).then(function(r){
     if (!r.ok) return r.text().then(function(t){ throw new Error(elWhy(r.status, t)); });
     return r.blob();
+  });
+}
+/* a written message, heard in their voice: asked for from the message's own
+   menu, spoken once and kept for the session so a second listen costs nothing */
+var SAY = {ts: 0, a: null, keep: {}};
+function sayWho(m, c){
+  var ch = getChar(m.by) || (c && !c.grp && !c.duo ? getChar(c.id) || c : null);
+  return ch && ch.evoice && elevenKey() ? ch : null;
+}
+function sayText(t){
+  return String(t || "").replace(/\*[^*\n]{0,200}\*/g, " ").replace(/\[(selfie|photo|front|feet|video|voice)[^\]]*\]/gi, " ")
+    .replace(/https?:\/\/\S+/g, " ").replace(/\s+/g, " ").trim().slice(0, 900);
+}
+function sayStop(){
+  if (SAY.a) { try { SAY.a.pause(); } catch (e) {} }
+  SAY.a = null; SAY.ts = 0;
+}
+function sayMsg(m, c){
+  if (SAY.ts === m.ts) { sayStop(); return; }
+  sayStop();
+  var ch = sayWho(m, c), tx = sayText(m.text);
+  if (!ch || !tx) { toast("Nothing to say aloud in that message"); return; }
+  if (CALL) { toast("You’re on a call"); return; }
+  SAY.ts = m.ts;
+  var go = function(url){
+    if (SAY.ts !== m.ts) return;
+    var a = SAY.a = new Audio(url);
+    a.onended = a.onerror = function(){ if (SAY.a === a) sayStop(); };
+    var pr = a.play(); if (pr && pr.catch) pr.catch(function(){ if (SAY.a === a) sayStop(); });
+  };
+  if (SAY.keep[m.ts]) { go(SAY.keep[m.ts]); return; }
+  toast(ch.name + " is recording…", 20000);
+  elSay(ch.evoice, tx, voiceSteady(ch)).then(function(b){
+    var url = URL.createObjectURL(b); SAY.keep[m.ts] = url;
+    $("toast").classList.remove("on"); go(url);
+  }, function(e){
+    if (SAY.ts === m.ts) SAY.ts = 0;
+    L("call", "couldn’t speak a message: " + (e && e.message || e), true);
+    toast("Couldn’t speak it: " + String(e && e.message || e).slice(0, 80));
   });
 }
 /* what colours the voice at this moment, said to the text model before a call */

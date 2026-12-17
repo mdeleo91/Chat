@@ -1,6 +1,6 @@
 {
-  "versionCode": 419,
-  "versionName": "1.0.104",
+  "versionCode": 420,
+  "versionName": "1.0.105",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Search now looks inside messages, a missing key says so with a button to add it, and deleting a profile is safer."
+  "notes": "Hear any of their messages in their own voice. A prompt on Chats when no text model key is set."
 }
