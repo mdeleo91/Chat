@@ -1269,6 +1269,8 @@ div.vpick{justify-content:center}
         <div class="sechead">APP</div>
         <button class="srow" id="set-priv"><span class="ic msr">image</span><span class="lbl">Private mode</span>
           <span class="val" id="set-priv-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
+        <button class="srow" id="set-backup"><span class="ic msr">sync</span><span class="lbl">Backup</span>
+          <span class="val" id="set-backup-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-lock"><span class="ic msr">lock</span><span class="lbl">App lock</span>
           <span class="val" id="set-lock-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-update"><span class="ic msr" id="set-update-ic">download</span>
@@ -1845,6 +1847,24 @@ function load(){
      either way everything so far sat in one blob under KEY. Split it once
      into the account shell and this device's first profile, so an existing
      user keeps everything exactly as it was, just switchable from here on. */
+  var wsDirect = null;
+  /* the list of profiles is gone or unreadable while profiles are still stored: rebuild the list rather than
+     start a new, empty first profile over them */
+  if (!acct || !acct.workspaces || !acct.workspaces.length) {
+    var found = [];
+    try { found = Object.keys(localStorage).filter(function(k){ return k.indexOf(KEY + ".ws.") === 0; }).map(function(k){ return k.slice((KEY + ".ws.").length); }).sort(); } catch (e) {}
+    if (found.length) {
+      var bkAcct = null;
+      try { if (window.PocketShell && PocketShell.bkGet) bkAcct = JSON.parse(PocketShell.bkGet("account.json")); } catch (e) { bkAcct = null; }
+      var rebuilt = (bkAcct && bkAcct.workspaces && bkAcct.workspaces.length) ? bkAcct : (acct || {});
+      if (!rebuilt.workspaces || !rebuilt.workspaces.length)
+        rebuilt.workspaces = found.map(function(id, i){ return {id: id, name: "Profile " + (i + 1), legacy: i === 0}; });
+      if (!rebuilt.activeWorkspace || found.indexOf(rebuilt.activeWorkspace) < 0) rebuilt.activeWorkspace = rebuilt.workspaces[0].id;
+      try { localStorage.setItem(KEY, JSON.stringify(rebuilt)); } catch (e) {}
+      acct = rebuilt;
+      try { L("store", "the list of profiles was missing; rebuilt it from " + found.length + " stored profile(s)", true); } catch (e) {}
+    }
+  }
   if (!acct || !acct.workspaces || !acct.workspaces.length) {
     var legacy = acct || {};
     var wsId = "w" + Date.now().toString(36);
@@ -1852,12 +1872,22 @@ function load(){
     var fresh = {}; AKEYS.forEach(function(k){ if (legacy[k] !== undefined) fresh[k] = legacy[k]; });
     fresh.workspaces = [{id: wsId, name: "Profile 1", legacy: true}];
     fresh.activeWorkspace = wsId;
-    try { localStorage.setItem(wsKey(wsId), JSON.stringify(ws)); } catch(e){}
-    try { localStorage.setItem(KEY, JSON.stringify(fresh)); } catch(e){}
+    /* the split is only made permanent once the profile's own entry is safely written; until then the old
+       single entry stays as it was and this session runs from memory */
+    var wrote = false;
+    try { localStorage.setItem(wsKey(wsId), JSON.stringify(ws)); wrote = true; } catch(e){}
+    if (wrote) { try { localStorage.setItem(KEY, JSON.stringify(fresh)); } catch(e){} }
+    else wsDirect = ws;
     acct = fresh;
   }
-  var wsraw = null;
-  try { wsraw = JSON.parse(localStorage.getItem(wsKey(acct.activeWorkspace))); } catch(e){ wsraw = null; }
+  var wsraw = null, wsstr = null;
+  try { wsstr = localStorage.getItem(wsKey(acct.activeWorkspace)); wsraw = JSON.parse(wsstr); } catch(e){ wsraw = null; }
+  if (wsDirect) wsraw = wsDirect;
+  /* this profile has held chats before: a missing or unreadable entry is a loss to report, not a fresh start */
+  if ((!wsraw || typeof wsraw !== "object") && hasData(acct.activeWorkspace)) {
+    TEXT_LOADING = true; LOAD_RAW = wsstr; LOAD_LOST = wsstr == null ? "nothing stored" : "stored but unreadable, " + wsstr.length + " characters";
+    wsraw = null;
+  }
   /* a profile that outgrew localStorage leaves only this marker behind; its
      text is fetched from device storage before anything else runs, and
      nothing may be saved over it in the meantime */
@@ -1865,7 +1895,14 @@ function load(){
   ACCT = acct;
   settle(acct, wsraw);
 }
-var ACCT = null;
+var ACCT = null, LOAD_LOST = "", LOAD_RAW = null, HAS_SET = {};
+function hasData(id){ try { return localStorage.getItem("chat.has." + id) === "1"; } catch (e) { return false; } }
+function hasDataMark(){
+  var id = S.activeWorkspace;
+  if (HAS_SET[id] || !(S.chars || []).length) return;
+  HAS_SET[id] = 1;
+  try { localStorage.setItem("chat.has." + id, "1"); } catch (e) {}
+}
 function settle(acct, wsraw){
   S = Object.assign({}, acct, wsraw || {});
   if (!S.chars) S.chars = []; if (!S.msgs) S.msgs = {}; if (!S.mems) S.mems = {};
@@ -1934,13 +1971,18 @@ function textDone(){ var w = TEXT_WAIT; TEXT_WAIT = []; w.forEach(function(f){ f
 function textFlush(cb){ if (TEXT_BUSY) TEXT_WAIT.push(cb); else cb(); }
 function textPut(json){
   TEXT_NEXT = json;
+  if (STORE_BAD) { try { if (bkOK()) { BK_JSON = json; bkWriteText(); } } catch (e) {} return; }
   if (TEXT_BUSY) return;
   TEXT_BUSY = true;
   var mine = TEXT_NEXT, id = S.activeWorkspace, over = false; TEXT_NEXT = null;
   function fail(why){
     if (over) return; over = true; TEXT_BUSY = false;
     L("store", "couldn't write chats to device storage: " + why, true);
-    if (typeof toast === "function") toast("Couldn't save — see Troubleshooting logs");
+    /* nothing is lost yet: it is all still in memory. Keep the newest text, copy it to the backup at once,
+       then reopen the store and write everything back */
+    if (TEXT_NEXT == null) TEXT_NEXT = mine;
+    IDB = null;
+    storeHeal(why);
     textDone();
   }
   idbOpen(function(db){
@@ -1962,8 +2004,72 @@ function textPut(json){
     tx.onerror = tx.onabort = function(){ fail(tx.error && tx.error.name || "aborted"); };
   });
 }
+/* The store failed under a running app. Everything is still in memory, so: say so and keep saying so, put the
+   chats in the backup now, then reopen the store, put back any picture it no longer holds, and write the text.
+   Tried again with a growing wait until it works. */
+var STORE_BAD = false, HEAL_T = null, HEAL_N = 0;
+function storeWarn(on, text){
+  var el = document.getElementById("save-warn");
+  if (!on) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement("div"); el.id = "save-warn";
+    el.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:9997;padding:10px 14px;background:#B42318;color:#fff;font-size:13px;line-height:1.35;text-align:center";
+    document.body.appendChild(el);
+  }
+  el.textContent = text;
+}
+function storeHeal(why){
+  if (TEXT_LOADING) return;
+  STORE_BAD = true;
+  storeWarn(true, "Not saved to this phone right now (" + why + "). Keep the app open \u2014 trying again.");
+  try { if (bkOK()) { BK_JSON = TEXT_NEXT != null ? TEXT_NEXT : slimJSON().json; bkWriteText(); IMGID.forEach(function(id, pic){ bkPic(id, pic); }); } } catch (e) {}
+  if (HEAL_T) return;
+  HEAL_T = setTimeout(function attempt(){
+    HEAL_T = null; HEAL_N++;
+    function again(w){
+      L("store", "writing back to device storage failed (try " + HEAL_N + "): " + w, HEAL_N < 4);
+      HEAL_T = setTimeout(attempt, Math.min(60000, 2000 * Math.pow(2, HEAL_N)));
+    }
+    IDB = null; if (IDB_OK === false) IDB_OK = null;
+    idbOpen(function(db){
+      if (!db) { again("could not open"); return; }
+      var req;
+      try { req = db.transaction(IDB_STORE, "readonly").objectStore(IDB_STORE).getAllKeys(); }
+      catch (e) { again(String(e && e.name || e)); return; }
+      req.onerror = function(){ again("could not read"); };
+      req.onsuccess = function(){
+        var have = {}, miss = [];
+        (req.result || []).forEach(function(k){ have[k] = 1; });
+        IMGID.forEach(function(id, pic){ if (!have[id]) miss.push([id, pic]); });
+        var i = 0;
+        (function next(){
+          if (i >= miss.length) {
+            var json = TEXT_NEXT != null ? TEXT_NEXT : slimJSON().json; TEXT_NEXT = null;
+            var tx;
+            try { tx = db.transaction(IDB_STORE, "readwrite"); tx.objectStore(IDB_STORE).put(json, textKey(S.activeWorkspace)); }
+            catch (e) { again(String(e && e.name || e)); return; }
+            tx.onerror = tx.onabort = function(){ again(tx.error && tx.error.name || "aborted"); };
+            tx.oncomplete = function(){
+              if (!TEXT_IDB) { TEXT_IDB = true; try { localStorage.setItem(wsKey(S.activeWorkspace), '{"$idb":1}'); } catch (e) {} }
+              STORE_BAD = false; HEAL_N = 0; storeWarn(false);
+              L("store", "device storage is working again: chats written back" + (miss.length ? ", with " + miss.length + " picture(s) it had lost" : ""), true);
+              if (typeof toast === "function") toast("Saved again");
+            };
+            return;
+          }
+          var part = miss.slice(i, i + 6), t2 = null; i += part.length;
+          try { t2 = db.transaction(IDB_STORE, "readwrite"); var st = t2.objectStore(IDB_STORE); part.forEach(function(e){ st.put(e[1], e[0]); }); }
+          catch (e) { again(String(e && e.name || e)); return; }
+          t2.onerror = t2.onabort = function(){ again(t2.error && t2.error.name || "picture write aborted"); };
+          t2.oncomplete = function(){ setTimeout(next, 0); };
+        })();
+      };
+    });
+  }, 1500);
+}
 function textLoad(cb){
   if (!TEXT_LOADING) { cb(); return; }
+  if (LOAD_LOST) { L("store", "couldn't read chats from the small store: " + LOAD_LOST, true); storeProbe(function(info){ storeLost(LOAD_LOST, info, LOAD_RAW); }); return; }
   function stuck(why, raw){
     L("store", "couldn't read chats from device storage: " + why, true);
     storeProbe(function(info){ storeLost(why, info, raw); });
@@ -2028,7 +2134,9 @@ function storeLost(why, info, raw){
   add("div", det, "font-size:12px;opacity:.6;margin-bottom:8px;word-break:break-word");
   var bk = bkFind(id);
   if (bk) {
-    var rb = btn("Restore from the backup made " + new Date(bk.t).toLocaleString() + " (" + bk.pics.length + " pictures)", function(){
+    var rb = btn("Restore from the backup made " + new Date(bk.t).toLocaleString() + " (" + bk.chars + " characters, " + bk.msgs + " messages, " + bk.pics.length + " pictures)", function(){
+      /* what is in the store now, readable or not, is set aside first */
+      try { if (raw != null) PocketShell.bkPut("damaged-" + Date.now() + ".txt", raw); } catch (e) {}
       var b = this; b.disabled = true; b.textContent = "Putting your chats back\u2026";
       bkRestore(id, bk, function(t){ b.textContent = t; });
     });
@@ -2082,7 +2190,7 @@ function save(){
   if (TEXT_LOADING) return false;
   var r = slimJSON(), ok;
   TEXT_LEN = r.json.length;
-  if (TEXT_IDB) { textPut(r.json); saveAccount(); ok = true; }
+  if (TEXT_IDB) { textPut(r.json); saveAccount(); ok = !STORE_BAD; }
   else try { localStorage.setItem(wsKey(S.activeWorkspace), r.json); saveAccount(); ok = true; }
   catch(e){
     /* pictures still travelling to the picture store are the only thing
@@ -2103,8 +2211,10 @@ function save(){
                  : "Couldn't save to this device");
   }
   if (r.fresh.length) imgStore(r.fresh);
-  else if (ok && IDB_OK) idbSweepLater(r.used);
-  if (ok && !r.fresh.length) bkText(r.json);
+  else if (ok && IDB_OK) idbSweepLater();
+  if (ok) hasDataMark();
+  /* the backup follows every save, pictures still on their way included: it must not stall when the store does */
+  bkText(r.json);
   return ok;
 }
 /* ================= backup outside the web store =================
@@ -2132,9 +2242,12 @@ function bkWriteText(){
   clearTimeout(BK_TEXT_T); BK_TEXT_T = null;
   if (!bkOK() || TEXT_LOADING || BK_JSON == null) return;
   var json = BK_JSON; BK_JSON = null; BK_TEXT_AT = Date.now();
+  /* never copy a profile with nothing in it over a backup */
+  if (!(S.chars || []).length && !Object.keys(S.msgs || {}).length) return;
   var r = PocketShell.bkPut(bkTextName(S.activeWorkspace), json);
-  if (r !== "ok") bkFail("the chats", r);
-  else try { localStorage.setItem("chat.bk.at", String(Date.now())); } catch (e) {}
+  if (r !== "ok") { bkFail("the chats", r); try { localStorage.setItem("chat.bk.err", r); } catch (e) {} }
+  else try { localStorage.setItem("chat.bk.at", String(Date.now())); localStorage.removeItem("chat.bk.err"); } catch (e) {}
+  try { var a = localStorage.getItem(KEY); if (a) PocketShell.bkPut("account.json", a); } catch (e) {}
 }
 /* called with what was just saved; written at most every two minutes, and at once when the app is put away */
 function bkText(json){
@@ -2145,28 +2258,42 @@ function bkText(json){
 }
 document.addEventListener("visibilitychange", function(){ if (document.hidden) bkWriteText(); });
 function bkList(){ try { return JSON.parse(PocketShell.bkList()) || []; } catch (e) { return []; } }
-/* the newest readable copy of a profile's chat text: {json, t} or null */
-function bkFind(id){
+/* every kept copy of a profile's chat text, newest first: the current one, the one before it, one a day for
+   two weeks, and any set aside because the copy after it was far smaller */
+function bkGens(id){
+  if (!bkOK()) return [];
+  var base = bkTextName(id);
+  return bkList().filter(function(x){ return x.n === base || x.n.indexOf(base + ".") === 0; })
+    .sort(function(a, b){ return b.t - a.t; });
+}
+function bkPicNames(){ return bkList().filter(function(x){ return x.n.indexOf("pic-") === 0; }).map(function(x){ return x.n; }); }
+/* the newest readable copy with something in it (or the named one): {json, t, pics, chars, msgs} or null */
+function bkFind(id, name){
   if (!bkOK()) return null;
-  var list = bkList(), out = null;
-  [bkTextName(id), bkTextName(id) + ".prev"].forEach(function(n){
-    if (out) return;
-    var f = list.filter(function(x){ return x.n === n; })[0]; if (!f) return;
+  var out = null, pics = bkPicNames();
+  bkGens(id).forEach(function(f){
+    if (out || (name && f.n !== name)) return;
     var raw = null, o = null;
-    try { raw = PocketShell.bkGet(n); o = JSON.parse(raw); } catch (e) {}
-    if (o && typeof o === "object") out = {json: raw, t: f.t, pics: list.filter(function(x){ return x.n.indexOf("pic-") === 0; }).map(function(x){ return x.n; })};
+    try { raw = PocketShell.bkGet(f.n); o = JSON.parse(raw); } catch (e) {}
+    if (!o || typeof o !== "object") return;
+    var chars = (o.chars || []).length, msgs = 0;
+    Object.keys(o.msgs || {}).forEach(function(k){ msgs += (o.msgs[k] || []).length; });
+    if (!name && !chars && !msgs) return;
+    out = {json: raw, t: f.t, n: f.n, pics: pics, chars: chars, msgs: msgs};
   });
   return out;
 }
 /* put the copy back into the store, pictures a few at a time, then start again */
 function bkRestore(id, bk, say){
+  TEXT_LOADING = true; PICS_OK = false; clearTimeout(SWEEP_T); clearTimeout(BK_TEXT_T); BK_JSON = null;
   idbOpen(function(db){
     if (!db) { alert("The device storage can't be opened, so the backup can't be put back yet."); return; }
-    var tx = db.transaction(IDB_STORE, "readwrite");
-    tx.objectStore(IDB_STORE).put(bk.json, textKey(id));
-    tx.onerror = tx.onabort = function(){ alert("Couldn't put the chats back: " + (tx.error && tx.error.name || "write failed")); };
+    var tx;
+    try { tx = db.transaction(IDB_STORE, "readwrite"); tx.objectStore(IDB_STORE).put(bk.json, textKey(id)); }
+    catch (e) { alert("Couldn't put the chats back: " + String(e && e.name || e)); say(""); return; }
+    tx.onerror = tx.onabort = function(){ alert("Couldn't put the chats back: " + (tx.error && tx.error.name || "write failed")); say(""); };
     tx.oncomplete = function(){
-      try { localStorage.setItem(wsKey(id), '{"$idb":1}'); } catch (e) {}
+      try { localStorage.setItem(wsKey(id), '{"$idb":1}'); localStorage.setItem("chat.has." + id, "1"); } catch (e) {}
       var i = 0, bad = 0;
       (function next(){
         if (i >= bk.pics.length) {
@@ -2195,7 +2322,113 @@ function bkSync(){
   var txt = list.filter(function(x){ return x.n === bkTextName(S.activeWorkspace); })[0];
   L("store", "backup: chats " + (txt ? "last copied " + new Date(txt.t).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "not copied yet") +
     ", " + (list.filter(function(x){ return x.n.indexOf("pic-") === 0; }).length) + " pictures copied" + (add ? ", " + add + " more being copied now" : ""), true);
-  if (!txt) { BK_JSON = slimJSON().json; BK_TEXT_T = setTimeout(bkWriteText, 3000); }
+  if (!txt || Date.now() - txt.t > 6 * 3600000) save();
+}
+/* after an import: the backup folder now holds another phone's or another day's copy. Put the list of profiles
+   back if it came with one, then restore the profile to open. */
+function bkRestoreAll(say){
+  var list = bkList(), acct = null, ids = [];
+  list.forEach(function(x){ var m = /^text-(.+)\.json$/.exec(x.n); if (m) ids.push(m[1]); });
+  try { acct = JSON.parse(PocketShell.bkGet("account.json")); } catch (e) { acct = null; }
+  if (!ids.length) { alert("That backup holds no chats."); return; }
+  var cur = null; try { cur = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (!acct || !acct.workspaces || !acct.workspaces.length) {
+    acct = cur || {};
+    var legacy = bkPicNames().some(function(n){ return n.indexOf("~") < 0; });
+    acct.workspaces = ids.map(function(id, i){ return {id: id, name: "Profile " + (i + 1), legacy: legacy && i === 0}; });
+  }
+  /* keys typed into this phone win over empty ones in the backup */
+  ["glm", "xai", "venice"].forEach(function(k){ if (cur && cur[k] && !(acct[k] && acct[k].key)) acct[k] = cur[k]; });
+  acct.workspaces = acct.workspaces.filter(function(w){ return ids.indexOf(w.id) >= 0; });
+  if (!acct.workspaces.length) acct.workspaces = ids.map(function(id, i){ return {id: id, name: "Profile " + (i + 1), legacy: false}; });
+  if (ids.indexOf(acct.activeWorkspace) < 0) acct.activeWorkspace = acct.workspaces[0].id;
+  var open = acct.activeWorkspace, bk = bkFind(open);
+  if (!bk) { alert("The chats in that backup can't be read."); return; }
+  TEXT_LOADING = true; PICS_OK = false; clearTimeout(SWEEP_T);
+  idbClear(function(){
+    try {
+      Object.keys(localStorage).forEach(function(k){ if (k.indexOf(KEY + ".ws.") === 0) localStorage.removeItem(k); });
+      localStorage.setItem(KEY, JSON.stringify(acct));
+    } catch (e) {}
+    /* the other profiles go back as text now; their pictures ride with the one picture pass below */
+    var rest = ids.filter(function(id){ return id !== open; });
+    (function other(){
+      var id = rest.shift();
+      if (!id) { bkRestore(open, bk, say); return; }
+      var b = bkFind(id);
+      if (!b) { other(); return; }
+      idbOpen(function(db){
+        if (!db) { other(); return; }
+        try {
+          var tx = db.transaction(IDB_STORE, "readwrite"); tx.objectStore(IDB_STORE).put(b.json, textKey(id));
+          tx.oncomplete = function(){ try { localStorage.setItem(wsKey(id), '{"$idb":1}'); localStorage.setItem("chat.has." + id, "1"); } catch (e) {} other(); };
+          tx.onerror = tx.onabort = function(){ other(); };
+        } catch (e) { other(); }
+      });
+    })();
+  });
+}
+/* everything waiting to be copied is copied, then cb */
+function bkFlush(cb){
+  if (!bkOK()) { cb(); return; }
+  save(); bkWriteText();
+  var have = {}; bkList().forEach(function(x){ have[x.n] = 1; });
+  IMGID.forEach(function(id, pic){ if (!have[bkPicName(id)]) bkPic(id, pic); });
+  (function wait(){ if (BK_Q.length || BK_T) setTimeout(wait, 150); else cb(); })();
+}
+window.bkExported = function(ok, n){
+  if (ok) { toast("Backup file saved (" + n + " items)", 4000); try { localStorage.setItem("chat.bk.exp", String(Date.now())); } catch (e) {} }
+  else if (n) alert("The backup file couldn't be saved: " + n);
+  if ($("asheet").classList.contains("on")) openBackupSheet();
+};
+window.bkImported = function(ok, n){
+  if (!ok) { if (n) alert("That file couldn't be used: " + n); return; }
+  var open = null; try { open = bkFind((JSON.parse(PocketShell.bkGet("account.json")) || {}).activeWorkspace); } catch (e) {}
+  if (!confirm("The file was read (" + n + " items" + (open ? ", " + open.chars + " characters and " + open.msgs + " messages in the profile it opens" : "") +
+      "). Replace everything in the app with it now? What the app holds at this moment is set aside on the phone, not deleted.")) return;
+  closeSheet();
+  storeWarn(true, "Putting the backup in place\u2026");
+  bkRestoreAll(function(t){ if (t) storeWarn(true, t); });
+};
+function openBackupSheet(){
+  var sh = $("asheet");
+  if (!bkOK()) {
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg full">Backups need the Android app. In a browser, everything is kept in this browser only.</div>';
+    openSheet(); return;
+  }
+  var list = bkList(), gens = bkGens(S.activeWorkspace), pics = 0, bytes = 0, at = 0, exp = 0, err = "", free = -1;
+  list.forEach(function(x){ bytes += x.s; if (x.n.indexOf("pic-") === 0) pics++; });
+  try { at = +localStorage.getItem("chat.bk.at") || 0; exp = +localStorage.getItem("chat.bk.exp") || 0; err = localStorage.getItem("chat.bk.err") || ""; } catch (e) {}
+  try { if (PocketShell.freeSpace) free = PocketShell.freeSpace(); } catch (e) {}
+  function when(t){ return t ? new Date(t).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "never"; }
+  sh.innerHTML = '<div class="grip"></div>' +
+    '<div class="as-msg full">A second copy of your chats, characters and pictures is kept in the app\u2019s own files and updated as you go. ' +
+      'It survives the app\u2019s storage being cleared by Android, but not uninstalling the app or losing the phone. A backup file does: save one somewhere else now and then.</div>' +
+    '<div class="as-msg full" style="padding-top:8px"><b>Copy on this phone:</b> chats ' + when(at) + ', ' + pics + ' pictures, ' + (bytes / 1048576).toFixed(0) + ' MB' +
+      (err ? '<br><span style="color:#E5484D">The last copy failed: ' + esc(err) + '</span>' : '') +
+      '<br><b>Backup file:</b> last saved ' + when(exp) +
+      (free >= 0 ? '<br><b>Free on the phone:</b> ' + (free / 1073741824).toFixed(1) + ' GB' + (free < 1.5 * 1073741824 ? ' <span style="color:#E5484D">\u2014 low; Android clears app storage when space runs out</span>' : '') : '') + '</div>' +
+    '<button class="as-btn" id="bk-now"><span class="msr">sync</span>Back up now</button>' +
+    '<button class="as-btn" id="bk-exp"><span class="msr">download</span>Save a backup file<span class="hint">everything, one file</span></button>' +
+    '<button class="as-btn" id="bk-imp"><span class="msr">history_edu</span>Restore from a backup file</button>' +
+    (gens.length > 1 ? '<div class="as-msg" style="padding-top:10px">Earlier copies of your chats on this phone</div>' +
+      gens.slice(1, 12).map(function(g){
+        return '<button class="as-btn" data-gen="' + esc(g.n) + '"><span class="msr">sync</span>' + when(g.t) + '<span class="hint">' + (g.s / 1048576).toFixed(1) + ' MB</span></button>';
+      }).join("") : "");
+  $("bk-now").onclick = function(){ var b = this; b.disabled = true; bkFlush(function(){ toast("Backed up"); openBackupSheet(); }); };
+  $("bk-exp").onclick = function(){ var b = this; b.disabled = true; toast("Getting the backup ready\u2026"); bkFlush(function(){ PocketShell.bkExport(); b.disabled = false; }); };
+  $("bk-imp").onclick = function(){ PocketShell.bkImport(); };
+  [].forEach.call(sh.querySelectorAll("[data-gen]"), function(b){
+    b.onclick = function(){
+      var g = bkFind(S.activeWorkspace, b.dataset.gen);
+      if (!g) { toast("That copy can't be read"); return; }
+      if (!confirm("Go back to the chats as they were on " + when(g.t) + " (" + g.chars + " characters, " + g.msgs + " messages)? What you have now is kept as another earlier copy.")) return;
+      save(); bkWriteText();
+      closeSheet(); storeWarn(true, "Putting that copy back\u2026");
+      bkRestore(S.activeWorkspace, g, function(t){ if (t) storeWarn(true, t); });
+    };
+  });
+  openSheet();
 }
 function bkBrief(){
   if (!bkOK()) return "";
@@ -2226,7 +2459,7 @@ function slimJSON(){
   var prefix = wsPicPrefix(S.activeWorkspace);
   var wsOnly = {}; PKEYS.forEach(function(k){ if (S[k] !== undefined) wsOnly[k] = S[k]; });
   var json = JSON.stringify(wsOnly, function(k, v){
-    if (!isPic(v)) return v;
+    if (!isPic(v)) { if (typeof v === "string" && v.slice(0, 4) === "idb:") used[v.slice(4)] = true; return v; }
     var id = IMGID.get(v);
     if (!id) {
       id = prefix + "i-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -2244,7 +2477,16 @@ function idbOpen(cb){
   try { req = indexedDB.open(IDB_NAME, 1); }
   catch (e) { IDB_OK = false; L("store", "IndexedDB unavailable: " + String(e && e.message || e), true); cb(null); return; }
   req.onupgradeneeded = function(){ req.result.createObjectStore(IDB_STORE); };
-  req.onsuccess = function(){ IDB = req.result; IDB_OK = true; cb(IDB); };
+  req.onsuccess = function(){
+    IDB = req.result; IDB_OK = true;
+    IDB.onclose = IDB.onversionchange = function(){
+      try { IDB.close(); } catch (e) {}
+      IDB = null;
+      L("store", "the device storage was closed by the system; reopening and writing everything back", true);
+      storeHeal("closed by the system");
+    };
+    cb(IDB);
+  };
   req.onerror = req.onblocked = function(){
     IDB_OK = false;
     L("store", "IndexedDB unavailable: " + (req.error && req.error.name || "blocked") +
@@ -2255,8 +2497,14 @@ function idbOpen(cb){
 function imgStore(entries){
   idbOpen(function(db){
     if (!db) { entries.forEach(function(e){ IMGID.delete(e[1]); delete IMGPEND[e[0]]; }); return; }
-    var tx = db.transaction(IDB_STORE, "readwrite"), st = tx.objectStore(IDB_STORE);
-    entries.forEach(function(e){ st.put(e[1], e[0]); });
+    var tx, st;
+    try { tx = db.transaction(IDB_STORE, "readwrite"); st = tx.objectStore(IDB_STORE); entries.forEach(function(e){ st.put(e[1], e[0]); }); }
+    catch (e) {
+      L("store", "picture write failed: " + String(e && e.name || e) + " \u2014 keeping " + entries.length + " picture(s) inline", true);
+      entries.forEach(function(x){ IMGID.delete(x[1]); delete IMGPEND[x[0]]; });
+      IDB = null; storeHeal(String(e && e.name || e));
+      return;
+    }
     tx.oncomplete = function(){
       entries.forEach(function(e){ delete IMGPEND[e[0]]; bkPic(e[0], e[1]); });
       /* now that they are on the device, write the text without them */
@@ -2305,7 +2553,10 @@ function inflatePictures(cb){
             if (v.slice(0, 4) === "idb:") {
               var pic = all[v.slice(4)];
               if (!pic && bkOK()) {
-                try { pic = PocketShell.bkGet(bkPicName(v.slice(4))); } catch (e) { pic = null; }
+                try {
+                  pic = PocketShell.bkGet(bkPicName(v.slice(4)));
+                  if (!pic && PocketShell.bkUndel && PocketShell.bkUndel(bkPicName(v.slice(4)))) pic = PocketShell.bkGet(bkPicName(v.slice(4)));
+                } catch (e) { pic = null; }
                 if (pic) { all[v.slice(4)] = pic; back.push([v.slice(4), pic]); }
               }
               if (pic) { o[k] = pic; IMGID.set(pic, v.slice(4)); found++; }
@@ -2324,7 +2575,8 @@ function inflatePictures(cb){
         if (!db2) return;
         try { var tb = db2.transaction(IDB_STORE, "readwrite"), sb = tb.objectStore(IDB_STORE); back.forEach(function(e){ sb.put(e[1], e[0]); }); } catch (e) {}
       });
-      if (stray) idbSweepLater(null);
+      PICS_OK = true;
+      if (stray) idbSweepLater();
       cb();
     };
     req.onerror = function(){
@@ -2334,12 +2586,33 @@ function inflatePictures(cb){
   });
 }
 /* pictures removed from the app are removed from the device, a little later */
-var SWEEP_T = null;
-function idbSweepLater(used){
+var SWEEP_T = null, PICS_OK = false;
+/* every picture the profile refers to right now, without changing anything */
+function picsUsed(){
+  var used = {};
+  (function walk(o){
+    if (typeof o === "string") {
+      if (o.slice(0, 4) === "idb:") used[o.slice(4)] = true;
+      else if (isPic(o)) { var id = IMGID.get(o); if (id) used[id] = true; }
+      return;
+    }
+    if (!o || typeof o !== "object") return;
+    Object.keys(o).forEach(function(k){ walk(o[k]); });
+  })(S);
+  return used;
+}
+function picAge(id){
+  var m = /i-([0-9a-z]+)[0-9a-z]{6}$/.exec(String(id)), t = m ? parseInt(m[1], 36) : 0;
+  return t ? Date.now() - t : Infinity;
+}
+function idbSweepLater(){
   clearTimeout(SWEEP_T);
+  /* a clean-up after a failed or partial picture load would see every picture as unused */
+  if (!PICS_OK || TEXT_LOADING || STORE_BAD) return;
   var prefix = wsPicPrefix(S.activeWorkspace);
   SWEEP_T = setTimeout(function(){
-    if (!used) used = slimJSON().used;
+    if (!PICS_OK || TEXT_LOADING || STORE_BAD) return;
+    var used = picsUsed();
     idbOpen(function(db){
       if (!db) return;
       var tx = db.transaction(IDB_STORE, "readwrite"), st = tx.objectStore(IDB_STORE);
@@ -2348,10 +2621,10 @@ function idbSweepLater(used){
         var gone = 0;
         (req.result || []).forEach(function(id){
           if (!picMine(id, prefix)) return;   // never touch another profile's pictures
-          if (!used[id] && !IMGPEND[id]) { st.delete(id); bkPicGone(id); gone++; }
+          if (!used[id] && !IMGPEND[id] && picAge(id) > 120000) { st.delete(id); bkPicGone(id); gone++; }
         });
         if (gone) {
-          IMGID.forEach(function(id, pic){ if (picMine(id, prefix) && !used[id] && !IMGPEND[id]) IMGID.delete(pic); });
+          IMGID.forEach(function(id, pic){ if (picMine(id, prefix) && !used[id] && !IMGPEND[id] && picAge(id) > 120000) IMGID.delete(pic); });
           L("store", "swept " + gone + " picture(s) no longer used", true);
         }
       };
@@ -18685,7 +18958,7 @@ $("set-update").onclick = doUpdateFlow;
    profile's data, so nothing needs to know it happened. */
 function switchWorkspace(id){
   if (id === S.activeWorkspace) return;
-  save();
+  save(); bkWriteText();
   textFlush(function(){
     S.activeWorkspace = id;
     saveAccount();
@@ -18773,6 +19046,7 @@ $("set-wipe").onclick = function(){
   if (confirm("Erase ALL data on this device? Every profile — chats, characters, memories and pictures — will be gone for good.")) eraseEverything();
 };
 $("set-lock").onclick = openLockSheet;
+$("set-backup").onclick = openBackupSheet;
 $("set-len").onclick = openLengthSheet;
 $("set-priv").onclick = function(){ setPriv(!privOn()); try { initSettings(); } catch (e) {} toast(privOn() ? "Private mode is on" : "Private mode is off"); };
 /* the views parked off to the right make the shell technically scrollable;
@@ -18932,8 +19206,9 @@ function lockSubmit(){
 }
 function eraseEverything(){
   Object.keys(localStorage).forEach(function(k){
-    if (k === KEY || k.indexOf(KEY + ".ws.") === 0 || k === LOCKKEY) localStorage.removeItem(k);
+    if (k === KEY || k.indexOf(KEY + ".ws.") === 0 || k === LOCKKEY || k.indexOf("chat.") === 0 || k.indexOf("pocketai") === 0) localStorage.removeItem(k);
   });
+  try { if (window.PocketShell && PocketShell.bkWipe) PocketShell.bkWipe(); } catch (e) {}
   try { if (window.PocketShell && PocketShell.secure) PocketShell.secure(false); } catch (e) {}
   idbClear(function(){ location.reload(); });
 }

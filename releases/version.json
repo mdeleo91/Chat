@@ -1,6 +1,6 @@
 {
-  "versionCode": 412,
-  "versionName": "1.0.97",
+  "versionCode": 413,
+  "versionName": "1.0.98",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Automatic backup: chats and pictures are now also copied to the app's own files, and the app offers to restore them if its storage is ever emptied."
+  "notes": "Safer storage: a backup that keeps earlier copies and a 30-day bin, backup files you can save and restore, and the app now recovers by itself if Android closes its storage."
 }

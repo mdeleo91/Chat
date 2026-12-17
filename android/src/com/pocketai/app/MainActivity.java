@@ -41,6 +41,81 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePicker;
     private static final int REQ_FILE = 7;
     private static final int REQ_CAM = 8;
+    private static final int REQ_EXPORT = 11;
+    private static final int REQ_IMPORT = 12;
+
+    private void jsCall(final String js) {
+        runOnUiThread(new Runnable() { @Override public void run() { try { web.loadUrl("javascript:" + js); } catch (Throwable ignored) { } } });
+    }
+    private static String jsStr(String s) {
+        return "'" + String.valueOf(s).replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ").replace("\r", " ") + "'";
+    }
+    private static void wipe(File d) {
+        File[] fs = d.listFiles();
+        if (fs != null) for (File f : fs) { if (f.isDirectory()) wipe(f); else f.delete(); }
+        d.delete();
+    }
+    private void exportTo(final Uri uri) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                int n = 0;
+                try {
+                    java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(
+                        new java.io.BufferedOutputStream(getContentResolver().openOutputStream(uri)));
+                    try {
+                        File[] fs = new File(getFilesDir(), "backup").listFiles();
+                        byte[] buf = new byte[65536];
+                        if (fs != null) for (File f : fs) {
+                            String nm = f.getName();
+                            // the current copy of everything; older generations stay on the phone
+                            if (f.isDirectory() || nm.endsWith(".tmp") || nm.contains(".json.")) continue;
+                            z.putNextEntry(new java.util.zip.ZipEntry(nm));
+                            java.io.FileInputStream in = new java.io.FileInputStream(f);
+                            try { int r; while ((r = in.read(buf)) > 0) z.write(buf, 0, r); } finally { in.close(); }
+                            z.closeEntry(); n++;
+                        }
+                    } finally { z.close(); }
+                    jsCall("window.bkExported&&bkExported(true," + n + ")");
+                } catch (Throwable e) {
+                    jsCall("window.bkExported&&bkExported(false," + jsStr(e.getClass().getSimpleName() + ": " + e.getMessage()) + ")");
+                }
+            }
+        }).start();
+    }
+    private void importFrom(final Uri uri) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                File stage = new File(getFilesDir(), "backup-import");
+                try {
+                    wipe(stage); stage.mkdirs();
+                    int n = 0; boolean text = false;
+                    java.util.zip.ZipInputStream z = new java.util.zip.ZipInputStream(
+                        new java.io.BufferedInputStream(getContentResolver().openInputStream(uri)));
+                    try {
+                        java.util.zip.ZipEntry e; byte[] buf = new byte[65536];
+                        while ((e = z.getNextEntry()) != null) {
+                            if (e.isDirectory()) continue;
+                            String nm = new File(e.getName()).getName().replaceAll("[^A-Za-z0-9._~-]", "_");
+                            if (nm.length() == 0) continue;
+                            FileOutputStream os = new FileOutputStream(new File(stage, nm));
+                            try { int r; while ((r = z.read(buf)) > 0) os.write(buf, 0, r); } finally { os.close(); }
+                            if (nm.startsWith("text-") && nm.endsWith(".json")) text = true;
+                            n++;
+                        }
+                    } finally { z.close(); }
+                    if (!text) { wipe(stage); jsCall("window.bkImported&&bkImported(false,'That file is not a PocketAI backup.')"); return; }
+                    File cur = new File(getFilesDir(), "backup"), old = new File(getFilesDir(), "backup-before-import");
+                    wipe(old);
+                    if (cur.exists() && !cur.renameTo(old)) throw new java.io.IOException("could not set the current backup aside");
+                    if (!stage.renameTo(cur)) { old.renameTo(cur); throw new java.io.IOException("could not put the imported backup in place"); }
+                    jsCall("window.bkImported&&bkImported(true," + n + ")");
+                } catch (Throwable e) {
+                    wipe(stage);
+                    jsCall("window.bkImported&&bkImported(false," + jsStr(e.getClass().getSimpleName() + ": " + e.getMessage()) + ")");
+                }
+            }
+        }).start();
+    }
 
     /** content:// address the camera app writes the shot to (PhotoProvider). */
     private static final Uri CAM_URI =
@@ -215,8 +290,18 @@ public class MainActivity extends Activity {
                 FileOutputStream os = new FileOutputStream(tmp);
                 try { os.write(data.getBytes("UTF-8")); os.getFD().sync(); } finally { os.close(); }
                 if (f.exists()) {
-                    if (name.startsWith("text-")) { File prev = bkFile(name + ".prev"); prev.delete(); f.renameTo(prev); }
-                    else f.delete();
+                    if (name.startsWith("text-")) {
+                        java.text.SimpleDateFormat df = new java.text.SimpleDateFormat("yyyyMMdd");
+                        String was = df.format(new java.util.Date(f.lastModified()));
+                        File to;
+                        // a copy far smaller than the one it replaces is suspect: the old one is set aside, not rotated away
+                        if (f.length() > 20000 && tmp.length() < f.length() / 2) to = bkFile(name + ".keep" + System.currentTimeMillis());
+                        // the last copy of each earlier day is kept for two weeks
+                        else if (!was.equals(df.format(new java.util.Date()))) to = bkFile(name + ".d" + was);
+                        else to = bkFile(name + ".prev");
+                        to.delete(); f.renameTo(to);
+                        bkPrune(name + ".d", 14); bkPrune(name + ".keep", 5);
+                    } else f.delete();
                 }
                 return tmp.renameTo(f) ? "ok" : "err:could not replace the file";
             } catch (Throwable e) {
@@ -242,16 +327,92 @@ public class MainActivity extends Activity {
             StringBuilder sb = new StringBuilder("[");
             File[] fs = new File(getFilesDir(), "backup").listFiles();
             if (fs != null) for (File f : fs) {
-                if (f.getName().endsWith(".tmp")) continue;
+                if (f.isDirectory() || f.getName().endsWith(".tmp")) continue;
                 if (sb.length() > 1) sb.append(',');
                 sb.append("{\"n\":\"").append(f.getName()).append("\",\"s\":").append(f.length())
                   .append(",\"t\":").append(f.lastModified()).append('}');
             }
             return sb.append(']').toString();
         }
+        /** Keep the newest n files whose name starts with this, drop the rest. */
+        private void bkPrune(String prefix, int n) {
+            String p = prefix.replaceAll("[^A-Za-z0-9._~-]", "_");
+            File[] fs = new File(getFilesDir(), "backup").listFiles();
+            if (fs == null) return;
+            List<File> hit = new ArrayList<File>();
+            for (File f : fs) if (f.getName().startsWith(p)) hit.add(f);
+            while (hit.size() > n) {
+                File old = hit.get(0);
+                for (File f : hit) if (f.lastModified() < old.lastModified()) old = f;
+                old.delete(); hit.remove(old);
+            }
+        }
+        /** A removed picture goes to a bin for 30 days, so a wrong clean-up can be undone. */
         @JavascriptInterface
         public void bkDel(String name) {
-            try { bkFile(name).delete(); } catch (Throwable ignored) { }
+            try {
+                File f = bkFile(name);
+                if (!f.exists()) return;
+                File bin = new File(new File(getFilesDir(), "backup"), "trash");
+                bin.mkdirs();
+                File to = new File(bin, f.getName());
+                to.delete();
+                if (f.renameTo(to)) to.setLastModified(System.currentTimeMillis()); else f.delete();
+                File[] old = bin.listFiles();
+                long cut = System.currentTimeMillis() - 30L * 24 * 3600 * 1000;
+                if (old != null) for (File o : old) if (o.lastModified() < cut) o.delete();
+            } catch (Throwable ignored) { }
+        }
+        /** Bring a binned picture back; true if it was there. */
+        @JavascriptInterface
+        public boolean bkUndel(String name) {
+            try {
+                File f = bkFile(name);
+                File from = new File(new File(new File(getFilesDir(), "backup"), "trash"), f.getName());
+                return from.exists() && from.renameTo(f);
+            } catch (Throwable e) { return false; }
+        }
+        /** Erase everything: the backup goes too. */
+        @JavascriptInterface
+        public void bkWipe() {
+            wipe(new File(getFilesDir(), "backup"));
+            wipe(new File(getFilesDir(), "backup-import"));
+            wipe(new File(getFilesDir(), "backup-before-import"));
+        }
+        /** Save the whole backup as one zip the user chooses a place for. */
+        @JavascriptInterface
+        public void bkExport() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        Intent it = new Intent("android.intent.action.CREATE_DOCUMENT");
+                        it.addCategory("android.intent.category.OPENABLE");
+                        it.setType("application/zip");
+                        it.putExtra("android.intent.extra.TITLE", "PocketAI-backup-" +
+                            new java.text.SimpleDateFormat("yyyy-MM-dd").format(new java.util.Date()) + ".zip");
+                        startActivityForResult(it, REQ_EXPORT);
+                    } catch (Throwable e) { jsCall("window.bkExported&&bkExported(false," + jsStr(String.valueOf(e.getMessage())) + ")"); }
+                }
+            });
+        }
+        /** Pick a zip made by bkExport and put it in place of the backup. */
+        @JavascriptInterface
+        public void bkImport() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        Intent it = new Intent("android.intent.action.OPEN_DOCUMENT");
+                        it.addCategory("android.intent.category.OPENABLE");
+                        it.setType("*/*");
+                        startActivityForResult(it, REQ_IMPORT);
+                    } catch (Throwable e) { jsCall("window.bkImported&&bkImported(false," + jsStr(String.valueOf(e.getMessage())) + ")"); }
+                }
+            });
+        }
+        /** Room left on the phone, in bytes. */
+        @JavascriptInterface
+        public double freeSpace() {
+            try { return (double) getFilesDir().getUsableSpace(); } catch (Throwable e) { return -1; }
         }
 
         /**
@@ -571,6 +732,12 @@ public class MainActivity extends Activity {
     /** Hands the chosen image(s) back to the waiting page. */
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_EXPORT || requestCode == REQ_IMPORT) {
+            String fn = requestCode == REQ_EXPORT ? "bkExported" : "bkImported";
+            if (resultCode != RESULT_OK || data == null || data.getData() == null) { jsCall("window." + fn + "&&" + fn + "(false,'')"); return; }
+            if (requestCode == REQ_EXPORT) exportTo(data.getData()); else importFrom(data.getData());
+            return;
+        }
         if (requestCode == REQ_FILE) {
             if (filePicker != null) {
                 filePicker.onReceiveValue(pickedUris(resultCode, data));

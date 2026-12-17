@@ -21,7 +21,7 @@ ATTR_IDS = {
     "versionCode": 0x0101021B, "versionName": 0x0101021C,
     "windowSoftInputMode": 0x0101022B, "targetSdkVersion": 0x01010270,
     "hardwareAccelerated": 0x010102D3, "usesCleartextTraffic": 0x010104EC,
-    "foregroundServiceType": 0x01010599,
+    "foregroundServiceType": 0x01010599, "allowBackup": 0x01010280,
 }
 
 TYPE_STRING, TYPE_INT_DEC, TYPE_INT_HEX, TYPE_BOOL = 0x03, 0x10, 0x11, 0x12
@@ -174,7 +174,7 @@ def build_manifest(package, version_code, version_name):
             # cleartext: reach a LAN model server at http://192.168.x.x — targetSdk 28
             # blocks plain HTTP otherwise
             [A("label", "PocketAI"), A("hardwareAccelerated", True),
-             A("usesCleartextTraffic", True)],
+             A("usesCleartextTraffic", True), A("allowBackup", False)],
             [
               Elem("activity",
                 [A("name", package + ".MainActivity"), A("exported", True),
