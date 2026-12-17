@@ -4947,7 +4947,9 @@ function veniceInpaint(img, mask, ch, text){
       (age >= 18 && who ? " " + who + " is " + age + ", an adult." : "");
     var body = {model: VENICE_EDIT_MODEL, image: cut.toDataURL("image/png").split(",")[1], prompt: prompt,
       aspect_ratio: "auto", output_format: "png", safe_mode: !matureActive()};
-    L("img", "picture edit → Venice (" + VENICE_EDIT_MODEL + "), area " + box.w + "×" + box.h + ": " + text, true);
+    var whole = box.w * box.h / (im.naturalWidth * im.naturalHeight);
+    L("img", "picture edit → Venice (" + VENICE_EDIT_MODEL + "), area " + box.w + "×" + box.h + " of a " + im.naturalWidth + "×" + im.naturalHeight +
+      " picture (" + Math.round(whole * 100) + "% of it), sent at " + cw + "×" + chh + ": " + text, true);
     return fetch(VENICE_API + "/image/edit", {method: "POST", headers: veniceHeaders(), body: JSON.stringify(body)})
       .then(function(r){
         if (!r.ok) return r.text().then(function(t){
@@ -4973,6 +4975,18 @@ function veniceInpaint(img, mask, ch, text){
         var ox = out.getContext("2d");
         ox.drawImage(im, 0, 0);
         ox.drawImage(soft, box.x, box.y);
+        /* what came back, in the log: its size and how much of the brushed area is actually different */
+        try {
+          var N = 48, ca = document.createElement("canvas"), cb2 = document.createElement("canvas"); ca.width = cb2.width = ca.height = cb2.height = N;
+          ca.getContext("2d").drawImage(im, box.x, box.y, box.w, box.h, 0, 0, N, N);
+          cb2.getContext("2d").drawImage(out, box.x, box.y, box.w, box.h, 0, 0, N, N);
+          var da = ca.getContext("2d").getImageData(0, 0, N, N).data, db = cb2.getContext("2d").getImageData(0, 0, N, N).data, diff = 0;
+          for (var i = 0; i < da.length; i += 4) if (Math.abs(da[i] - db[i]) + Math.abs(da[i + 1] - db[i + 1]) + Math.abs(da[i + 2] - db[i + 2]) > 60) diff++;
+          var pc = Math.round(diff / (N * N) * 100);
+          L("img", "picture edit came back: Venice returned " + ed.naturalWidth + "×" + ed.naturalHeight + "; " + pc + "% of the brushed area looks different" +
+            (pc < 4 ? " — Venice gave back almost the same picture" : "") +
+            (pc >= 4 && whole > 0.7 ? ". Most of the picture was brushed, so the face and background were repainted too" : ""), true);
+        } catch (e) {}
         return out.toDataURL("image/jpeg", 0.92);
       });
   });

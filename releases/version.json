@@ -1,6 +1,6 @@
 {
-  "versionCode": 423,
-  "versionName": "1.0.108",
+  "versionCode": 424,
+  "versionName": "1.0.109",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Photo test: add a picture from your phone or pick one from their photos, then edit it."
+  "notes": "The log now records what a picture edit sent and what came back."
 }
