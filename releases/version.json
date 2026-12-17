@@ -1,6 +1,6 @@
 {
-  "versionCode": 426,
-  "versionName": "1.0.111",
+  "versionCode": 427,
+  "versionName": "1.0.112",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Photo test: make a video from a picture with Venice. The price is shown before it runs."
+  "notes": "Pictures: pinch, double-tap and drag to zoom, pull down to close, tap to hide the buttons. Editor: zoom while painting, eraser, undo, before and after."
 }

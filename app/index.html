@@ -86,10 +86,23 @@
   .inp-ov{position:fixed;inset:0;z-index:90;background:var(--bg,#000);display:flex;flex-direction:column}
   .inp-top{display:flex;align-items:center;gap:8px;padding:10px 12px}
   .inp-t{font-weight:700}
-  .inp-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:6px}
-  .inp-wrap{position:relative;max-width:100%;max-height:100%}
-  .inp-wrap img{display:block;max-width:100%;max-height:calc(100vh - 290px);border-radius:12px}
-  .inp-wrap canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.45;touch-action:none;border-radius:12px}
+  .inp-top .inp-t{flex:1;min-width:0;color:#fff;font-weight:700;font-size:15px}
+  .inp-top .iconbtn{color:#fff}
+  .inp-top .inp-sub{display:block;font-weight:400;font-size:11.5px;color:rgba(255,255,255,.65);margin-top:1px}
+  .inp-top .lact[disabled]{opacity:.35}
+  .inp-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none;position:relative;background:var(--card2,#111)}
+  .inp-wrap{position:relative;max-width:100%;max-height:100%;display:flex;will-change:transform}
+  .inp-wrap img{display:block;max-width:100%;max-height:100%;user-select:none;-webkit-user-select:none}
+  .inp-wrap canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.45;pointer-events:none}
+  .inp-dot{position:absolute;left:50%;top:50%;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.6);background:rgba(255,59,59,.35);
+    transform:translate(-50%,-50%);pointer-events:none;opacity:0;transition:opacity .2s}
+  .inp-dot.on{opacity:1}
+  .inp-busy{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.35);color:#fff;font-weight:700;font-size:14px}
+  .inp-busy.on{display:flex}
+  .inp-tools{display:flex;align-items:center;gap:8px}
+  .inp-tools .seg{flex:0 0 auto}
+  .inp-tools .seg button{padding:8px 12px}
+  .inp-tools input[type=range]{flex:1;min-width:60px}
   .inp-bar{padding:8px 12px calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px}
   .inp-row{display:flex;align-items:center;gap:10px}
   .inp-row input[type=range]{flex:1}
@@ -1143,8 +1156,14 @@ div.vpick{justify-content:center}
   .lbox{position:absolute;inset:0;z-index:80;background:rgba(0,0,0,.94);display:none;
     flex-direction:column;align-items:center;justify-content:center}
   .lbox.on{display:flex}
-  .lbox{touch-action:pan-y}
-  .lbox img{max-width:100%;max-height:78vh;object-fit:contain}
+  .lbox .lbstage{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none}
+  .lbox img{max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-select:none;will-change:transform}
+  .lbox .lbx,.lbox .lbnav,.lbox .lbcount,.lbox .lbnote,.lbox .lbacts{transition:opacity .18s}
+  .lbox.bare .lbx,.lbox.bare .lbnav,.lbox.bare .lbcount,.lbox.bare .lbnote,.lbox.bare .lbacts{opacity:0;pointer-events:none}
+  .lbox .lbzoom{position:absolute;top:calc(20px + env(safe-area-inset-top));right:14px;background:rgba(255,255,255,.16);color:#fff;border:none;border-radius:999px;
+    padding:7px 12px;font:inherit;font-size:12px;font-weight:700;display:none}
+  .lbox.zoomed .lbzoom{display:block}
+  .lbox.zoomed .lbnav{display:none !important}
   .lbox img.in{animation:lbin .18s ease-out}
   @keyframes lbin{from{opacity:.35;transform:scale(.985)}to{opacity:1;transform:none}}
   .lbox .lbnav{position:absolute;top:44%;width:40px;height:40px;border-radius:50%;border:none;
@@ -1725,10 +1744,11 @@ div.vpick{justify-content:center}
   <!-- ============ IMAGE VIEWER ============ -->
   <div class="lbox" id="lbox">
     <button class="lbx" id="lb-x"><span class="msr" style="font-size:22px">close</span></button>
-    <img id="lb-img" alt="">
+    <div class="lbstage" id="lb-stage"><img id="lb-img" alt="" draggable="false"></div>
     <button class="lbnav" id="lb-prev"><span class="msr">arrow_back_ios_new</span></button>
     <button class="lbnav" id="lb-next"><span class="msr">chevron_right</span></button>
     <div class="lbcount" id="lb-count"></div>
+    <button class="lbzoom" id="lb-fit">Fit</button>
     <div class="lbnote" id="lb-note"></div>
     <div class="lbacts" id="lb-acts"></div>
   </div>
@@ -5008,47 +5028,95 @@ function openInpaint(m, c, done){
   var ov = document.createElement("div");
   ov.className = "inp-ov";
   ov.innerHTML = '<div class="inp-top"><button class="iconbtn" id="inp-x"><span class="msr">close</span></button>' +
-    '<span class="inp-t">Paint over what to change</span></div>' +
-    '<div class="inp-stage"><div class="inp-wrap"><img id="inp-img"><canvas id="inp-mask"></canvas></div></div>' +
-    '<div class="inp-bar"><div class="inp-row"><span class="msr">stylus_note</span><input type="range" id="inp-size" min="8" max="90" value="34">' +
-    '<button class="btn ghost" id="inp-clear">Clear</button></div>' +
+    '<span class="inp-t">Edit picture<span class="inp-sub" id="inp-sub">Paint over what to change. Two fingers zoom and move.</span></span>' +
+    '<button class="lact" id="inp-fit" style="display:none">Fit</button><button class="lact" id="inp-undo" disabled>Undo</button></div>' +
+    '<div class="inp-stage" id="inp-stage"><div class="inp-wrap" id="inp-wrap"><img id="inp-img" draggable="false"><canvas id="inp-mask"></canvas></div>' +
+      '<div class="inp-dot" id="inp-dot"></div><div class="inp-busy" id="inp-busy"></div></div>' +
+    '<div class="inp-bar"><div class="inp-tools" id="inp-tools"><div class="seg" id="inp-tool"><button data-t="brush" class="on">Brush</button>' +
+      '<button data-t="erase">Eraser</button><button data-t="move">Move</button></div>' +
+      '<input type="range" id="inp-size" min="8" max="90" value="34" aria-label="Brush size"><button class="lact" id="inp-clear">Clear</button></div>' +
     '<textarea class="as-edit" id="inp-text" rows="2" placeholder="What should change in the painted part?"></textarea>' +
     '<div class="inp-st" id="inp-st"></div>' +
     '<div class="inp-row"><button class="btn" id="inp-go" style="flex:1">Repaint · $' + (+spendRate("vimg") || 0.04).toFixed(2) + '</button>' +
     '<button class="btn" id="inp-keep" style="flex:1;display:none">Keep</button>' +
+    '<button class="btn ghost" id="inp-again" style="flex:1;display:none">Try again</button>' +
+    '<button class="btn ghost" id="inp-cmp" style="flex:1;display:none">Hold: before</button>' +
     '<button class="btn ghost" id="inp-back" style="flex:1;display:none">Discard</button></div></div>';
   document.body.appendChild(ov);
-  var pic = ov.querySelector("#inp-img"), mask = ov.querySelector("#inp-mask"), st = ov.querySelector("#inp-st");
-  var busy = false, result = null;
+  function q(id){ return ov.querySelector("#" + id); }
+  var pic = q("inp-img"), mask = q("inp-mask"), st = q("inp-st"), stage = q("inp-stage"), wrap = q("inp-wrap");
+  var busy = false, result = null, tool = "brush", strokes = [], sk0 = null;
   function close(){ ov.remove(); }
-  ov.querySelector("#inp-x").onclick = function(){ if (!busy) close(); };
+  q("inp-x").onclick = function(){
+    if (busy) return;
+    if (strokes.length && !result && !window.confirm("Close the editor? What you painted is lost.")) return;
+    close();
+  };
   /* a canvas starts at 300 by 150, never at zero: it has to be given the picture's own size, once, or every
      stroke lands in the wrong place and the edit is cut from the picture's top left corner */
   var sized = false;
-  pic.onload = function(){ if (!sized) { sized = true; mask.width = pic.naturalWidth; mask.height = pic.naturalHeight; } };
+  pic.onload = function(){ if (!sized) { sized = true; mask.width = pic.naturalWidth; mask.height = pic.naturalHeight; redraw(); } };
   pic.src = m.img;
-  var mx = mask.getContext("2d"), last = null;
+  var mx = mask.getContext("2d");
+  /* the painting is kept as strokes, so one can be taken back and the rest drawn again */
+  function draw(sk){
+    if (sk.clear) { mx.clearRect(0, 0, mask.width, mask.height); return; }
+    mx.globalCompositeOperation = sk.erase ? "destination-out" : "source-over";
+    mx.strokeStyle = "#ff3b3b"; mx.lineCap = mx.lineJoin = "round"; mx.lineWidth = sk.w;
+    mx.beginPath(); mx.moveTo(sk.p[0].x, sk.p[0].y);
+    for (var i = 1; i < sk.p.length; i++) mx.lineTo(sk.p[i].x, sk.p[i].y);
+    if (sk.p.length === 1) mx.lineTo(sk.p[0].x + 0.01, sk.p[0].y);
+    mx.stroke(); mx.globalCompositeOperation = "source-over";
+  }
+  function redraw(){ mx.clearRect(0, 0, mask.width, mask.height); strokes.forEach(draw); q("inp-undo").disabled = !strokes.length || busy || !!result; }
   function pt(e){ var r = mask.getBoundingClientRect(); return {x: (e.clientX - r.left) * mask.width / r.width, y: (e.clientY - r.top) * mask.height / r.height, k: mask.width / r.width}; }
-  mask.onpointerdown = function(e){ if (busy || result) return; mask.setPointerCapture(e.pointerId); last = pt(e); mask.onpointermove(e); };
-  mask.onpointermove = function(e){
-    if (!last) return;
-    var p = pt(e);
-    mx.strokeStyle = "#ff3b3b"; mx.lineCap = mx.lineJoin = "round";
-    mx.lineWidth = +ov.querySelector("#inp-size").value * p.k;
-    mx.beginPath(); mx.moveTo(last.x, last.y); mx.lineTo(p.x + 0.01, p.y); mx.stroke();
-    last = p;
+  var zm = zoomer(stage, wrap, {max: 8,
+    onChange: function(z){ q("inp-fit").style.display = z.s > 1.01 ? "" : "none"; },
+    pan: function(){ return tool === "move" || !!result; },
+    skip: function(){ return busy; },
+    paint: {
+      on: function(){ return !busy && !result && tool !== "move" && sized; },
+      start: function(e){ var p = pt(e); sk0 = {erase: tool === "erase", w: +q("inp-size").value * p.k, p: [{x: p.x, y: p.y}]}; strokes.push(sk0); draw(sk0); },
+      move: function(e){ if (!sk0) return; var p = pt(e); sk0.p.push({x: p.x, y: p.y}); redraw(); },
+      end: function(){ sk0 = null; redraw(); },
+      cancel: function(){ if (sk0) { strokes.pop(); sk0 = null; redraw(); } }
+    }});
+  q("inp-fit").onclick = function(){ zm.reset(true); };
+  q("inp-undo").onclick = function(){ if (busy || result || !strokes.length) return; strokes.pop(); redraw(); };
+  q("inp-clear").onclick = function(){ if (busy || result || !strokes.length) return; strokes.push({clear: true}); redraw(); };
+  q("inp-tool").querySelectorAll("button").forEach(function(b){
+    b.onclick = function(){
+      tool = b.dataset.t;
+      q("inp-tool").querySelectorAll("button").forEach(function(x){ x.classList.toggle("on", x === b); });
+      q("inp-sub").textContent = tool === "move" ? "Drag to move the picture. Pinch to zoom." : tool === "erase" ? "Rub out what shouldn\u2019t change." : "Paint over what to change. Two fingers zoom and move.";
+    };
+  });
+  /* the size of the brush, shown where it will land while the slider moves */
+  var dotT = null;
+  q("inp-size").oninput = function(){
+    var d = q("inp-dot"); d.style.width = d.style.height = this.value + "px"; d.classList.add("on");
+    clearTimeout(dotT); dotT = setTimeout(function(){ d.classList.remove("on"); }, 700);
   };
-  mask.onpointerup = mask.onpointercancel = function(){ last = null; };
-  ov.querySelector("#inp-clear").onclick = function(){ if (!busy && !result) mx.clearRect(0, 0, mask.width, mask.height); };
+  function busyOn(t){
+    busy = !!t; q("inp-busy").textContent = t || ""; q("inp-busy").classList.toggle("on", busy);
+    q("inp-go").disabled = q("inp-again").disabled = busy; redraw();
+  }
   function showing(r){
     result = r;
     pic.src = r || m.img;
     mask.style.display = r ? "none" : "";
-    ov.querySelector("#inp-go").style.display = r ? "none" : "";
-    ov.querySelector("#inp-keep").style.display = ov.querySelector("#inp-back").style.display = r ? "" : "none";
+    q("inp-tools").style.display = r ? "none" : "";
+    q("inp-go").style.display = r ? "none" : "";
+    ["inp-keep", "inp-again", "inp-cmp", "inp-back"].forEach(function(id){ q(id).style.display = r ? "" : "none"; });
+    q("inp-sub").textContent = r ? "Pinch to look closer. Hold \u201cbefore\u201d to compare." : "Paint over what to change. Two fingers zoom and move.";
+    redraw();
   }
-  ov.querySelector("#inp-back").onclick = function(){ showing(null); st.textContent = ""; };
-  ov.querySelector("#inp-keep").onclick = function(){
+  var cmp = q("inp-cmp");
+  cmp.onpointerdown = function(e){ e.preventDefault(); if (result) pic.src = m.img; };
+  cmp.onpointerup = cmp.onpointerleave = cmp.onpointercancel = function(){ if (result) pic.src = result; };
+  q("inp-back").onclick = function(){ if (busy) return; showing(null); st.textContent = ""; };
+  q("inp-keep").onclick = function(){
+    if (busy) return;
     /* the edit joins the picture's carousel, after every version it already had */
     var carried = (m.alts && m.alts.length) ? m.alts.slice() : [msgSnapshot(m)];
     m.img = result;
@@ -5058,26 +5126,30 @@ function openInpaint(m, c, done){
     save(); patchMsg(m); renderHome(); close();
     toast("Edit kept — swipe the picture to see the earlier versions");
   };
-  ov.querySelector("#inp-go").onclick = function(){
+  function go(){
     if (busy) return;
-    var text = (ov.querySelector("#inp-text").value || "").trim();
+    var text = (q("inp-text").value || "").trim();
     if (!text) { toast("Say what should change"); return; }
     if (!maskBox(mask)) { toast("Paint over the part to change first"); return; }
-    busy = true; st.textContent = "Checking…";
+    try { q("inp-text").blur(); } catch (e) {}
+    busyOn("Checking\u2026"); st.textContent = "";
     inpaintCleared(ch, m.img, text).then(function(why){
       if (why) throw new Error("Not sent — " + why);
-      st.textContent = "Venice is repainting…";
+      busyOn("Venice is repainting\u2026");
       return veniceInpaint(m.img, mask, ch, text);
     }).then(function(r){
-      busy = false; st.textContent = "Keep it, or discard and try something else.";
+      busyOn(""); st.textContent = "Keep it, try again, or discard and change what you painted.";
       showing(r);
     }).catch(function(e){
-      busy = false;
+      busyOn("");
       var why = veniceFail(e);
       st.textContent = why;
       L("img", "picture edit NOT made — " + why, true);
     });
-  };
+  }
+  q("inp-go").onclick = go;
+  /* the same painted part and the same words, asked for again: the result on screen is dropped first */
+  q("inp-again").onclick = function(){ if (busy) return; showing(null); go(); };
 }
 function veniceSectionHTML(){
   var v = venice(), h = "";
@@ -12010,7 +12082,7 @@ function labPicSheet(id, pid){
     el.onclick = function(){
       var op = el.getAttribute("data-op"), f = labForm();
       closeSheet();
-      if (op === "view") { openViewer(p.src, {owner: id}); return; }
+      if (op === "view") { openViewer(null, {owner: id, pid: pid}); return; }
       if (op === "drop") { delete p.lab; save(); renderLab(); return; }
       if (op === "vplay") { playVideo(p.vid, p.src); return; }
       if (op === "vsave") { saveMediaToPhone(p.vid, ch.name); return; }
@@ -12204,8 +12276,104 @@ function shareMedia(src, who){
     else saveMediaToPhone(u, who);     // no share sheet here — a download is the next best thing
   });
 }
+/* ---- pinch, pan and double-tap, shared by the viewer and the editor ----
+   One finger does whatever the caller says it does (paint, pan, or pull the picture away); a second finger
+   always turns the gesture into a zoom, and whatever the first finger had started is taken back. */
+function zoomer(stage, el, o){
+  o = o || {};
+  var z = {s: 1, x: 0, y: 0}, pts = {}, n = 0, mode = "", st = null, prev = null, lastTap = 0, tapT = null, MAX = o.max || 6;
+  function apply(anim){
+    el.style.transition = anim ? "transform .18s ease-out" : "none";
+    el.style.transform = z.s === 1 && !z.x && !z.y ? "" : "translate(" + z.x + "px," + z.y + "px) scale(" + z.s + ")";
+    if (o.onChange) o.onChange(z);
+  }
+  function clamp(){
+    if (z.s <= 1.01) { z.s = 1; z.x = z.y = 0; return; }
+    var sr = stage.getBoundingClientRect(), mx = Math.max(0, (el.offsetWidth * z.s - sr.width) / 2), my = Math.max(0, (el.offsetHeight * z.s - sr.height) / 2);
+    z.x = Math.min(mx, Math.max(-mx, z.x)); z.y = Math.min(my, Math.max(-my, z.y));
+  }
+  function about(cx, cy, f){
+    var ns = Math.min(MAX, Math.max(1, z.s * f)); f = ns / z.s; if (f === 1) return;
+    var r = el.getBoundingClientRect(), dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+    z.x += dx * (1 - f); z.y += dy * (1 - f); z.s = ns;
+  }
+  function two(){ var k = Object.keys(pts), a = pts[k[0]], b = pts[k[1]]; return {d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2}; }
+  stage.addEventListener("pointerdown", function(e){
+    if (o.skip && o.skip(e)) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    pts[e.pointerId] = {x: e.clientX, y: e.clientY}; n = Object.keys(pts).length;
+    try { stage.setPointerCapture(e.pointerId); } catch (x) {}
+    if (n === 1) {
+      st = {x: e.clientX, y: e.clientY, t: Date.now(), zx: z.x, zy: z.y, dx: 0, dy: 0};
+      if (o.paint && o.paint.on()) { mode = "paint"; o.paint.start(e); } else mode = "drag";
+    } else if (n === 2) {
+      if (mode === "paint") o.paint.cancel();
+      if (mode === "drag" && o.onPull) o.onPull(0, 0, true);
+      mode = "pinch"; prev = two(); clearTimeout(tapT);
+    }
+  });
+  stage.addEventListener("pointermove", function(e){
+    if (!pts[e.pointerId]) return;
+    pts[e.pointerId] = {x: e.clientX, y: e.clientY};
+    if (mode === "pinch" && n >= 2) {
+      var c = two(); about(c.x, c.y, c.d / prev.d); z.x += c.x - prev.x; z.y += c.y - prev.y; prev = c; apply();
+    } else if (mode === "paint") o.paint.move(e);
+    else if (mode === "drag") {
+      st.dx = e.clientX - st.x; st.dy = e.clientY - st.y;
+      if (z.s > 1 || (o.pan && o.pan())) { z.x = st.zx + st.dx; z.y = st.zy + st.dy; clamp(); apply(); }
+      else if (o.onPull) o.onPull(st.dx, st.dy);
+    }
+  });
+  function up(e){
+    if (!pts[e.pointerId]) return;
+    delete pts[e.pointerId]; n = Object.keys(pts).length;
+    if (mode === "pinch") { if (n < 2) { mode = n ? "after" : ""; clamp(); apply(true); } return; }
+    if (n) return;
+    var m = mode; mode = "";
+    if (m === "paint") { o.paint.end(); return; }
+    if (m !== "drag") return;
+    var moved = Math.hypot(st.dx, st.dy), quick = Date.now() - st.t < 350;
+    if (moved < 9 && quick && e.type !== "pointercancel") {
+      var now = Date.now(), px = e.clientX, py = e.clientY;
+      if (now - lastTap < 300) {
+        clearTimeout(tapT); lastTap = 0;
+        if (z.s > 1) { z.s = 1; z.x = z.y = 0; } else { about(px, py, 2.5); clamp(); }
+        apply(true);
+      } else { lastTap = now; clearTimeout(tapT); tapT = setTimeout(function(){ if (o.onTap) o.onTap(px, py); }, 280); }
+      return;
+    }
+    if (z.s === 1 && !(o.pan && o.pan()) && o.onRelease) o.onRelease(st.dx, st.dy);
+  }
+  stage.addEventListener("pointerup", up); stage.addEventListener("pointercancel", up);
+  stage.addEventListener("wheel", function(e){ e.preventDefault(); about(e.clientX, e.clientY, e.deltaY < 0 ? 1.18 : 1 / 1.18); clamp(); apply(); }, {passive: false});
+  return {z: z, apply: apply, reset: function(anim){ z.s = 1; z.x = z.y = 0; apply(anim); }};
+}
 /* ---- full-screen viewer, shared by the gallery, the sheet and chat ---- */
-var lbCtx = null;
+var lbCtx = null, LBZ = null;
+function viewerZoom(){
+  if (LBZ) return LBZ;
+  var box = $("lbox"), img = $("lb-img");
+  LBZ = zoomer($("lb-stage"), img, {
+    onChange: function(z){ box.classList.toggle("zoomed", z.s > 1.01); },
+    onTap: function(x, y){
+      var hit = document.elementFromPoint(x, y);
+      if (hit && hit.id === "lb-img") box.classList.toggle("bare"); else closeViewer();
+    },
+    /* at its natural size the picture can be pulled down and let go to close it, or flicked sideways for the next one */
+    onPull: function(dx, dy, stop){
+      if (stop || dy <= 0 || Math.abs(dx) > Math.abs(dy)) { img.style.transition = "none"; img.style.transform = ""; box.style.background = ""; return; }
+      img.style.transition = "none"; img.style.transform = "translateY(" + dy + "px) scale(" + Math.max(0.8, 1 - dy / 1600) + ")";
+      box.style.background = "rgba(0,0,0," + Math.max(0.35, 0.94 - dy / 500) + ")";
+    },
+    onRelease: function(dx, dy){
+      box.style.background = "";
+      if (dy > 90 && dy > 1.5 * Math.abs(dx)) { closeViewer(); return; }
+      LBZ.apply(true);
+      if (Math.abs(dx) > 36 && Math.abs(dx) > 1.4 * Math.abs(dy)) { SWIPED = Date.now(); viewerMove(dx < 0 ? 1 : -1); }
+    }});
+  $("lb-fit").onclick = function(e){ e.stopPropagation(); LBZ.reset(true); };
+  return LBZ;
+}
 function openViewer(src, opts){
   opts = opts || {};
   /* a photo from someone's gallery brings the whole gallery, in the order
@@ -12218,11 +12386,13 @@ function openViewer(src, opts){
   }
   if (!src) return;
   lbCtx = opts;
+  $("lbox").classList.remove("bare");
   viewerShow(src);
   $("lbox").classList.add("on");
 }
 function viewerShow(src){
   var opts = lbCtx || {}, img = $("lb-img");
+  viewerZoom().reset(); $("lbox").style.background = "";
   img.src = src;
   img.classList.remove("in"); void img.offsetWidth; img.classList.add("in");
   var n = (opts.items || []).length;
@@ -12236,6 +12406,7 @@ function viewerShow(src){
   if (theirs && !m.vid && /^data:image\//.test(src)) html += btn("edit", "auto_fix_high", "Edit");
   if (ow) html += btn("av", "account_circle", "Profile pic");
   html += btn("phone", "download", "Save") + btn("share", "send", "Share");
+  if (ow && opts.pid && !m && /^data:image\//.test(src)) html += btn("gedit", "auto_fix_high", "Edit");
   if (ow && opts.pid) html += btn("del", "delete", "Delete");
   $("lb-note").textContent = m && ow && galHas(ow.id, src) ? "In " + ow.name.split(/\s+/)[0] + "\u2019s photos" : "";
   acts.innerHTML = html;
@@ -12252,7 +12423,10 @@ function viewerMove(dir){
   if (o.onMove) o.onMove(k);
   viewerShow(o.items[k].src);
 }
-function closeViewer(){ $("lbox").classList.remove("on"); $("lb-img").src = ""; lbCtx = null; }
+function closeViewer(){
+  $("lbox").classList.remove("on", "bare", "zoomed"); $("lbox").style.background = "";
+  if (LBZ) LBZ.reset(); $("lb-img").src = ""; lbCtx = null;
+}
 function viewerAct(op, src){
   var o = lbCtx || {}, ch = getChar(o.owner);
   if (op === "phone") { saveMediaToPhone(src, ch && ch.name); return; }
@@ -12265,6 +12439,22 @@ function viewerAct(op, src){
     return;
   }
   if (!ch) return;
+  if (op === "gedit") {
+    /* a picture in their photos, edited where it is: the edit is kept beside it as a new picture */
+    var gp = galOf(ch.id).filter(function(x){ return x.id === o.pid; })[0], gid = ch.id;
+    closeViewer();
+    openInpaint({who: "them", by: gid, img: src, ts: Date.now()}, ch, function(res){
+      if (gp && gp.lab) labKeep(gid, res, {desc: gp.lab.desc, sf: gp.lab.sf, fr: gp.lab.fr, mat: gp.lab.mat, edit: 1, pick: gp.lab.pick});
+      else {
+        var ga = (S.gal = S.gal || {})[gid] = galOf(gid).slice();
+        ga.push({id: picId(), src: res, ts: Date.now()}); (S.galSeen = S.galSeen || {})[galSig(res)] = 1;
+        if (!save()) { ga.pop(); toast("Couldn\u2019t save that picture: storage is full"); return; }
+      }
+      try { if (!$("v-lab").classList.contains("right")) renderLab(); if (!$("v-gal").classList.contains("right")) openGallery(gid); } catch (e) {}
+      toast("Edit kept as a new picture");
+    });
+    return;
+  }
   if (op === "av") {
     /* the avatar is a 256px square crop, not the full picture */
     shrinkSquare(src, function(sq){
@@ -18894,10 +19084,10 @@ $("gal-back").onclick = function(){ hide("v-gal"); };
 $("gal-add").onclick = function(){ $("gal-file").click(); };
 $("gal-file").onchange = function(){ addGalleryPhotos(this.files); this.value = ""; };
 $("lb-x").onclick = closeViewer;
-$("lbox").onclick = function(e){ if (justSwiped()) return; if (e.target === this || e.target.id === "lb-img") closeViewer(); };
+$("lbox").onclick = function(e){ if (justSwiped()) return; if (e.target === this) closeViewer(); };
 $("lb-prev").onclick = function(e){ e.stopPropagation(); viewerMove(-1); };
 $("lb-next").onclick = function(e){ e.stopPropagation(); viewerMove(1); };
-onSwipeX($("lbox"), viewerMove);
+$("lb-x").onclick = function(e){ e.stopPropagation(); closeViewer(); };
 /* Back — the phone's back gesture or button, or Escape — closes whatever is on
    top, then steps back one screen at a time. Answers false only at the chat
    list, where there is nothing left to go back to and the app may step aside. */
