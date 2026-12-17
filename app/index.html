@@ -1116,6 +1116,13 @@ div.vpick{justify-content:center}
   #lab-body textarea{width:100%;min-height:96px;background:var(--card2);border:1px solid var(--line);border-radius:10px;color:var(--ink);font:inherit;font-size:14px;padding:9px 10px;resize:vertical}
   .labgo{display:flex;gap:10px;align-items:center;margin:12px 16px}
   .labgo .btn{flex:1}
+  .labgrid figure{position:relative}
+  .labgrid .vbadge{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.6);color:#fff;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:700}
+  .labvid{margin:0 16px 10px;background:var(--card);border-radius:14px;padding:12px 14px;font-size:13px;color:var(--ink);display:flex;gap:10px;align-items:center}
+  .labvid span{flex:1;line-height:1.4}
+  .vplay{position:fixed;inset:0;z-index:400;background:#000;display:flex;align-items:center;justify-content:center}
+  .vplay video{max-width:100%;max-height:100%}
+  .vplay button{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;width:44px;height:44px;border:none;border-radius:50%;background:rgba(255,255,255,.16);color:#fff}
   .labnote{margin:4px 18px 10px;font-size:12.5px;color:var(--mist);line-height:1.5}
   .labgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;padding:4px 12px}
   .labgrid figure{margin:0;background:var(--card);border-radius:12px;overflow:hidden;cursor:pointer}
@@ -3151,6 +3158,7 @@ function spendMonthCost(b){
     xvid: n("xvid") * spendRate("xvid") + n("xvidb") * spendRate("xvidb"),
     xread: (n("xin") * spendRate("xin") + n("xout") * spendRate("xout")) / 1e6,
     vimg: n("vimg") * spendRate("vimg"),
+    vvid: n("vvidusd"),
     eag: ag * cr, etts: tts * cr, estt: stt * cr, edes: des * cr, esfx: sfx * cr,
     ecredits: ag + tts + stt + des + sfx,
     gsearch: Math.max(0, n("gsearch") - SPEND_FREE.gsearch) / 1000 * spendRate("gsearch"),
@@ -3170,7 +3178,7 @@ function spendCalc(all){
   c.x = (c.ximg || 0) + (c.xread || 0) + (c.xvid || 0);
   c.e = (c.eag || 0) + (c.etts || 0) + (c.estt || 0) + (c.edes || 0) + (c.esfx || 0);
   c.g = (c.gsearch || 0) + (c.gphoto || 0) + (c.gstreet || 0);
-  c.v = c.vimg || 0;
+  c.v = (c.vimg || 0) + (c.vvid || 0);
   c.total = c.z + c.x + c.v + c.e + c.g + (c.brave || 0);
   return {n: n, c: c};
 }
@@ -11756,13 +11764,14 @@ function renderLab(){
     '<div class="labgo">' + (LAB.busy
       ? '<button class="btn ghost" id="lab-stop">Stop</button><span id="lab-run" style="font-size:13px;color:var(--mist)"></span>'
       : '<button class="btn" id="lab-go">Make the picture</button>') + '</div>' +
+    (LAB.vbusy ? '<div class="labvid"><span id="lab-vrun"></span><button class="lact" id="lab-vstop">Stop waiting</button></div>' : "") +
     '<div class="labgo" style="margin-top:0"><button class="lact" id="lab-phone"><span class="msr">image</span>Add from your phone</button>' +
       '<button class="lact" id="lab-theirs"><span class="msr">person</span>Pick from their photos</button></div>' +
     '<div class="labnote">Made the same way as a picture sent in a chat, with their reference pictures, today\u2019s outfit and your pose sets. ' +
       'Name a pose from your pose sets in the description to use it. Each picture is kept in ' + esc(ch ? ch.name : "their") + '\u2019s photos. A picture you add or pick can be edited here too.</div>';
   var pics = ch ? labPics(ch.id) : [];
   h += pics.length ? '<div class="labgrid">' + pics.map(function(p){
-      return '<figure data-pid="' + esc(p.id) + '"><img src="' + p.src + '" alt=""><figcaption>' +
+      return '<figure data-pid="' + esc(p.id) + '"><img src="' + p.src + '" alt="">' + (p.vid ? '<span class="vbadge">VIDEO</span>' : "") + '<figcaption>' +
         (p.lab.edit ? "Edited \u00b7 " : "") + esc(p.lab.desc || "") + '</figcaption></figure>'; }).join("") + '</div>'
     : '<div class="empty" style="padding:22px 30px">Nothing made here for ' + esc(ch ? ch.name : "them") + ' yet.</div>';
   body.innerHTML = h;
@@ -11775,10 +11784,14 @@ function renderLab(){
   $("lab-phone").onclick = function(){ $("lab-file").value = ""; $("lab-file").click(); };
   $("lab-theirs").onclick = function(){ labPickSheet(f.ch); };
   if ($("lab-stop")) $("lab-stop").onclick = labStop;
+  if ($("lab-vstop")) $("lab-vstop").onclick = labVideoStop;
   body.querySelectorAll("figure[data-pid]").forEach(function(el){ el.onclick = function(){ labPicSheet(f.ch, el.dataset.pid); }; });
   labTick();
 }
 function labTick(){
+  var ve = $("lab-vrun");
+  if (ve && LAB.vbusy) ve.textContent = LAB.vbusy.stage + " " + fmtMS(Math.floor((Date.now() - LAB.vbusy.t) / 1000)) +
+    (LAB.vbusy.avg ? " \u00b7 usually about " + fmtMS(Math.round(LAB.vbusy.avg / 1000)) : "");
   var el = $("lab-run"); if (!el || !LAB.busy) return;
   el.textContent = "Painting\u2026 " + fmtMS(Math.floor((Date.now() - LAB.busy.t) / 1000));
 }
@@ -11814,6 +11827,144 @@ function labKeep(id, src, lab){
   (S.galSeen = S.galSeen || {})[galSig(src)] = 1;
   if (!save()) { arr.pop(); toast("Couldn\u2019t save that picture: storage is full"); }
 }
+/* ---- a picture set in motion, by Venice ----
+   Image to video: the picture is the first frame and the words say only what moves. The job is queued, then
+   asked after every few seconds until the film comes back. The price is asked for first and shown before
+   anything is sent. The same checks as a picture edit run on the picture and the words. */
+function vusd(n){ return "$" + (+n || 0).toFixed(2); }
+var VVID_MODELS = [
+  {id: "wan-2-2-enhanced-image-to-video", n: "Wan 2.2", d: ["5s", "8s"], r: ["480p", "720p"]},
+  {id: "wan-2-7-enhanced-image-to-video", n: "Wan 2.7", d: ["5s", "10s", "15s"], r: ["720p", "1080p"]}];
+function vvidSet(){
+  var v = S.labVid = S.labVid || {}, m = VVID_MODELS.filter(function(x){ return x.id === v.m; })[0] || VVID_MODELS[0];
+  v.m = m.id; if (m.d.indexOf(v.d) < 0) v.d = m.d[0]; if (m.r.indexOf(v.r) < 0) v.r = m.r[m.r.length > 1 && m.r[0] === "480p" ? 1 : 0];
+  return {v: v, m: m};
+}
+function veniceWhy(status, tx){
+  var j = null; try { j = JSON.parse(tx); } catch (e) {}
+  var e = j && (j.error || j.message || j.details), msg = e && typeof e === "object" ? (e.message || JSON.stringify(e)) : e;
+  return (status === 422 ? "Venice refused or failed this video" : status === 402 ? "Venice says the account is out of credit" :
+    status === 413 ? "the picture is too large for Venice" : "Venice HTTP " + status) + (msg ? " \u2014 " + String(msg).slice(0, 220) : "") +
+    (j && j.credits_refunded ? " (credits refunded)" : "");
+}
+function openLabVideo(id, pid){
+  var ch = getChar(id), p = galOf(id).filter(function(x){ return x.id === pid; })[0], sh = $("asheet");
+  if (!ch || !p) return;
+  if (!veniceReady()) { toast("Videos here need your Venice key: Settings \u203a Services & keys \u203a Picture edits \u00b7 Venice", 8000); return; }
+  if (LAB.vbusy) { toast("A video is already being made"); return; }
+  var quote = null, qn = 0;
+  function seg(idn, list, on, lab){ return '<div class="seg" id="' + idn + '" style="margin-top:8px">' + list.map(function(x){
+    return '<button data-v="' + esc(x) + '"' + (x === on ? ' class="on"' : "") + '>' + esc(lab ? lab(x) : x) + '</button>'; }).join("") + '</div>'; }
+  function paint(){
+    var st = vvidSet(), v = st.v, m = st.m;
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg">A video from this picture</div>' +
+      '<div style="padding:0 16px 14px">' +
+      seg("vv-m", VVID_MODELS.map(function(x){ return x.id; }), m.id, function(x){ return VVID_MODELS.filter(function(y){ return y.id === x; })[0].n; }) +
+      seg("vv-d", m.d, v.d, function(x){ return x.replace("s", " seconds"); }) + seg("vv-r", m.r, v.r) +
+      '<textarea id="vv-motion" style="width:100%;min-height:74px;margin-top:10px;background:var(--card2);border:1px solid var(--line);border-radius:10px;color:var(--ink);font:inherit;font-size:14px;padding:9px 10px" ' +
+        'placeholder="What moves: she tucks her hair behind her ear and smiles">' + esc(v.motion || "") + '</textarea>' +
+      '<div id="vv-price" style="font-size:12.5px;color:var(--mist);margin:8px 2px 12px">Asking Venice for the price\u2026</div>' +
+      '<button class="btn" id="vv-go" style="width:100%">Make the video</button></div>';
+    [["vv-m", "m"], ["vv-d", "d"], ["vv-r", "r"]].forEach(function(kv){
+      $(kv[0]).querySelectorAll("button").forEach(function(b){ b.onclick = function(){ v.motion = $("vv-motion").value; v[kv[1]] = b.dataset.v; save(); paint(); }; });
+    });
+    $("vv-motion").oninput = function(){ v.motion = this.value; };
+    $("vv-go").onclick = function(){ v.motion = $("vv-motion").value; save(); closeSheet(); labVideoRun(id, pid, quote); };
+    quote = null; var mine = ++qn;
+    fetch(VENICE_API + "/video/quote", {method: "POST", headers: veniceHeaders(), body: JSON.stringify({model: m.id, duration: v.d, resolution: v.r})})
+      .then(function(r){ return r.text().then(function(t){ if (!r.ok) throw new Error(veniceWhy(r.status, t)); return JSON.parse(t); }); })
+      .then(function(j){
+        if (mine !== qn || !$("vv-price")) return;
+        quote = +j.quote || null;
+        $("vv-price").textContent = quote ? "Venice will charge about " + vusd(quote) + " for this video." : "Venice gave no price for this video.";
+        if (quote) $("vv-go").textContent = "Make the video \u00b7 " + vusd(quote);
+      }).catch(function(e){ if (mine === qn && $("vv-price")) $("vv-price").textContent = "Couldn\u2019t get the price: " + veniceFail(e); });
+  }
+  paint(); openSheet();
+}
+function labVideoStop(){
+  if (!LAB.vbusy) return;
+  L("img", "stopped waiting for the Venice video (the job itself can\u2019t be cancelled and may still be charged)", true);
+  LAB.vrun = (LAB.vrun || 0) + 1; LAB.vbusy = null; renderLab();
+}
+function labVideoRun(id, pid, quote){
+  var ch = getChar(id), p = galOf(id).filter(function(x){ return x.id === pid; })[0];
+  if (!ch || !p || LAB.vbusy) return;
+  var st = vvidSet(), v = st.v, m = st.m, motion = String(v.motion || "").replace(/\s+/g, " ").trim(), t0 = Date.now();
+  var run = LAB.vrun = (LAB.vrun || 0) + 1;
+  function live(){ return run === LAB.vrun; }
+  function stage(t){ if (live() && LAB.vbusy) { LAB.vbusy.stage = t; labTick(); } }
+  function fail(why){
+    if (!live()) return;
+    LAB.vbusy = null; clearInterval(LAB.tick);
+    L("img", "video NOT made \u2014 " + why, true); renderLab(); toast(String(why).slice(0, 150), 9000);
+  }
+  if (!matureActive() && (showsNudity(motion) || impliesUndress(motion))) { toast("That needs 18+ turned on under Settings \u203a Services & keys", 8000); return; }
+  LAB.vbusy = {pid: pid, t: t0, stage: "Checking\u2026"}; clearInterval(LAB.tick); LAB.tick = setInterval(labTick, 1000); renderLab();
+  var prompt = (motion ? endStop(motion) + " " : "They move naturally: a small shift of weight, a blink, a breath, a little smile. ") +
+    "It is the same person, face, hair, body, clothes, art style and place as the picture from the first frame to the last. The camera stays roughly where it is.";
+  inpaintCleared(ch, p.src, motion || "animate this picture").then(function(why){
+    if (why) throw new Error("Not sent \u2014 " + why);
+    if (!live()) return null;
+    stage("Sending the picture\u2026");
+    L("img", "video \u2192 Venice (" + m.id + "), " + v.d + " at " + v.r + (quote ? ", quoted " + vusd(quote) : "") + ": " + (motion || "(natural movement)"), true);
+    return fetch(VENICE_API + "/video/queue", {method: "POST", headers: veniceHeaders(),
+      body: JSON.stringify({model: m.id, prompt: prompt, duration: v.d, resolution: v.r, image_url: p.src})})
+      .then(function(r){ return r.text().then(function(t){ if (!r.ok) throw new Error(veniceWhy(r.status, t)); return JSON.parse(t); }); });
+  }).then(function(q){
+    if (!q || !live()) return;
+    if (!q.queue_id) throw new Error("Venice queued nothing");
+    if (quote) spendAdd("vvidusd", quote);
+    L("img", "video queued with Venice (" + q.queue_id + ")", true);
+    stage("Venice is filming\u2026");
+    var bad = 0;
+    function got(blob){
+      var fr = new FileReader();
+      fr.onerror = function(){ fail("the video couldn\u2019t be read"); };
+      fr.onload = function(){
+        if (!live()) return;
+        var src = String(fr.result || "").replace(/^data:[^;,]*/, "data:video/mp4");
+        var was = p.vid; p.vid = src; p.vidAt = Date.now(); p.vidOf = {m: m.id, d: v.d, r: v.r, motion: motion};
+        LAB.vbusy = null; clearInterval(LAB.tick);
+        if (!save()) { p.vid = was; fail("the video came back but there was no room to store it"); return; }
+        L("img", "video came through " + secs(Date.now() - t0) + " after it was asked for (" + fmtSize(blob.size) + ")", true);
+        renderLab(); toast("The video is ready", 7000, "Play", function(){ playVideo(src, p.src); });
+      };
+      fr.readAsDataURL(blob);
+    }
+    function poll(){
+      if (!live()) return;
+      if (Date.now() - t0 > 15 * 6e4) { fail("Venice hadn\u2019t finished after 15 minutes"); return; }
+      fetch(VENICE_API + "/video/retrieve", {method: "POST", headers: veniceHeaders(), body: JSON.stringify({queue_id: q.queue_id, delete_media_on_completion: true})})
+        .then(function(r){
+          var ct = String(r.headers.get("content-type") || "");
+          if (r.ok && /^video\//.test(ct)) return r.blob().then(got);
+          return r.text().then(function(t){
+            if (!live()) return;
+            if (!r.ok) {
+              if ((r.status === 429 || r.status === 500 || r.status === 503) && !/credits_refunded/.test(t) && ++bad <= 6) { setTimeout(poll, 8000); return; }
+              throw new Error(veniceWhy(r.status, t));
+            }
+            var j = {}; try { j = JSON.parse(t); } catch (e) {}
+            if (LAB.vbusy && j.average_execution_time) LAB.vbusy.avg = +j.average_execution_time;
+            if (j.status === "COMPLETED" && q.download_url) {
+              stage("Fetching the video\u2026");
+              return fetch(q.download_url).then(function(d){ if (!d.ok) throw new Error("the video link gave HTTP " + d.status); return d.blob(); }).then(got);
+            }
+            setTimeout(poll, 5000);
+          });
+        }).catch(function(e){ fail(veniceFail(e)); });
+    }
+    setTimeout(poll, 5000);
+  }).catch(function(e){ fail(veniceFail(e)); });
+}
+function playVideo(src, poster){
+  var ov = document.createElement("div"); ov.className = "vplay";
+  ov.innerHTML = '<video controls autoplay loop playsinline></video><button><span class="msr">close</span></button>';
+  var vd = ov.querySelector("video"); if (poster) vd.poster = poster; vd.src = src;
+  ov.querySelector("button").onclick = function(){ try { vd.pause(); } catch (e) {} ov.remove(); };
+  document.body.appendChild(ov);
+}
 /* a picture that was not made here can be worked on here: from the phone, or one already in their photos */
 function labAddFiles(files){
   var id = labForm().ch; if (!getChar(id) || !files || !files.length) return;
@@ -11848,6 +11999,9 @@ function labPicSheet(id, pid){
   sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc(String(p.lab && p.lab.desc || "").slice(0, 180)) + '</div>' +
     actBtn("view", "image", "Open full screen", "save, share, set as profile picture") +
     actBtn("edit", "edit", "Edit this picture", "brush over a part and say what changes") +
+    (p.vid ? actBtn("vplay", "image", "Play the video") + actBtn("vsave", "download", "Save the video to your phone") +
+      actBtn("vshare", "send", "Share the video\u2026") : "") +
+    actBtn("vmake", "auto_awesome", p.vid ? "Make the video again" : "Make a video from this", "Venice sets the picture in motion") +
     (p.lab.pick ? actBtn("drop", "close", "Take it off this screen", "it stays in their photos")
       : actBtn("again", "refresh", "Make it again", "same description, a new picture") +
         actBtn("use", "content_copy", "Put its description back in the box")) +
@@ -11858,6 +12012,10 @@ function labPicSheet(id, pid){
       closeSheet();
       if (op === "view") { openViewer(p.src, {owner: id}); return; }
       if (op === "drop") { delete p.lab; save(); renderLab(); return; }
+      if (op === "vplay") { playVideo(p.vid, p.src); return; }
+      if (op === "vsave") { saveMediaToPhone(p.vid, ch.name); return; }
+      if (op === "vshare") { shareMedia(p.vid, ch.name); return; }
+      if (op === "vmake") { setTimeout(function(){ openLabVideo(id, pid); }, 180); return; }
       if (op === "edit") {
         setTimeout(function(){
           openInpaint({who: "them", by: id, img: p.src, imgd: p.lab.desc, ts: p.ts}, ch, function(res){

@@ -1,6 +1,6 @@
 {
-  "versionCode": 425,
-  "versionName": "1.0.110",
+  "versionCode": 426,
+  "versionName": "1.0.111",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "A picture edit that Venice blurs is reported with the reason, not shown as a blurry picture."
+  "notes": "Photo test: make a video from a picture with Venice. The price is shown before it runs."
 }
