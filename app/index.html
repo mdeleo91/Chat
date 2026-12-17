@@ -1383,6 +1383,7 @@ div.vpick{justify-content:center}
       <div class="pf-sec">Manage</div>
       <div class="pf-card">
         <button class="srow" id="pf-calls"><span class="ic msr">call_end</span><span class="lbl">Remove voice calls</span><span class="val" id="pf-callcount"></span></button>
+        <button class="srow" id="pf-eng"><span class="ic msr">chat_bubble</span><span class="lbl">Text model</span><span class="val" id="pf-eng-val"></span></button>
         <button class="srow" id="pf-exp"><span class="ic msr">download</span><span class="lbl">Export character</span></button>
         <button class="srow" id="pf-dup"><span class="ic msr">edit</span><span class="lbl">Duplicate</span></button>
         <button class="srow" id="pf-clear"><span class="ic msr">delete_sweep</span><span class="lbl">Clear chat history</span></button>
@@ -3269,6 +3270,37 @@ function spendRender(){
 }
 var GLM_URL = "https://api.z.ai/api/paas/v4/chat/completions";
 var GLM_DEFAULT_MODEL = "glm-5.2";
+/* ---- which text model writes ----
+   Z.ai's GLM is the default. Grok (the same xAI key the pictures use) and any service that speaks the same
+   chat-completions format can be chosen for everything, or for one character at a time, to compare them. */
+var XAI_CHAT_URL = "https://api.x.ai/v1/chat/completions", XAI_TEXT_DEFAULT = "grok-4.3";
+var ENGINE_NAMES = {zai: "Z.ai", xai: "Grok", custom: "Other"};
+function textEngine(ch){
+  var g = glm(), k = (ch && ch.engine) || g.engine || "zai", own = !!(ch && ch.engine);
+  if (k === "xai" && xaiReady())
+    return {k: "xai", via: "xAI", url: XAI_CHAT_URL, key: xai().key.trim(), model: (own && ch.emodel) || g.xmodel || XAI_TEXT_DEFAULT};
+  if (k === "custom" && (g.curl || "").trim() && ((own && ch.emodel) || g.cmodel))
+    return {k: "custom", via: "custom", url: g.curl.trim(), key: (g.ckey || "").trim(), model: (own && ch.emodel) || g.cmodel};
+  return {k: "zai", via: "Z.ai", url: GLM_URL, key: (g.key || "").trim(), model: (own && ch.engine === "zai" && ch.emodel) || g.model};
+}
+function engHeaders(e){
+  var h = {"Content-Type": "application/json"};
+  if (e.key) h.Authorization = "Bearer " + e.key;
+  return h;
+}
+/* each service takes slightly different options: GLM has to be told not to think; Grok refuses the two
+   repetition penalties outright and thinks unless told how little */
+function engBody(e, o){
+  if (e.k === "zai") o.thinking = {type: "disabled"};
+  else delete o.thinking;
+  if (e.k === "xai") {
+    delete o.presence_penalty; delete o.frequency_penalty;
+    if (/^grok-4\.3/.test(e.model)) o.reasoning_effort = "none";
+    else if (/^grok-4\.[5-9]/.test(e.model)) o.reasoning_effort = "low";
+  }
+  o.model = o.model || e.model;
+  return JSON.stringify(o);
+}
 function glm(){
   if (!S.glm) S.glm = {key:"", model:GLM_DEFAULT_MODEL, err:""};
   if (!S.glm.model) S.glm.model = GLM_DEFAULT_MODEL;
@@ -5383,18 +5415,17 @@ function deliverWebImage(convo, ch, q){
    that. */
 var LASTREQ = null;   // where the last completion request went, for honest failure logs
 var GLM_FIRST_TOKEN_MS = 60000, STREAM_IDLE_MS = 60000;
-async function remoteGenerate(messages, onDelta, cid){
+async function remoteGenerate(messages, onDelta, cid, ch){
   messages = stripImages(messages);
-  var model = glm().model, emitted = false;
-  var body = JSON.stringify({
+  var eng = textEngine(ch), model = eng.model, emitted = false;
+  /* glm-5.x is a hybrid-reasoning model: left to think it can spend the
+     whole budget in reasoning_content and close with no reply at all */
+  var body = engBody(eng, {
     model: model, messages: messages, stream: true,
     temperature: 0.85, top_p: 0.95, max_tokens: (cid ? chatLen(cid).tok : 512),
-    presence_penalty: 0.3, frequency_penalty: 0.3,
-    /* glm-5.x is a hybrid-reasoning model: left to think it can spend the
-       whole budget in reasoning_content and close with no reply at all */
-    thinking: {type: "disabled"}
+    presence_penalty: 0.3, frequency_penalty: 0.3
   });
-  LASTREQ = {via: "Z.ai", model: model, kb: Math.round(body.length / 1024)};
+  LASTREQ = {via: eng.via, model: model, kb: Math.round(body.length / 1024)};
   var ctrl = new AbortController(), timedOut = false, gotBytes = false, timer = null;
   if (cid) GENCTRL[cid] = ctrl;   // so a tap on the bubble can abort mid-flight
   function arm(ms){
@@ -5403,7 +5434,7 @@ async function remoteGenerate(messages, onDelta, cid){
   }
   arm(GLM_FIRST_TOKEN_MS);
   try {
-    var r = await fetch(GLM_URL, {method: "POST", headers: apiHeaders(), body: body, signal: ctrl.signal});
+    var r = await fetch(eng.url, {method: "POST", headers: engHeaders(eng), body: body, signal: ctrl.signal});
     if (!r.ok) {
       var bt = "";
       try { bt = (await r.text() || "").trim(); } catch (e2) {}
@@ -5484,7 +5515,7 @@ async function remoteGenerate(messages, onDelta, cid){
   }
 }
 
-function useLLM(){ return glmReady(); }
+function useLLM(){ var e = textEngine(null); return !!e.key || e.k === "custom"; }
 function friendlyModel(){
   return glmReady() ? glm().model + " · Z.ai" : "No API key yet";
 }
@@ -6275,14 +6306,16 @@ function completeOnce(engine, messages, maxTok, cb0){
   var timer = setTimeout(function(){ if (ac) try { ac.abort(); } catch (e) {} cb(new Error("timed out")); }, 45000);
   function cb(err, text){ if (settled) return; settled = true; clearTimeout(timer); cb0(err, text); }
   if (engine === REMOTE) {
-    fetch(GLM_URL, {
-      method:"POST", headers:apiHeaders(), signal: ac ? ac.signal : undefined,
+    var eng = textEngine(null), small = (glm().small || "").trim();
+    fetch(eng.url, {
+      method:"POST", headers:engHeaders(eng), signal: ac ? ac.signal : undefined,
       /* glm-5.x is a hybrid-reasoning model: left to think, it can spend
          the entire token budget reasoning and return empty content — which
          is exactly how the photo director died ("empty reply"). Utility
          calls want answers, not deliberation. */
-      body: JSON.stringify({model:glm().model, messages:messages, stream:false,
-        temperature:0.3, max_tokens:maxTok, thinking:{type:"disabled"}})
+      /* short yes/no and one-line questions do not need the main model: a smaller one can be named for them */
+      body: engBody(eng, {model: maxTok <= 200 && small ? small : eng.model, messages:messages, stream:false,
+        temperature:0.3, max_tokens:maxTok})
     }).then(function(r){
       if (!r.ok) return r.text().then(function(t){
         throw new Error("HTTP " + r.status + (t ? " — " + t.slice(0, 200) : ""));
@@ -7788,7 +7821,7 @@ async function runGeneration(convo, ch, nudge, done){
     ctxLog(ch, msgs);
     try { ctxDiff(ch.id + ":" + convo.id, msgs); } catch (e) {}
     GEN_FINISH = "";
-    await remoteGenerate(msgs, onDelta, convo.id);
+    await remoteGenerate(msgs, onDelta, convo.id, ch);
     txt = visible(txt).trim();
     if (GEN_FINISH === "length") { var cut0 = trimCut(txt); if (cut0 !== txt) { L("gen", ch.name + "'s reply hit the length limit; ended at the last full sentence", true); txt = cut0; } }
     /* the character may have decided to look something up first */
@@ -7817,7 +7850,7 @@ async function runGeneration(convo, ch, nudge, done){
           " If a real picture of the thing would say it better, add [image: what to find] on its own line."
         : "[You tried to look up “" + q + "” but the search didn't work.] Reply in character — " +
           "say you couldn't check, and don't make the answer up. Don't write [search:] again."});
-      await remoteGenerate(msgs2, onDelta, convo.id);
+      await remoteGenerate(msgs2, onDelta, convo.id, ch);
       txt = visible(txt).replace(/\[search:[^\]]*\]?/gi, "").trim();
     } else if (sq) txt = txt.replace(/\[search:[^\]]*\]?/gi, "").trim();
     /* a page to share, or a real picture from the web */
@@ -8508,6 +8541,19 @@ function glmSectionHTML(){
   h += '<div class="ds" style="padding:8px 0 4px">Text model</div>';
   h += '<input id="glm-model" class="srvinput" ' +
        'placeholder="' + GLM_DEFAULT_MODEL + '" value="' + esc(g.model || "") + '">';
+  h += '<div class="ds" style="padding:14px 0 4px;font-weight:800;letter-spacing:.5px">WHO WRITES THE REPLIES</div>';
+  h += '<div class="ds" style="padding-bottom:6px">The default for every character. One character can be given a different one from their profile, to compare.</div>';
+  h += '<select id="glm-engine" class="srvinput">' +
+       [["zai", "Z.ai GLM (" + (g.model || GLM_DEFAULT_MODEL) + ")"], ["xai", "Grok, on your xAI key"], ["custom", "Another service (OpenAI-compatible)"]].map(function(o){
+         return '<option value="' + o[0] + '"' + ((g.engine || "zai") === o[0] ? " selected" : "") + '>' + esc(o[1]) + '</option>'; }).join("") + '</select>';
+  h += '<div class="ds" style="padding:8px 0 4px">Grok text model \u2014 grok-4.3 is the cheaper one, grok-4.7 the strongest</div>';
+  h += '<input id="glm-xmodel" class="srvinput" placeholder="' + XAI_TEXT_DEFAULT + '" value="' + esc(g.xmodel || "") + '">';
+  h += '<div class="ds" style="padding:8px 0 4px">Another service: its chat-completions address, key and model name</div>';
+  h += '<input id="glm-curl" class="srvinput" placeholder="https://api.deepseek.com/chat/completions" value="' + esc(g.curl || "") + '">';
+  h += '<input id="glm-ckey" class="srvinput" type="password" autocomplete="off" placeholder="its API key" value="' + esc(g.ckey || "") + '" style="margin-top:6px">';
+  h += '<input id="glm-cmodel" class="srvinput" placeholder="its model name" value="' + esc(g.cmodel || "") + '" style="margin-top:6px">';
+  h += '<div class="ds" style="padding:8px 0 4px">Smaller model for the app\u2019s own short questions (optional, same service as the default; leave empty to use the main model)</div>';
+  h += '<input id="glm-small" class="srvinput" placeholder="leave empty" value="' + esc(g.small || "") + '">';
   h += '<label style="display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink);padding:10px 0 2px">' +
        '<input type="checkbox" id="glm-search"' + (g.search !== false ? " checked" : "") + '>' +
        'Characters can search the web</label>';
@@ -8573,6 +8619,16 @@ function wireGlmUI(card){
     glm().model = mdl.value.trim() || GLM_DEFAULT_MODEL;
     save(); initSettings(); updateChatStat();
   };
+  [["glm-engine", "engine"], ["glm-xmodel", "xmodel"], ["glm-curl", "curl"], ["glm-ckey", "ckey"], ["glm-cmodel", "cmodel"], ["glm-small", "small"]].forEach(function(f){
+    var el = card.querySelector("#" + f[0]);
+    if (el) el.onchange = function(){
+      glm()[f[1]] = el.value.trim(); save(); updateChatStat();
+      if (f[1] === "engine") {
+        var e = textEngine(null);
+        toast(e.k === el.value ? "Replies are now written by " + e.model : el.value === "xai" ? "Add your xAI key first; still using " + e.model : "Fill in the address and model first; still using " + e.model, 3500);
+      }
+    };
+  });
   var gb = card.querySelector("#glm-brave");
   if (gb) gb.oninput = function(){ glm().brave = gb.value.trim(); save(); };
   var gg = card.querySelector("#glm-gmaps");
@@ -11408,6 +11464,7 @@ function pickResponders(g, text){
 
 /* ================= profile ================= */
 function openProfile(id){
+  setTimeout(function(){ try { pfEngVal(); } catch (e) {} }, 0);
   profId = id; var ch = getChar(id);
   if (!ch) return;
   setAvatar($("pf-av"), ch);
@@ -15764,10 +15821,11 @@ function callStyleEl(ch){
         "- You can end the call yourself, as people do: say your goodbye and put [hangup] at the very end.";
 }
 /* the text model, streamed; resolves when it has finished */
-function callLLM(messages, onDelta, signal, maxTok){
-  var body = JSON.stringify({model: glm().model, messages: messages, stream: true, temperature: 0.9, top_p: 0.95,
-    max_tokens: maxTok || 320, presence_penalty: 0.3, frequency_penalty: 0.3, thinking: {type: "disabled"}});
-  return fetch(GLM_URL, {method: "POST", headers: apiHeaders(), body: body, signal: signal}).then(function(r){
+function callLLM(messages, onDelta, signal, maxTok, ch){
+  var eng = textEngine(ch);
+  var body = engBody(eng, {messages: messages, stream: true, temperature: 0.9, top_p: 0.95,
+    max_tokens: maxTok || 320, presence_penalty: 0.3, frequency_penalty: 0.3});
+  return fetch(eng.url, {method: "POST", headers: engHeaders(eng), body: body, signal: signal}).then(function(r){
     if (!r.ok) return r.text().then(function(t){ throw new Error("the text model answered HTTP " + r.status + (t ? " — " + t.slice(0, 160) : "")); });
     var reader = r.body.getReader(), dec = new TextDecoder(), buf = "";
     function step(){
@@ -16472,7 +16530,7 @@ function ecallReply(note, sp, chain, chime){
         st.opened = true; st.ready += cl[0]; st.buf = st.buf.slice(cl[0].length); pump();
       }
     }
-  }, ctl.signal, c.listen ? Math.round(listenWords() * 2.6) + 80 : 0).then(function(){ st.done = true; pump(); }).catch(function(e){
+  }, ctl.signal, c.listen ? Math.round(listenWords() * 2.6) + 80 : 0, sp && sp.ch).then(function(){ st.done = true; pump(); }).catch(function(e){
     if (my !== c.gen || CALL !== c || st.cut) return;
     st.done = true; st.failed = true;
     L("call", "the text model failed mid-call: " + (e && e.message || e), true);
@@ -18417,6 +18475,33 @@ $("pf-exp").onclick = function(){
   saveTextFile(ch.name.replace(/[^\w-]+/g, "_") + ".pocketai.json",
     JSON.stringify({pocketaiChar: 1, made: new Date().toISOString(), ch: ch, mems: mems}));
   toast("Exported with reference pictures and " + mems.length + " memories; chats are not included", 4000);
+};
+function pfEngVal(){
+  var ch = getChar(profId), el = $("pf-eng-val"); if (!el) return;
+  el.textContent = ch && ch.engine ? textEngine(ch).model : "default";
+}
+$("pf-eng").onclick = function(){
+  var ch = getChar(profId); if (!ch) return;
+  var sh = $("asheet"), g = glm(), def = textEngine(null);
+  var opts = [["", "Same as everyone", def.model], ["zai", "Z.ai GLM", g.model], ["xai", "Grok", xaiReady() ? (g.xmodel || XAI_TEXT_DEFAULT) : "needs your xAI key"],
+    ["custom", "Other service", (g.curl && g.cmodel) ? g.cmodel : "set it up in Settings first"]];
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg full">Which text model writes ' + esc(ch.name.split(/\s+/)[0]) +
+    '\u2019s replies and calls. Everything else about them stays the same, so you can compare.</div>' +
+    opts.map(function(o){ var on = (ch.engine || "") === o[0];
+      return '<button class="as-btn" data-e="' + o[0] + '"><span class="msr' + (on ? " fill" : "") + '">' + (on ? "check_circle" : "chat_bubble") + '</span>' +
+        esc(o[1]) + '<span class="hint">' + esc(o[2]) + '</span></button>'; }).join("") +
+    '<input id="pe-model" class="srvinput" placeholder="a specific model name for them (optional)" value="' + esc(ch.emodel || "") + '" style="margin:8px 16px;width:calc(100% - 32px)">';
+  sh.querySelectorAll(".as-btn").forEach(function(b){
+    b.onclick = function(){
+      var m = sh.querySelector("#pe-model").value.trim();
+      if (b.dataset.e) ch.engine = b.dataset.e; else delete ch.engine;
+      if (m && b.dataset.e) ch.emodel = m; else delete ch.emodel;
+      save(); closeSheet(); pfEngVal();
+      var e = textEngine(ch);
+      toast(ch.engine && e.k !== ch.engine ? "That one isn\u2019t set up yet, so " + e.model + " is used" : ch.name.split(/\s+/)[0] + " is now written by " + e.model, 3500);
+    };
+  });
+  openSheet();
 };
 $("pf-dup").onclick = function(){
   var ch = getChar(profId); if (!ch) return;

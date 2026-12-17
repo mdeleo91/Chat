@@ -1,6 +1,6 @@
 {
-  "versionCode": 416,
-  "versionName": "1.0.101",
+  "versionCode": 417,
+  "versionName": "1.0.102",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Faster and cheaper: replies no longer wait behind background work, and more of each prompt is billed at the repeated rate."
+  "notes": "Choose which text model writes: Z.ai GLM, Grok on your xAI key, or another service. It can be set for everyone in Settings or for one character from their profile."
 }
