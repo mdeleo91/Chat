@@ -1,6 +1,6 @@
 {
-  "versionCode": 406,
-  "versionName": "1.0.91",
+  "versionCode": 407,
+  "versionName": "1.0.92",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "A pose of your own is now matched even when the request was a few messages back or the caption describes it in other words. A foot held to the face is no longer drawn as a plain selfie."
+  "notes": "Pose copies now keep the character's art style and likeness: the style is stated first and last as in every other picture, four of their reference pictures are sent, and only the pose is taken from the example (not its nail colour or look)."
 }

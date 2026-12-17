@@ -3906,18 +3906,22 @@ function grokImage(desc, ch, isSelfie, isFront, isMature, cb, cid, promptOverrid
        pictures and a few plain sentences. The long version (five pictures, the place among them, a page of rules)
        kept the idea of the pose and lost the pose, and drifted toward the photograph's look. */
     if (poseBody && poseAt === 1 && !mate && promptOverride == null) {
-      var all5 = charRefs(ch, 5), who = [all5[0], all5[2] || all5[1]].filter(Boolean), wr = "";
+      var all5 = charRefs(ch, 5), who = all5.slice(0, 4), wr = "";   // the same four a selfie sends: that is what keeps the likeness
       try { var wo2 = currentOutfit(ch); wr = (wo2 && wo2.desc) || ""; } catch (e) {}
-      var subj = who.length > 1 ? "images 2 and 3" : "image 2";
+      var subj = who.length > 2 ? "images 2 to " + (who.length + 1) : who.length > 1 ? "images 2 and 3" : "image 2";
       if (who.length) {
         refs = [mine[0]].concat(who); locs = []; faces = who.length;
-        withRefs = "Replace the subject from image 1 with the subject from " + subj + ". Use the pose from image 1: the same body position, camera angle and framing, exactly. " +
-          "Use the character from " + subj + ": their face, hair, skin tone and build. " +
-          (drawn ? "Draw the whole picture in the art style of " + subj + ", not the look of image 1: " + endStop(styleNote) + " It is not a photograph. " : "") +
-          "One person only, with two arms and two legs. " +
+        /* The first version of this said the art style once, in passing, and sent two of their pictures against one
+           photograph: the pose came through and the style went soft and painterly, with the example's red nails. The
+           style is now said the way every other picture says it, first and last, and nothing but the pose is taken. */
+        withRefs = styleLead(styleNote) + "Replace the subject from image 1 with the subject from " + subj + ". Use the pose from image 1: the same body position, camera angle and framing, exactly. " +
+          "Use the character from " + subj + ": exactly their face, eyes, hair, glasses or other marks, skin tone and build, the same person in every detail. " +
+          "Take only the pose from image 1: not its nail colour, jewellery, clothing, hair, skin tone, background, lighting or the way it is rendered. " +
+          (drawn ? "Image 1 is a photograph and the finished picture is not: the line work, shading, colour and finish are those of " + subj + ", as if this were one more picture from that set. " : "") +
+          "One person only, with two arms and two legs. Fingernails as in " + subj + ". " +
           (clothesIn(cap0) || showsNudity(cap0) || !wr ? "" : "They wear " + endStop(wr) + " ") +
           (feetMix ? "Toenails: " + feetNails(ch).text + ". " : "") +
-          "The setting and what they wear, never the pose: " + endStop(cap0);
+          "The setting and what they wear, never the pose: " + endStop(cap0) + styleTail(styleNote);
         L("img", "pose copy: the pose picture first, then " + who.length + " of their pictures, asked for as a plain swap", true);
       }
     }
