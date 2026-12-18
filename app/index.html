@@ -2581,6 +2581,20 @@ function imgStore(entries){
     };
   });
 }
+/* Was a new picture or video really kept? save() alone cannot say: while the item is still on its way to device
+   storage it sits inside the chat text, and a video is big enough to make that one write fail although the item
+   itself lands a moment later. So the answer waits for the item: kept once it is in device storage, or when the
+   text write went through with it inside. */
+function mediaKept(src, saved, cb){
+  var n = 0;
+  (function chk(){
+    var id = IMGID.get(src);
+    if (!id) { cb(!!saved && !IMGID.get(src)); return; }
+    if (!IMGPEND[id]) { cb(true); return; }
+    if (++n > 300) { cb(!!saved); return; }
+    setTimeout(chk, 200);
+  })();
+}
 /* the reverse on load: every "idb:" reference becomes its picture again */
 function inflatePictures(cb){
   var prefix = wsPicPrefix(S.activeWorkspace);
@@ -11837,6 +11851,8 @@ function renderLab(){
       ? '<button class="btn ghost" id="lab-stop">Stop</button><span id="lab-run" style="font-size:13px;color:var(--mist)"></span>'
       : '<button class="btn" id="lab-go">Make the picture</button>') + '</div>' +
     (LAB.vbusy ? '<div class="labvid"><span id="lab-vrun"></span><button class="lact" id="lab-vstop">Stop waiting</button></div>' : "") +
+    (LAB.lost ? '<div class="labvid"><span>A video was made but couldn\u2019t be stored here. It is gone when the app closes.</span>' +
+      '<button class="lact" id="lab-lplay">Play</button><button class="lact" id="lab-lsave">Save to phone</button></div>' : "") +
     '<div class="labgo" style="margin-top:0"><button class="lact" id="lab-phone"><span class="msr">image</span>Add from your phone</button>' +
       '<button class="lact" id="lab-theirs"><span class="msr">person</span>Pick from their photos</button></div>' +
     '<div class="labnote">Made the same way as a picture sent in a chat, with their reference pictures, today\u2019s outfit and your pose sets. ' +
@@ -11857,6 +11873,8 @@ function renderLab(){
   $("lab-theirs").onclick = function(){ labPickSheet(f.ch); };
   if ($("lab-stop")) $("lab-stop").onclick = labStop;
   if ($("lab-vstop")) $("lab-vstop").onclick = labVideoStop;
+  if ($("lab-lplay")) $("lab-lplay").onclick = function(){ playVideo(LAB.lost.src); };
+  if ($("lab-lsave")) $("lab-lsave").onclick = function(){ saveMediaToPhone(LAB.lost.src, LAB.lost.name); };
   body.querySelectorAll("figure[data-pid]").forEach(function(el){ el.onclick = function(){ labPicSheet(f.ch, el.dataset.pid); }; });
   labTick();
 }
@@ -11897,7 +11915,13 @@ function labKeep(id, src, lab){
   var arr = (S.gal = S.gal || {})[id] = galOf(id).slice();
   arr.push({id: picId(), src: src, ts: Date.now(), lab: lab});
   (S.galSeen = S.galSeen || {})[galSig(src)] = 1;
-  if (!save()) { arr.pop(); toast("Couldn\u2019t save that picture: storage is full"); }
+  var it = arr[arr.length - 1];
+  mediaKept(src, save(), function(ok){
+    if (ok) return;
+    var a = galOf(id), i = a.indexOf(it); if (i >= 0) { a = S.gal[id] = a.slice(); a.splice(i, 1); save(); }
+    L("store", "a new picture could not be kept: device storage refused it", true);
+    toast("Couldn\u2019t save that picture: storage is full"); try { renderLab(); } catch (e) {}
+  });
 }
 /* ---- a picture set in motion, by Venice ----
    Image to video: the picture is the first frame and the words say only what moves. The job is queued, then
@@ -11997,10 +12021,20 @@ function labVideoRun(id, pid, quote){
         if (!live()) return;
         var src = String(fr.result || "").replace(/^data:[^;,]*/, "data:video/mp4");
         var was = p.vid; p.vid = src; p.vidAt = Date.now(); p.vidOf = {m: m.id, d: v.d, r: v.r, motion: motion};
-        LAB.vbusy = null; clearInterval(LAB.tick);
-        if (!save()) { p.vid = was; fail("the video came back but there was no room to store it"); return; }
-        L("img", "video came through " + secs(Date.now() - t0) + " after it was asked for (" + fmtSize(blob.size) + ")", true);
-        renderLab(); toast("The video is ready", 7000, "Play", function(){ playVideo(src, p.src); });
+        stage("Storing the video\u2026");
+        mediaKept(src, save(), function(ok){
+          if (!live()) return;
+          LAB.vbusy = null; clearInterval(LAB.tick);
+          if (!ok) {
+            /* it is paid for: never throw it away. It stays playable until the app closes, and can go to the phone. */
+            p.vid = was; save(); LAB.lost = {src: src, name: ch.name};
+            L("img", "video NOT kept \u2014 device storage refused " + fmtSize(blob.size) + "; offered to save it to the phone instead", true);
+            renderLab(); toast("The video is made but this app couldn\u2019t store it", 20000, "Save to phone", function(){ saveMediaToPhone(src, ch.name); });
+            return;
+          }
+          L("img", "video came through " + secs(Date.now() - t0) + " after it was asked for (" + fmtSize(blob.size) + ")", true);
+          renderLab(); toast("The video is ready", 7000, "Play", function(){ playVideo(src, p.src); });
+        });
       };
       fr.readAsDataURL(blob);
     }
@@ -12447,8 +12481,14 @@ function viewerAct(op, src){
       if (gp && gp.lab) labKeep(gid, res, {desc: gp.lab.desc, sf: gp.lab.sf, fr: gp.lab.fr, mat: gp.lab.mat, edit: 1, pick: gp.lab.pick});
       else {
         var ga = (S.gal = S.gal || {})[gid] = galOf(gid).slice();
-        ga.push({id: picId(), src: res, ts: Date.now()}); (S.galSeen = S.galSeen || {})[galSig(res)] = 1;
-        if (!save()) { ga.pop(); toast("Couldn\u2019t save that picture: storage is full"); return; }
+        var git = {id: picId(), src: res, ts: Date.now()};
+        ga.push(git); (S.galSeen = S.galSeen || {})[galSig(res)] = 1;
+        mediaKept(res, save(), function(ok){
+          if (ok) return;
+          var a = galOf(gid), i = a.indexOf(git); if (i >= 0) { a = S.gal[gid] = a.slice(); a.splice(i, 1); save(); }
+          L("store", "an edited picture could not be kept: device storage refused it", true);
+          toast("Couldn\u2019t save that picture: storage is full");
+        });
       }
       try { if (!$("v-lab").classList.contains("right")) renderLab(); if (!$("v-gal").classList.contains("right")) openGallery(gid); } catch (e) {}
       toast("Edit kept as a new picture");

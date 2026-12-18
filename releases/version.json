@@ -1,6 +1,6 @@
 {
-  "versionCode": 427,
-  "versionName": "1.0.112",
+  "versionCode": 428,
+  "versionName": "1.0.113",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Pictures: pinch, double-tap and drag to zoom, pull down to close, tap to hide the buttons. Editor: zoom while painting, eraser, undo, before and after."
+  "notes": "A video that comes back is now kept. If the phone really can't store it, you can still play it and save it to your phone."
 }
