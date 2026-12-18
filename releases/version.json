@@ -1,6 +1,6 @@
 {
-  "versionCode": 430,
-  "versionName": "1.0.115",
+  "versionCode": 431,
+  "versionName": "1.0.116",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Studio: every edit, video and extension is kept as a version under its item. Extended videos are joined into one file. New icon buttons; Share removed."
+  "notes": "The app's card in the recent-apps list is blank. Screenshots still work."
 }

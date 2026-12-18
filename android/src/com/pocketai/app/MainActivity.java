@@ -570,10 +570,23 @@ public class MainActivity extends Activity {
         });
     }
 
+    /**
+     * The card in the recent-apps list shows nothing of the app. Unlike
+     * FLAG_SECURE this leaves screenshots working. Android 13 and later;
+     * called by name because the build's android.jar predates it.
+     */
+    private void hideFromRecents() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return;
+        try {
+            android.app.Activity.class.getMethod("setRecentsScreenshotEnabled", boolean.class).invoke(this, false);
+        } catch (Throwable e) { }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setTheme(android.R.style.Theme_DeviceDefault_NoActionBar);
+        hideFromRecents();
         buildWebView(null);
     }
 
