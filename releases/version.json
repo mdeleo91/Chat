@@ -1,6 +1,6 @@
 {
-  "versionCode": 428,
-  "versionName": "1.0.113",
+  "versionCode": 429,
+  "versionName": "1.0.114",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "A video that comes back is now kept. If the phone really can't store it, you can still play it and save it to your phone."
+  "notes": "Photo test is now Studio: make pictures and video with Venice, change them with words, paint, animate and carry a video on. Not tied to a character."
 }
