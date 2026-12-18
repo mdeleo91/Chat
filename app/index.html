@@ -1140,14 +1140,30 @@ div.vpick{justify-content:center}
   .as-btn .gi{color:var(--mist)}
   .as-btn.danger .gi{color:var(--danger)}
   .lact .gi{width:16px;height:16px}
-  .stgrid{display:flex;gap:6px;padding:6px 8px 14px;align-items:flex-start}
-  .stcol{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
-  .stgrid figure{margin:0;position:relative;border-radius:14px;overflow:hidden;background:var(--card);cursor:pointer}
+  #v-lab{--surface:#0b0b0c;--card:#1c1c1e;--card2:#161618;--ink:#fff;--mist:rgba(255,255,255,.55);--line:rgba(255,255,255,.1);background:#0b0b0c;color:#fff}
+  .st-top{position:absolute;top:0;left:0;right:0;z-index:3;display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 18px;
+    background:linear-gradient(#0b0b0c 0,rgba(11,11,12,.85) 55%,transparent);pointer-events:none}
+  .st-top>*{pointer-events:auto}
+  .st-top .sd-ib,.st-top .sd-pill{background:rgba(38,38,40,.92)}
+  .st-top .sd-ib.on,.st-top .sd-pill.on{background:#fff;color:#000}
+  .st-top .sd-pill{padding:0 18px}
+  .st-count{flex:1;min-width:0;font-size:13px;color:rgba(255,255,255,.6);padding-left:4px}
+  .st-find{flex:1;min-width:0;display:flex;height:44px;border-radius:999px;background:rgba(38,38,40,.92);border:1px solid rgba(255,255,255,.08);padding:0 16px}
+  .st-find input{flex:1;min-width:0;background:none;border:none;outline:none;color:#fff;font:inherit;font-size:15px}
+  #v-lab #lab-body{padding-top:calc(66px + env(safe-area-inset-top));padding-bottom:6px}
+  .stgrid{display:flex;gap:2px;padding:0 0 8px;align-items:flex-start}
+  .stcol{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .stgrid figure{margin:0;position:relative;border-radius:3px;overflow:hidden;background:var(--card);cursor:pointer}
   .stgrid figure>img{width:100%;display:block}
+  .stgrid figure.sel>img{opacity:.55}
+  .stmark{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff}
+  .sel .stmark{border:none;background:#fff;color:#000}
+  .st-selrow{display:flex;align-items:center;gap:8px;min-height:44px}
+  .st-selrow span{flex:1;font-size:15px;font-weight:600;padding-left:6px}
   .stblank{background:#111}
-  .stbadge{position:absolute;bottom:8px;background:rgba(0,0,0,.62);color:#fff;border-radius:999px;padding:3px 9px 3px 5px;font-size:11px;font-weight:700;display:flex;align-items:center;gap:2px}
-  .stb-l{left:8px}
-  .stb-r{right:8px;padding-left:8px;gap:4px}
+  .stbadge{position:absolute;bottom:5px;background:rgba(0,0,0,.62);color:#fff;border-radius:999px;padding:3px 9px 3px 5px;font-size:11px;font-weight:700;display:flex;align-items:center;gap:2px}
+  .stb-l{left:5px}
+  .stb-r{right:5px;padding-left:8px;gap:4px}
   .stwork{position:absolute;inset:0;background:rgba(0,0,0,.58);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:12px;text-align:center;padding:8px}
   .sd-spin{width:18px;height:18px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sdspin .8s linear infinite;display:block;flex:none;opacity:.85}
   @keyframes sdspin{to{transform:rotate(360deg)}}
@@ -1162,7 +1178,7 @@ div.vpick{justify-content:center}
   .stempty{padding:64px 34px;text-align:center;color:var(--mist);font-size:13.5px;line-height:1.55}
   .stempty .gi{margin:0 auto 12px;opacity:.7}
   .stempty b{display:block;color:var(--ink);font-size:16px;margin-bottom:6px}
-  .stbar{border-top:1px solid var(--line);background:var(--surface);padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
+  .stbar{background:var(--surface);padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
   .st-opts{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none;align-items:center}
   .st-opts::-webkit-scrollbar{display:none}
   .stseg{flex:none;display:flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:2px}
@@ -1595,13 +1611,22 @@ div.vpick{justify-content:center}
 
   <!-- ============ PHOTO TEST ============ -->
   <div class="view right" id="v-lab">
-    <div class="subhead">
-      <button class="back" id="lab-back" aria-label="Back"></button>
-      <div class="cwrap"><div class="cname">Studio</div>
-        <div class="cstat" id="lab-stat">Pictures and video, made by Venice or Grok</div></div>
+    <div class="st-top">
+      <button class="sd-ib" id="lab-back" aria-label="Close"></button>
+      <span class="st-count" id="lab-stat"></span>
+      <label class="st-find" id="st-find" style="display:none"><input id="st-q" type="search" placeholder="Search" autocomplete="off"></label>
+      <button class="sd-ib" id="st-findb" aria-label="Search"></button>
+      <button class="sd-ib" id="st-filt" aria-label="Filter"></button>
+      <button class="sd-pill" id="st-sel">Select</button>
     </div>
     <div id="lab-body"></div>
-    <div class="stbar">
+    <div class="stbar" id="st-selbar" style="display:none">
+      <div class="st-selrow"><span id="st-seln"></span>
+        <button class="sd-ib" data-s="ref" aria-label="Use as references for Grok"></button>
+        <button class="sd-ib" data-s="save" aria-label="Save to your phone"></button>
+        <button class="sd-ib" data-s="del" aria-label="Delete"></button></div>
+    </div>
+    <div class="stbar" id="st-bar">
       <div class="st-opts" id="st-opts"></div>
       <div class="st-refs" id="st-refs" style="display:none"></div>
       <div class="st-row"><button class="st-round st-add" id="st-add" aria-label="Add a picture"></button>
@@ -11963,6 +11988,9 @@ var STU_GATE = "You screen instructions for a picture and video maker in an adul
   "or cartoon style is OK. When the instruction says nothing about age, the answer is OK.\n\nThe instruction:\n\"\"\"\n";
 /* Google's Material Symbols (rounded), drawn as SVG so every button here has a real icon */
 var GI = {
+  search: "M380-320q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l224 224q11 11 11 28t-11 28q-11 11-28 11t-28-11L532-372q-30 24-69 38t-83 14Zm0-80q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z",
+  filter_list: "M440-240q-17 0-28.5-11.5T400-280q0-17 11.5-28.5T440-320h80q17 0 28.5 11.5T560-280q0 17-11.5 28.5T520-240h-80ZM280-440q-17 0-28.5-11.5T240-480q0-17 11.5-28.5T280-520h400q17 0 28.5 11.5T720-480q0 17-11.5 28.5T680-440H280ZM160-640q-17 0-28.5-11.5T120-680q0-17 11.5-28.5T160-720h640q17 0 28.5 11.5T840-680q0 17-11.5 28.5T800-640H160Z",
+  check_circle: "m424-408-86-86q-11-11-28-11t-28 11q-11 11-11 28t11 28l114 114q12 12 28 12t28-12l226-226q11-11 11-28t-11-28q-11-11-28-11t-28 11L424-408Zm56 328q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z",
   videocam: "M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h480q33 0 56.5 23.5T720-720v180l126-126q10-10 22-5t12 19v344q0 14-12 19t-22-5L720-420v180q0 33-23.5 56.5T640-160H160Z",
   volume_up: "M760-481q0-83-44-151.5T598-735q-15-7-22-21.5t-2-29.5q6-16 21.5-23t31.5 0q97 43 155 131.5T840-481q0 108-58 196.5T627-153q-16 7-31.5 0T574-176q-5-15 2-29.5t22-21.5q74-34 118-102.5T760-481ZM280-360H160q-17 0-28.5-11.5T120-400v-160q0-17 11.5-28.5T160-600h120l132-132q19-19 43.5-8.5T480-703v446q0 27-24.5 37.5T412-228L280-360Zm380-120q0 42-19 79.5T591-339q-10 6-20.5.5T560-356v-250q0-12 10.5-17.5t20.5.5q31 25 50 63t19 80Z",
   volume_off: "M671-177q-11 7-22 13t-23 11q-15 7-30.5 0T574-176q-6-15 1.5-29.5T598-227q7-3 13-6.5t12-7.5L480-368v111q0 27-24.5 37.5T412-228L280-360H160q-17 0-28.5-11.5T120-400v-160q0-17 11.5-28.5T160-600h88L84-764q-11-11-11-28t11-28q11-11 28-11t28 11l680 680q11 11 11 28t-11 28q-11 11-28 11t-28-11l-93-93Zm89-304q0-83-44-151.5T598-735q-15-7-22-21.5t-2-29.5q6-16 21.5-23t31.5 0q97 43 155 131t58 197q0 33-6 65.5T817-353q-8 22-24.5 27.5t-30.5.5q-14-5-22.5-18t-.5-30q11-26 16-52.5t5-55.5ZM591-623q33 21 51 63t18 80v10q0 5-1 10-2 13-14 17t-22-6l-51-51q-6-6-9-13.5t-3-15.5v-77q0-12 10.5-17.5t20.5.5Zm-201-59q-6-6-6-14t6-14l22-22q19-19 43.5-8.5T480-703v63q0 14-12 19t-22-5l-56-56Z",
@@ -12829,12 +12857,18 @@ function stVideoRun(g, ver, motion, svc, refs){
 /* ---- the feed ---- */
 function openLab(){
   stMigrate();
-  $("lab-back").innerHTML = gi("arrow_back", 22); $("st-add").innerHTML = gi("add_photo_alternate", 22); $("st-go").innerHTML = gi("arrow_upward", 22);
+  $("lab-back").innerHTML = gi("close", 22); $("st-findb").innerHTML = gi("search", 22); $("st-filt").innerHTML = gi("filter_list", 22);
+  $("st-selbar").querySelector('[data-s="ref"]').innerHTML = gi("add_photo_alternate", 22); $("st-selbar").querySelector('[data-s="save"]').innerHTML = gi("download", 22);
+  $("st-selbar").querySelector('[data-s="del"]').innerHTML = gi("delete", 22);
+  if (STU.sel) stSelSet(false);
+  $("st-add").innerHTML = gi("add_photo_alternate", 22); $("st-go").innerHTML = gi("arrow_upward", 22);
   stOpts(); renderLab(); show("v-lab");
 }
 function stTile(g){
   var v = stV(g), vid = stIsVid(v), jobs = stJobsOf(g.id);
-  return '<figure data-id="' + esc(g.id) + '"' + (v.src ? "" : ' class="stblank" style="aspect-ratio:' + (v.ar || 0.75) + '"') + '>' +
+  var sel = STU.sel && STU.sel[g.id];
+  return '<figure data-id="' + esc(g.id) + '" class="' + (v.src ? "" : "stblank") + (sel ? " sel" : "") + '"' + (v.src ? "" : ' style="aspect-ratio:' + (v.ar || 0.75) + '"') + '>' +
+    (STU.sel ? '<span class="stmark">' + (sel ? gi("check", 18) : "") + '</span>' : "") +
     (v.src ? '<img loading="lazy" src="' + v.src + '" alt="">' : "") +
     (vid ? '<span class="stbadge stb-l">' + gi("play_arrow", 15) + (v.len ? v.len + "s" : "Video") + '</span>' : "") +
     (g.vs.length > 1 ? '<span class="stbadge stb-r">' + gi("layers", 13) + g.vs.length + '</span>' : "") +
@@ -12845,23 +12879,70 @@ function stPend(j){
     '<div class="stp-in"><i class="sd-spin"></i><b>' + esc(j.stage) + '</b><span></span><em>' + esc(clip(j.p, 90)) + (j.n > 1 ? " \u00b7 " + j.n + " pictures" : "") + '</em></div>' +
     '<button class="stp-x" aria-label="Stop">' + gi("close", 16) + '</button></figure>';
 }
+/* what the feed shows: everything, or what the filter and the search leave */
+var STU_FILT = [["all", "Everything", "layers"], ["pic", "Pictures", "image"], ["vid", "Videos", "movie"], ["g", "Made with Grok", "swap_horiz"], ["v", "Made with Venice", "swap_horiz"], ["add", "Added by you", "add_photo_alternate"]];
+function stShown(){
+  var f = STU.filt || "all", q = String(STU.q || "").toLowerCase().trim();
+  return stSorted().filter(function(g){
+    var v = stV(g);
+    if (f === "pic" && stIsVid(v)) return false;
+    if (f === "vid" && !stIsVid(v)) return false;
+    if ((f === "g" || f === "v") && !g.vs.some(function(x){ return x.by === f; })) return false;
+    if (f === "add" && g.vs[0].how !== "added") return false;
+    return !q || g.vs.some(function(x){ return String(x.p || "").toLowerCase().indexOf(q) >= 0; });
+  });
+}
+function stSelN(){ return STU.sel ? Object.keys(STU.sel).length : 0; }
+function stSelSet(on){
+  STU.sel = on ? {} : null;
+  $("st-sel").textContent = on ? "Done" : "Select"; $("st-sel").classList.toggle("on", !!on);
+  $("st-bar").style.display = on ? "none" : ""; $("st-selbar").style.display = on ? "" : "none";
+  renderLab();
+}
+function stSelAct(op){
+  var gs = stGroups().filter(function(g){ return STU.sel && STU.sel[g.id]; });
+  if (!gs.length) { toast("Tap the ones you want first"); return; }
+  if (op === "del") {
+    var was = stGroups().slice();
+    S.studio = was.filter(function(g){ return gs.indexOf(g) < 0; }); save(); stSelSet(false);
+    toast(gs.length === 1 ? "Deleted" : gs.length + " deleted", 8000, "Undo", function(){ S.studio = was; save(); renderLab(); });
+    return;
+  }
+  if (op === "save") {
+    gs.forEach(function(g, i){ var v = stV(g); setTimeout(function(){ saveMediaToPhone(stIsVid(v) ? v.vids[0] : v.src, "studio"); }, i * 900); });
+    toast("Saving " + gs.length + " to your phone"); stSelSet(false); return;
+  }
+  var n = 0; gs.forEach(function(g){ var v = stV(g); if (v.src && stRefs().length < 7 && stRefAdd(v.src)) n++; });
+  stSelSet(false);
+  if (n) toast(n + (n === 1 ? " reference" : " references") + " added for Grok");
+}
 function renderLab(){
   var body = $("lab-body"); if (!body) return;
-  var its = stSorted(), cols = [[], []], hs = [0, 0], h = "", free = STU.jobs.filter(function(j){ return !j.gid; });
-  free.forEach(function(j){ var c = hs[0] <= hs[1] ? 0 : 1; cols[c].push(stPend(j)); hs[c] += 1 / (j.ar || 0.75); });
-  its.forEach(function(g){ var c = hs[0] <= hs[1] ? 0 : 1; cols[c].push(stTile(g)); hs[c] += 1 / (stV(g).ar || 0.75); });
+  var all = stGroups().length, its = stShown(), cols = [[], [], []], hs = [0, 0, 0], h = "", free = STU.sel ? [] : STU.jobs.filter(function(j){ return !j.gid; });
+  function low(){ return hs.indexOf(Math.min.apply(null, hs)); }
+  free.forEach(function(j){ var c = low(); cols[c].push(stPend(j)); hs[c] += 1 / (j.ar || 0.75); });
+  its.forEach(function(g){ var c = low(); cols[c].push(stTile(g)); hs[c] += 1 / (stV(g).ar || 0.75); });
   if (!veniceReady() && !xaiReady()) h += '<div class="labvid"><span>The studio is made by Venice and Grok. Add a key for either one to use it.</span><button class="lact" id="st-key">' + gi("key", 16) + 'Add the key</button></div>';
   if (STU.lost) h += '<div class="labvid"><span>A video was made but couldn\u2019t be stored here. It is gone when the app closes.</span>' +
     '<button class="lact" id="lab-lplay">' + gi("play_arrow", 16) + 'Play</button><button class="lact" id="lab-lsave">' + gi("download", 16) + 'Save</button></div>';
-  h += (its.length || free.length) ? '<div class="stgrid"><div class="stcol">' + cols[0].join("") + '</div><div class="stcol">' + cols[1].join("") + '</div></div>'
+  h += (its.length || free.length) ? '<div class="stgrid">' + cols.map(function(c){ return '<div class="stcol">' + c.join("") + '</div>'; }).join("") + '</div>'
+    : all ? '<div class="stempty">' + gi("search", 34) + '<b>Nothing matches</b>Try other words, or clear the filter.</div>'
     : '<div class="stempty">' + gi("auto_fix_high", 34) + '<b>Nothing here yet</b>Describe a picture or a video below, or add a picture of your own.<br>Open anything you make to edit it, paint over a part, animate it or extend a video.</div>';
   body.innerHTML = h;
   if ($("st-key")) $("st-key").onclick = openKeySetup;
   if ($("lab-lplay")) $("lab-lplay").onclick = function(){ playVideo(STU.lost.src); };
   if ($("lab-lsave")) $("lab-lsave").onclick = function(){ saveMediaToPhone(STU.lost.src, "studio"); };
-  body.querySelectorAll("figure[data-id]").forEach(function(el){ el.onclick = function(){ stOpen(el.dataset.id); }; });
+  body.querySelectorAll("figure[data-id]").forEach(function(el){
+    el.onclick = function(){
+      if (!STU.sel) { stOpen(el.dataset.id); return; }
+      if (STU.sel[el.dataset.id]) delete STU.sel[el.dataset.id]; else STU.sel[el.dataset.id] = 1;
+      renderLab();
+    };
+  });
+  $("st-seln").textContent = stSelN() ? stSelN() + " selected" : "Tap to select";
+  $("st-filt").classList.toggle("on", !!STU.filt && STU.filt !== "all");
   body.querySelectorAll(".stpend").forEach(function(el){ el.querySelector(".stp-x").onclick = function(){ stStop(el.dataset.job); }; });
-  $("lab-stat").textContent = its.length ? its.length + (its.length === 1 ? " item" : " items") + "" : "Pictures and video, made by Venice or Grok";
+  $("lab-stat").textContent = its.length === all ? "" : its.length + " of " + all;
   stTick();
 }
 /* ---- the bar at the bottom: what to make, and how ---- */
@@ -21080,6 +21161,21 @@ $("set-lab").onclick = openLab;
 $("lab-back").onclick = function(){ hide("v-lab"); };
 $("lab-file").onchange = function(){ stAdd(this.files); };
 $("st-add").onclick = stAddSheet;
+$("st-sel").onclick = function(){ stSelSet(!STU.sel); };
+$("st-selbar").querySelectorAll("[data-s]").forEach(function(b){ b.onclick = function(){ stSelAct(b.dataset.s); }; });
+$("st-findb").onclick = function(){
+  var open = $("st-find").style.display === "none";
+  $("st-find").style.display = open ? "" : "none"; $("lab-stat").style.display = open ? "none" : "";
+  $("st-findb").innerHTML = gi(open ? "close" : "search", 22);
+  if (open) $("st-q").focus(); else { $("st-q").value = ""; STU.q = ""; renderLab(); }
+};
+$("st-q").oninput = function(){ STU.q = this.value; renderLab(); };
+$("st-filt").onclick = function(){
+  var sh = $("asheet"), cur = STU.filt || "all";
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">Show</div>' + STU_FILT.map(function(f){ return stRow(f[0], f[0] === cur ? "check" : f[2], f[1]); }).join("");
+  sh.querySelectorAll("[data-op]").forEach(function(b){ b.onclick = function(){ STU.filt = b.dataset.op; closeSheet(); renderLab(); }; });
+  openSheet();
+};
 $("st-go").onclick = stMake;
 $("st-text").oninput = function(){ stForm().text = this.value; stGrow(this); };
 $("nc-pose-file").onchange = function(){
