@@ -1,6 +1,6 @@
 {
-  "versionCode": 429,
-  "versionName": "1.0.114",
+  "versionCode": 430,
+  "versionName": "1.0.115",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Photo test is now Studio: make pictures and video with Venice, change them with words, paint, animate and carry a video on. Not tied to a character."
+  "notes": "Studio: every edit, video and extension is kept as a version under its item. Extended videos are joined into one file. New icon buttons; Share removed."
 }

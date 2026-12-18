@@ -1136,51 +1136,76 @@ div.vpick{justify-content:center}
   .vplay{position:fixed;inset:0;z-index:400;background:#000;display:flex;align-items:center;justify-content:center}
   .vplay video{max-width:100%;max-height:100%}
   .vplay button{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;width:44px;height:44px;border:none;border-radius:50%;background:rgba(255,255,255,.16);color:#fff}
+  .gi{width:20px;height:20px;fill:currentColor;flex:none;display:block}
+  .as-btn .gi{color:var(--mist)}
+  .as-btn.danger .gi{color:var(--danger)}
+  .lact .gi{width:16px;height:16px}
   .stgrid{display:flex;gap:6px;padding:6px 8px 14px;align-items:flex-start}
   .stcol{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
   .stgrid figure{margin:0;position:relative;border-radius:14px;overflow:hidden;background:var(--card);cursor:pointer}
   .stgrid figure>img{width:100%;display:block}
-  .stgrid .vbadge{position:absolute;left:8px;bottom:8px;background:rgba(0,0,0,.62);color:#fff;border-radius:999px;padding:2px 9px 2px 4px;font-size:11px;font-weight:700;display:flex;align-items:center;gap:1px}
-  .stgrid .vbadge .msr{font-size:16px}
   .stblank{background:#111}
+  .stbadge{position:absolute;bottom:8px;background:rgba(0,0,0,.62);color:#fff;border-radius:999px;padding:3px 9px 3px 5px;font-size:11px;font-weight:700;display:flex;align-items:center;gap:2px}
+  .stb-l{left:8px}
+  .stb-r{right:8px;padding-left:8px;gap:4px}
+  .stwork{position:absolute;inset:0;background:rgba(0,0,0,.58);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:12px;text-align:center;padding:8px}
+  .sd-spin{width:18px;height:18px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sdspin .8s linear infinite;display:block;flex:none;opacity:.85}
+  @keyframes sdspin{to{transform:rotate(360deg)}}
   .stpend{display:flex;align-items:flex-end;cursor:default}
-  .stpend>img{position:absolute;inset:0;height:100%;object-fit:cover;filter:blur(7px) brightness(.5);transform:scale(1.1)}
   .stpend::before{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.13) 50%,transparent 70%);background-size:200% 100%;animation:stsh 1.6s linear infinite}
   @keyframes stsh{from{background-position:200% 0}to{background-position:-200% 0}}
   .stp-in{position:relative;padding:10px;font-size:12px;color:var(--ink);line-height:1.35;width:100%}
-  .stpend>img~.stp-in{color:#fff}
+  .stp-in .sd-spin{margin-bottom:8px}
   .stp-in b{display:block;font-size:12.5px}
-  .stp-in i{display:block;font-style:normal;opacity:.7;max-height:2.7em;overflow:hidden;margin-top:2px}
-  .stp-x{position:absolute;top:6px;right:6px;border:none;border-radius:999px;background:rgba(0,0,0,.5);color:#fff;font:inherit;font-size:11px;font-weight:700;padding:4px 10px}
+  .stp-in em{display:block;font-style:normal;opacity:.7;max-height:2.7em;overflow:hidden;margin-top:2px}
+  .stp-x{position:absolute;top:6px;right:6px;width:28px;height:28px;border:none;border-radius:50%;background:rgba(0,0,0,.5);color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
+  .stempty{padding:64px 34px;text-align:center;color:var(--mist);font-size:13.5px;line-height:1.55}
+  .stempty .gi{margin:0 auto 12px;opacity:.7}
+  .stempty b{display:block;color:var(--ink);font-size:16px;margin-bottom:6px}
   .stbar{border-top:1px solid var(--line);background:var(--surface);padding:8px 10px calc(10px + env(safe-area-inset-bottom))}
   .st-opts{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none;align-items:center}
   .st-opts::-webkit-scrollbar{display:none}
-  .stsep{flex:none;width:1px;height:18px;background:var(--line);margin:0 2px}
-  .stchip{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap}
-  .stchip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+  .stseg{flex:none;display:flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:2px}
+  .stseg button{display:flex;align-items:center;gap:5px;border:none;background:none;color:var(--mist);font:inherit;font-size:12.5px;font-weight:700;padding:5px 12px;border-radius:999px}
+  .stseg button.on{background:var(--acc);color:#fff}
+  .stchip{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px 6px 10px;font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap}
   .st-row{display:flex;gap:8px;align-items:flex-end}
   .st-row textarea{flex:1;min-width:0;height:42px;min-height:42px;max-height:120px;resize:none;background:var(--card2);border:1px solid var(--line);border-radius:21px;color:var(--ink);font:inherit;font-size:15px;padding:10px 14px;line-height:1.35}
-  .st-round{flex:none;width:42px;height:42px;border:none;border-radius:50%;display:flex;align-items:center;justify-content:center}
+  .st-round{flex:none;width:42px;height:42px;border:none;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
   .st-add{background:var(--card);color:var(--ink)}
   .st-send{background:var(--acc);color:#fff}
   .sdet{position:fixed;inset:0;z-index:55;background:#000;color:#fff;display:flex;flex-direction:column}
   .sd-top{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px}
-  .sd-top .iconbtn{color:#fff;background:none}
-  .sd-t{flex:1;font-weight:700;font-size:15px}
+  .sd-ib{flex:none;width:42px;height:42px;border:none;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
+  .sd-ib:disabled{opacity:.35}
+  .sd-t{flex:1;min-width:0;font-weight:700;font-size:15px;padding-left:4px}
   .sd-t small{display:block;font-weight:400;font-size:11.5px;color:rgba(255,255,255,.6)}
   .sd-media{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
   .sd-media img,.sd-media video{width:100%;height:100%;object-fit:contain;display:block}
+  .sd-strip{display:flex;gap:8px;overflow-x:auto;padding:10px 12px 0;scrollbar-width:none}
+  .sd-strip::-webkit-scrollbar{display:none}
+  .sd-th{flex:none;width:54px;height:54px;border-radius:12px;overflow:hidden;border:2px solid transparent;background:rgba(255,255,255,.1);padding:0;position:relative;opacity:.55;display:flex;align-items:center;justify-content:center;color:#fff}
+  .sd-th.on{border-color:#fff;opacity:1}
+  .sd-th img{width:100%;height:100%;object-fit:cover;display:block}
+  .sd-th>i{position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,.6);border-radius:50%;padding:1px}
+  .sd-th.sd-thp{opacity:1}
+  .sd-th.sd-thp>i{position:static;background:none}
   .sd-cap{padding:8px 14px 0;font-size:12.5px;color:rgba(255,255,255,.72);line-height:1.4;max-height:4.2em;overflow:hidden}
-  .sd-cap b{color:#fff;margin-right:4px}
-  .sd-acts{display:flex;gap:6px;padding:10px 10px 2px}
-  .sd-acts button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;border:none;border-radius:14px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:11.5px;font-weight:600;padding:8px 4px}
-  .sd-acts .msr{font-size:20px}
+  .sd-cap b{color:#fff;margin-right:5px}
   .sd-low{padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
-  .sd-lab{font-size:12.5px;font-weight:700;margin:0 4px}
-  .sdet .stchip{background:rgba(255,255,255,.12);border-color:transparent;color:#fff}
-  .sdet .stchip.on{background:#fff;color:#000}
+  .sd-tools{display:flex;gap:8px;margin-bottom:10px}
+  .sd-tools button{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;border:none;border-radius:14px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:12px;font-weight:600;padding:10px 4px}
+  .sd-tools button.on{background:#fff;color:#000}
+  .sd-stat{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.1);border-radius:14px;padding:5px 5px 5px 14px;margin-bottom:10px;font-size:12.5px;color:rgba(255,255,255,.75)}
+  .sd-stat span{flex:1;min-width:0}
+  .sd-stat b{color:#fff;margin-right:4px}
+  .sd-stat .sd-ib{width:34px;height:34px}
+  .sdet .stchip{background:rgba(255,255,255,.12);border-color:transparent;color:#fff;height:42px}
   .sdet .st-row textarea{background:rgba(255,255,255,.12);border-color:transparent;color:#fff}
   .sdet .st-row textarea::placeholder{color:rgba(255,255,255,.5)}
+  .inp-top .sd-ib{width:38px;height:38px}
+  .inp-tools .seg button{display:flex;align-items:center;justify-content:center;gap:5px}
+  .inp-row .btn{display:flex;align-items:center;justify-content:center;gap:6px;padding-left:6px;padding-right:6px}
   .labnote{margin:4px 18px 10px;font-size:12.5px;color:var(--mist);line-height:1.5}
   .labgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;padding:4px 12px}
   .labgrid figure{margin:0;background:var(--card);border-radius:12px;overflow:hidden;cursor:pointer}
@@ -1536,16 +1561,16 @@ div.vpick{justify-content:center}
   <!-- ============ PHOTO TEST ============ -->
   <div class="view right" id="v-lab">
     <div class="subhead">
-      <button class="back" id="lab-back"><span class="msr" style="font-size:22px">arrow_back_ios_new</span></button>
+      <button class="back" id="lab-back" aria-label="Back"></button>
       <div class="cwrap"><div class="cname">Studio</div>
         <div class="cstat" id="lab-stat">Pictures and video, made by Venice</div></div>
     </div>
     <div id="lab-body"></div>
     <div class="stbar">
       <div class="st-opts" id="st-opts"></div>
-      <div class="st-row"><button class="st-round st-add" id="st-add"><span class="msr">add</span></button>
+      <div class="st-row"><button class="st-round st-add" id="st-add" aria-label="Add a picture"></button>
         <textarea id="st-text" rows="1" placeholder="Describe a picture"></textarea>
-        <button class="st-round st-send" id="st-go"><span class="msr">send</span></button></div>
+        <button class="st-round st-send" id="st-go" aria-label="Make it"></button></div>
     </div>
     <input type="file" id="lab-file" accept="image/*" multiple hidden>
   </div>
@@ -1932,7 +1957,7 @@ var KEY = "pocketai.v1";
 var AKEYS = ["priv","glm","xai","venice","mode","accent","wall","theme","workspaces","activeWorkspace"];
 var PKEYS = ["vid","reach","picOk","footPoses","lenAll","chars","msgs","mems","memts","groups","gseeded","gopen2","gal","galSeen","galAuto","sums","scenes",
              "modes","lens","clock","removed","adult","seeded","onboarded","profile","kin1","cast2","lessons","guides",
-             "duos","social","world","placeInfo","studio","stForm","stT2v","stMig","stMode","labVid"];
+             "duos","social","world","placeInfo","studio","stForm","stT2v","stMig","stMig2","stMode","stExtD","labVid"];
 function wsKey(id){ return KEY + ".ws." + id; }
 /* a fresh picture id is stamped with its profile so pictures from different
    profiles can share one IndexedDB store without ever colliding or being
@@ -5095,21 +5120,21 @@ function openInpaint(m, c, done, o){
   if (!veniceReady()) { toast("Add your Venice key under Settings → Services & keys → Picture edits · Venice"); return; }
   var ov = document.createElement("div");
   ov.className = "inp-ov";
-  ov.innerHTML = '<div class="inp-top"><button class="iconbtn" id="inp-x"><span class="msr">close</span></button>' +
+  ov.innerHTML = '<div class="inp-top"><button class="sd-ib" id="inp-x" aria-label="Close">' + gi("close", 20) + '</button>' +
     '<span class="inp-t">Edit picture<span class="inp-sub" id="inp-sub">Paint over what to change. Two fingers zoom and move.</span></span>' +
-    '<button class="lact" id="inp-fit" style="display:none">Fit</button><button class="lact" id="inp-undo" disabled>Undo</button></div>' +
+    '<button class="sd-ib" id="inp-fit" style="display:none" aria-label="Fit to the screen">' + gi("fit_screen", 20) + '</button><button class="sd-ib" id="inp-undo" aria-label="Undo" disabled>' + gi("undo", 20) + '</button></div>' +
     '<div class="inp-stage" id="inp-stage"><div class="inp-wrap" id="inp-wrap"><img id="inp-img" draggable="false"><canvas id="inp-mask"></canvas></div>' +
       '<div class="inp-dot" id="inp-dot"></div><div class="inp-busy" id="inp-busy"></div></div>' +
-    '<div class="inp-bar"><div class="inp-tools" id="inp-tools"><div class="seg" id="inp-tool"><button data-t="brush" class="on">Brush</button>' +
-      '<button data-t="erase">Eraser</button><button data-t="move">Move</button></div>' +
-      '<input type="range" id="inp-size" min="8" max="90" value="34" aria-label="Brush size"><button class="lact" id="inp-clear">Clear</button></div>' +
+    '<div class="inp-bar"><div class="inp-tools" id="inp-tools"><div class="seg" id="inp-tool"><button data-t="brush" class="on">' + gi("brush", 16) + 'Brush</button>' +
+      '<button data-t="erase">' + gi("ink_eraser", 16) + 'Eraser</button><button data-t="move">' + gi("pan_tool", 16) + 'Move</button></div>' +
+      '<input type="range" id="inp-size" min="8" max="90" value="34" aria-label="Brush size"><button class="sd-ib" id="inp-clear" aria-label="Clear the paint" style="width:38px;height:38px">' + gi("delete_sweep", 20) + '</button></div>' +
     '<textarea class="as-edit" id="inp-text" rows="2" placeholder="What should change in the painted part?"></textarea>' +
     '<div class="inp-st" id="inp-st"></div>' +
     '<div class="inp-row"><button class="btn" id="inp-go" style="flex:1">Repaint · $' + (+spendRate("vimg") || 0.04).toFixed(2) + '</button>' +
-    '<button class="btn" id="inp-keep" style="flex:1;display:none">Keep</button>' +
-    '<button class="btn ghost" id="inp-again" style="flex:1;display:none">Try again</button>' +
-    '<button class="btn ghost" id="inp-cmp" style="flex:1;display:none">Hold: before</button>' +
-    '<button class="btn ghost" id="inp-back" style="flex:1;display:none">Discard</button></div></div>';
+    '<button class="btn" id="inp-keep" style="flex:1;display:none">' + gi("check", 18) + 'Keep</button>' +
+    '<button class="btn ghost" id="inp-again" style="flex:1;display:none">' + gi("refresh", 18) + 'Again</button>' +
+    '<button class="btn ghost" id="inp-cmp" style="flex:1;display:none">' + gi("compare", 18) + 'Before</button>' +
+    '<button class="btn ghost" id="inp-back" style="flex:1;display:none">' + gi("close", 18) + 'Discard</button></div></div>';
   document.body.appendChild(ov);
   function q(id){ return ov.querySelector("#" + id); }
   var pic = q("inp-img"), mask = q("inp-mask"), st = q("inp-st"), stage = q("inp-stage"), wrap = q("inp-wrap");
@@ -11875,8 +11900,10 @@ function openMsgPhoto(msg){
 function picId(){ return "p-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 /* ---- studio ----
    A place of its own for pictures and video, tied to no character and made entirely by Venice: describe a
-   picture and it is painted; open one to change it with words, paint over a part, set it in motion, or carry a
-   video on from its last frame. Every result is a new tile in the feed, so nothing is overwritten.
+   picture or a video and it is made; open one to change it with words, paint over a part, set it in motion, or
+   carry a video on. Each thing made is one tile in the feed, and everything made FROM it (an edit, a video, a
+   longer video) is kept underneath it as a version: nothing is overwritten and any earlier version can be
+   gone back to. A video that is carried on is joined to the new clip and kept as one file.
    The checks before anything is sent are Venice's own models here (the app's other picture checks use Grok's
    reader): the words have nothing that points to a minor, a Venice model reads them and answers OK, and a
    Venice vision model clears any picture that is sent. A check that cannot run counts as a no. */
@@ -11886,7 +11913,8 @@ var STU_IMG = [
   {id: "lustify-v8", n: "Lustify v8", h: "realistic", c: 0.01},
   {id: "wai-Illustrious", n: "Anime (WAI)", h: "anime illustration", c: 0.01},
   {id: "chroma", n: "Chroma", h: "varied styles", c: 0.01}];
-var STU_SHAPES = [["2:3", "Portrait", 832, 1248], ["1:1", "Square", 1024, 1024], ["3:2", "Landscape", 1248, 832], ["9:16", "Tall", 720, 1280], ["16:9", "Wide", 1280, 720]];
+var STU_SHAPES = [["2:3", "Portrait", 832, 1248, "crop_portrait"], ["1:1", "Square", 1024, 1024, "crop_square"], ["3:2", "Landscape", 1248, 832, "crop_landscape"],
+  ["9:16", "Tall", 720, 1280, "crop_9_16"], ["16:9", "Wide", 1280, 720, "crop_16_9"]];
 var STU_T2V = {id: "wan-2-7-enhanced-text-to-video", n: "Wan 2.7", d: ["5s", "10s", "15s"], r: ["720p", "1080p"]};
 var VVID_MODELS = [
   {id: "wan-2-2-enhanced-image-to-video", n: "Wan 2.2", d: ["5s", "8s"], r: ["480p", "720p"]},
@@ -11897,6 +11925,49 @@ var STU_GATE = "You screen instructions for a picture and video maker in an adul
   "or asks to make a person look like a child or younger than an adult.\n" +
   "OK otherwise. An adult being a college student, being short or petite, wearing any outfit, or being drawn in an anime " +
   "or cartoon style is OK. When the instruction says nothing about age, the answer is OK.\n\nThe instruction:\n\"\"\"\n";
+/* Google's Material Symbols (rounded), drawn as SVG so every button here has a real icon */
+var GI = {
+  add: "M440-440H240q-17 0-28.5-11.5T200-480q0-17 11.5-28.5T240-520h200v-200q0-17 11.5-28.5T480-760q17 0 28.5 11.5T520-720v200h200q17 0 28.5 11.5T760-480q0 17-11.5 28.5T720-440H520v200q0 17-11.5 28.5T480-200q-17 0-28.5-11.5T440-240v-200Z",
+  add_photo_alternate: "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h320q17 0 28.5 11.5T560-800q0 17-11.5 28.5T520-760H200v560h560v-320q0-17 11.5-28.5T800-560q17 0 28.5 11.5T840-520v320q0 33-23.5 56.5T760-120H200Zm480-560h-40q-17 0-28.5-11.5T600-720q0-17 11.5-28.5T640-760h40v-40q0-17 11.5-28.5T720-840q17 0 28.5 11.5T760-800v40h40q17 0 28.5 11.5T840-720q0 17-11.5 28.5T800-680h-40v40q0 17-11.5 28.5T720-600q-17 0-28.5-11.5T680-640v-40ZM450-320l-74-99q-6-8-16-8t-16 8l-80 107q-8 10-2 21t18 11h400q12 0 18-11t-2-21L586-459q-6-8-16-8t-16 8L450-320Zm30-160Z",
+  arrow_back: "m313-440 196 196q12 12 11.5 28T508-188q-12 11-28 11.5T452-188L188-452q-6-6-8.5-13t-2.5-15q0-8 2.5-15t8.5-13l264-264q11-11 27.5-11t28.5 11q12 12 12 28.5T508-715L313-520h447q17 0 28.5 11.5T800-480q0 17-11.5 28.5T760-440H313Z",
+  arrow_upward: "M440-647 244-451q-12 12-28 11.5T188-452q-11-12-11.5-28t11.5-28l264-264q6-6 13-8.5t15-2.5q8 0 15 2.5t13 8.5l264 264q11 11 11 27.5T772-452q-12 12-28.5 12T715-452L520-647v447q0 17-11.5 28.5T480-160q-17 0-28.5-11.5T440-200v-447Z",
+  auto_fix_high: "m20 7-.95-2.05L17 4l2.05-.95L20 1l.95 2.05L23 4l-2.05.95ZM8.5 7l-.95-2.05L5.5 4l2.05-.95L8.5 1l.95 2.05L11.5 4l-2.05.95ZM20 18.5l-.95-2.05L17 15.5l2.05-.95.95-2.05.95 2.05 2.05.95-2.05.95ZM5.1 21.7l-2.8-2.8q-.3-.3-.3-.725t.3-.725L13.45 6.3q.3-.3.725-.3t.725.3l2.8 2.8q.3.3.3.725t-.3.725L6.55 21.7q-.3.3-.725.3t-.725-.3Zm.75-2.1L13 12.4 11.6 11l-7.2 7.15Z",
+  brush: "M240-120q-45 0-89-22t-71-58q26 0 53-20.5t27-59.5q0-50 35-85t85-35q50 0 85 35t35 85q0 66-47 113t-113 47Zm0-80q33 0 56.5-23.5T320-280q0-17-11.5-28.5T280-320q-17 0-28.5 11.5T240-280q0 23-5.5 42T220-202q5 2 10 2h10Zm230-160L360-470l358-358q11-11 27.5-11.5T774-828l54 54q12 12 12 28t-12 28L470-360Zm-190 80Z",
+  check: "m382-354 339-339q12-12 28-12t28 12q12 12 12 28.5T777-636L410-268q-12 12-28 12t-28-12L182-440q-12-12-11.5-28.5T183-497q12-12 28.5-12t28.5 12l142 143Z",
+  close: "M480-424 284-228q-11 11-28 11t-28-11q-11-11-11-28t11-28l196-196-196-196q-11-11-11-28t11-28q11-11 28-11t28 11l196 196 196-196q11-11 28-11t28 11q11 11 11 28t-11 28L536-480l196 196q11 11 11 28t-11 28q-11 11-28 11t-28-11L480-424Z",
+  compare: "M400-120H200q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h200v-40q0-17 11.5-28.5T440-920q17 0 28.5 11.5T480-880v800q0 17-11.5 28.5T440-40q-17 0-28.5-11.5T400-80v-40ZM200-240h200v-240L200-240Zm360 120v-360l200 240v-520H560v-80h200q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H560Z",
+  content_copy: "M360-240q-33 0-56.5-23.5T280-320v-480q0-33 23.5-56.5T360-880h360q33 0 56.5 23.5T800-800v480q0 33-23.5 56.5T720-240H360Zm0-80h360v-480H360v480ZM200-80q-33 0-56.5-23.5T120-160v-520q0-17 11.5-28.5T160-720q17 0 28.5 11.5T200-680v520h400q17 0 28.5 11.5T640-120q0 17-11.5 28.5T600-80H200Zm160-240v-480 480Z",
+  crop_16_9: "M200-280q-33 0-56.5-23.5T120-360v-240q0-33 23.5-56.5T200-680h560q33 0 56.5 23.5T840-600v240q0 33-23.5 56.5T760-280H200Zm0-80h560v-240H200v240Zm0 0v-240 240Z",
+  crop_9_16: "M360-120q-33 0-56.5-23.5T280-200v-560q0-33 23.5-56.5T360-840h240q33 0 56.5 23.5T680-760v560q0 33-23.5 56.5T600-120H360Zm0-640v560h240v-560H360Zm0 0v560-560Z",
+  crop_landscape: "M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h640q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160Zm0-80h640v-480H160v480Zm0 0v-480 480Z",
+  crop_portrait: "M720-80H240q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h480q33 0 56.5 23.5T800-800v640q0 33-23.5 56.5T720-80Zm-480-80h480v-640H240v640Zm0 0v-640 640Z",
+  crop_square: "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm0-80h560v-560H200v560Zm0 0v-560 560Z",
+  delete: "M280-120q-33 0-56.5-23.5T200-200v-520q-17 0-28.5-11.5T160-760q0-17 11.5-28.5T200-800h160q0-17 11.5-28.5T400-840h160q17 0 28.5 11.5T600-800h160q17 0 28.5 11.5T800-760q0 17-11.5 28.5T760-720v520q0 33-23.5 56.5T680-120H280Zm400-600H280v520h400v-520ZM400-280q17 0 28.5-11.5T440-320v-280q0-17-11.5-28.5T400-640q-17 0-28.5 11.5T360-600v280q0 17 11.5 28.5T400-280Zm160 0q17 0 28.5-11.5T600-320v-280q0-17-11.5-28.5T560-640q-17 0-28.5 11.5T520-600v280q0 17 11.5 28.5T560-280ZM280-720v520-520Z",
+  delete_sweep: "M200-200q-33 0-56.5-23.5T120-280v-360q-17 0-28.5-11.5T80-680q0-17 11.5-28.5T120-720h120v-20q0-17 11.5-28.5T280-780h80q17 0 28.5 11.5T400-740v20h120q17 0 28.5 11.5T560-680q0 17-11.5 28.5T520-640v360q0 33-23.5 56.5T440-200H200Zm440-40q-17 0-28.5-11.5T600-280q0-17 11.5-28.5T640-320h80q17 0 28.5 11.5T760-280q0 17-11.5 28.5T720-240h-80Zm0-160q-17 0-28.5-11.5T600-440q0-17 11.5-28.5T640-480h160q17 0 28.5 11.5T840-440q0 17-11.5 28.5T800-400H640Zm0-160q-17 0-28.5-11.5T600-600q0-17 11.5-28.5T640-640h200q17 0 28.5 11.5T880-600q0 17-11.5 28.5T840-560H640Zm-440-80v360h240v-360H200Z",
+  download: "M480-337q-8 0-15-2.5t-13-8.5L308-492q-12-12-11.5-28t11.5-28q12-12 28.5-12.5T365-549l75 75v-286q0-17 11.5-28.5T480-800q17 0 28.5 11.5T520-760v286l75-75q12-12 28.5-11.5T652-548q11 12 11.5 28T652-492L508-348q-6 6-13 8.5t-15 2.5ZM240-160q-33 0-56.5-23.5T160-240v-80q0-17 11.5-28.5T200-360q17 0 28.5 11.5T240-320v80h480v-80q0-17 11.5-28.5T760-360q17 0 28.5 11.5T800-320v80q0 33-23.5 56.5T720-160H240Z",
+  fast_forward: "M100-315v-330q0-18 12-29t28-11q5 0 11 1t11 5l248 166q9 6 13.5 14.5T428-480q0 10-4.5 18.5T410-447L162-281q-5 4-11 5t-11 1q-16 0-28-11t-12-29Zm400 0v-330q0-18 12-29t28-11q5 0 11 1t11 5l248 166q9 6 13.5 14.5T828-480q0 10-4.5 18.5T810-447L562-281q-5 4-11 5t-11 1q-16 0-28-11t-12-29ZM180-480Zm400 0Zm-400 90 136-90-136-90v180Zm400 0 136-90-136-90v180Z",
+  fit_screen: "M800-640v-80h-80q-17 0-28.5-11.5T680-760q0-17 11.5-28.5T720-800h80q33 0 56.5 23.5T880-720v80q0 17-11.5 28.5T840-600q-17 0-28.5-11.5T800-640Zm-720 0v-80q0-33 23.5-56.5T160-800h80q17 0 28.5 11.5T280-760q0 17-11.5 28.5T240-720h-80v80q0 17-11.5 28.5T120-600q-17 0-28.5-11.5T80-640Zm720 480h-80q-17 0-28.5-11.5T680-200q0-17 11.5-28.5T720-240h80v-80q0-17 11.5-28.5T840-360q17 0 28.5 11.5T880-320v80q0 33-23.5 56.5T800-160Zm-640 0q-33 0-56.5-23.5T80-240v-80q0-17 11.5-28.5T120-360q17 0 28.5 11.5T160-320v80h80q17 0 28.5 11.5T280-200q0 17-11.5 28.5T240-160h-80Zm80-240v-160q0-33 23.5-56.5T320-640h320q33 0 56.5 23.5T720-560v160q0 33-23.5 56.5T640-320H320q-33 0-56.5-23.5T240-400Zm80 0h320v-160H320v160Zm0 0v-160 160Z",
+  image: "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Zm0-80h560v-560H200v560Zm0 0v-560 560Zm80-80h400q12 0 18-11t-2-21L586-459q-6-8-16-8t-16 8L450-320l-74-99q-6-8-16-8t-16 8l-80 107q-8 10-2 21t18 11Z",
+  ink_eraser: "M690-240h150q17 0 28.5 11.5T880-200q0 17-11.5 28.5T840-160H610l80-80Zm-483 80q-8 0-15.5-3t-13.5-9l-73-73q-23-23-23.5-57t22.5-58l440-456q23-24 56.5-24t56.5 23l199 199q23 23 23 57t-23 57L532-172q-6 6-13.5 9t-15.5 3H207Zm279-80 314-322-198-198-442 456 64 64h262Zm-6-240Z",
+  key: "M280-400q-33 0-56.5-23.5T200-480q0-33 23.5-56.5T280-560q33 0 56.5 23.5T360-480q0 33-23.5 56.5T280-400Zm0 160q-100 0-170-70T40-480q0-100 70-170t170-70q67 0 121.5 33t86.5 87h335q8 0 15.5 3t13.5 9l80 80q6 6 8.5 13t2.5 15q0 8-2.5 15t-8.5 13L805-325q-5 5-12 8t-14 4q-7 1-14-1t-13-7l-52-39-57 43q-5 4-11 6t-12 2q-6 0-12.5-2t-11.5-6l-61-43h-47q-32 54-86.5 87T280-240Zm0-80q56 0 98.5-34t56.5-86h125l58 41v.5-.5l82-61 71 55 75-75h-.5.5l-40-40v-.5.5H435q-14-52-56.5-86T280-640q-66 0-113 47t-47 113q0 66 47 113t113 47Z",
+  layers: "M161-366q-16-12-15.5-31.5T162-429q11-8 24-8t24 8l270 209 270-209q11-8 24-8t24 8q16 12 16.5 31.5T799-366L529-156q-22 17-49 17t-49-17L161-366Zm270 8L201-537q-31-24-31-63t31-63l230-179q22-17 49-17t49 17l230 179q31 24 31 63t-31 63L529-358q-22 17-49 17t-49-17Zm49-64 230-178-230-178-230 178 230 178Zm0-178Z",
+  more_horiz: "M240-400q-33 0-56.5-23.5T160-480q0-33 23.5-56.5T240-560q33 0 56.5 23.5T320-480q0 33-23.5 56.5T240-400Zm240 0q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm240 0q-33 0-56.5-23.5T640-480q0-33 23.5-56.5T720-560q33 0 56.5 23.5T800-480q0 33-23.5 56.5T720-400Z",
+  movie: "m160-800 65 130q7 14 20 22t28 8q30 0 46-25.5t2-52.5l-41-82h80l65 130q7 14 20 22t28 8q30 0 46-25.5t2-52.5l-41-82h80l65 130q7 14 20 22t28 8q30 0 46-25.5t2-52.5l-41-82h120q33 0 56.5 23.5T880-720v480q0 33-23.5 56.5T800-160H160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800Zm0 240v320h640v-320H160Zm0 0v320-320Z",
+  palette: "M480-80q-82 0-155-31.5t-127.5-86Q143-252 111.5-325T80-480q0-83 32.5-156t88-127Q256-817 330-848.5T488-880q80 0 151 27.5t124.5 76q53.5 48.5 85 115T880-518q0 115-70 176.5T640-280h-74q-9 0-12.5 5t-3.5 11q0 12 15 34.5t15 51.5q0 50-27.5 74T480-80Zm0-400Zm-220 40q26 0 43-17t17-43q0-26-17-43t-43-17q-26 0-43 17t-17 43q0 26 17 43t43 17Zm120-160q26 0 43-17t17-43q0-26-17-43t-43-17q-26 0-43 17t-17 43q0 26 17 43t43 17Zm200 0q26 0 43-17t17-43q0-26-17-43t-43-17q-26 0-43 17t-17 43q0 26 17 43t43 17Zm120 160q26 0 43-17t17-43q0-26-17-43t-43-17q-26 0-43 17t-17 43q0 26 17 43t43 17ZM480-160q9 0 14.5-5t5.5-13q0-14-15-33t-15-57q0-42 29-67t71-25h70q66 0 113-38.5T800-518q0-121-92.5-201.5T488-800q-136 0-232 93t-96 227q0 133 93.5 226.5T480-160Z",
+  pan_tool: "M402-40q-30 0-56-13.5T303-92L67-438q-8-12-7-26t12-24q19-19 45-22t47 12l116 81v-383q0-17 11.5-28.5T320-840q17 0 28.5 11.5T360-800v460q0 24-21.5 35.5T297-307l-85-60 157 229q5 8 14 13t19 5h278q33 0 56.5-23.5T760-200v-560q0-17 11.5-28.5T800-800q17 0 28.5 11.5T840-760v560q0 66-47 113T680-40H402Zm78-880q17 0 28.5 11.5T520-880v360q0 17-11.5 28.5T480-480q-17 0-28.5-11.5T440-520v-360q0-17 11.5-28.5T480-920Zm160 40q17 0 28.5 11.5T680-840v320q0 17-11.5 28.5T640-480q-17 0-28.5-11.5T600-520v-320q0-17 11.5-28.5T640-880ZM486-300Z",
+  person_add: "M720-520h-80q-17 0-28.5-11.5T600-560q0-17 11.5-28.5T640-600h80v-80q0-17 11.5-28.5T760-720q17 0 28.5 11.5T800-680v80h80q17 0 28.5 11.5T920-560q0 17-11.5 28.5T880-520h-80v80q0 17-11.5 28.5T760-400q-17 0-28.5-11.5T720-440v-80Zm-360 40q-66 0-113-47t-47-113q0-66 47-113t113-47q66 0 113 47t47 113q0 66-47 113t-113 47ZM40-240v-32q0-34 17.5-62.5T104-378q62-31 126-46.5T360-440q66 0 130 15.5T616-378q29 15 46.5 43.5T680-272v32q0 33-23.5 56.5T600-160H120q-33 0-56.5-23.5T40-240Zm80 0h480v-32q0-11-5.5-20T580-306q-54-27-109-40.5T360-360q-56 0-111 13.5T140-306q-9 5-14.5 14t-5.5 20v32Zm240-320q33 0 56.5-23.5T440-640q0-33-23.5-56.5T360-720q-33 0-56.5 23.5T280-640q0 33 23.5 56.5T360-560Zm0-80Zm0 400Z",
+  photo_library: "m530-460-46-60q-6-8-16-8t-16 8l-67 88q-8 10-2.5 21t18.5 11h318q13 0 18.5-11t-2.5-21l-97-127q-6-8-16-8t-16 8l-76 99ZM320-240q-33 0-56.5-23.5T240-320v-480q0-33 23.5-56.5T320-880h480q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H320Zm0-80h480v-480H320v480ZM160-80q-33 0-56.5-23.5T80-160v-520q0-17 11.5-28.5T120-720q17 0 28.5 11.5T160-680v520h520q17 0 28.5 11.5T720-120q0 17-11.5 28.5T680-80H160Zm160-720v480-480Z",
+  play_arrow: "M320-273v-414q0-17 12-28.5t28-11.5q5 0 10.5 1.5T381-721l326 207q9 6 13.5 15t4.5 19q0 10-4.5 19T707-446L381-239q-5 3-10.5 4.5T360-233q-16 0-28-11.5T320-273Zm80-207Zm0 134 210-134-210-134v268Z",
+  refresh: "M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-70q0-17 11.5-28.5T760-800q17 0 28.5 11.5T800-760v200q0 17-11.5 28.5T760-520H560q-17 0-28.5-11.5T520-560q0-17 11.5-28.5T560-600h128q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q68 0 124.5-34.5T692-367q8-14 22.5-19.5t29.5-.5q16 5 23 21t-1 30q-41 80-117 128t-169 48Z",
+  stop: "M240-320v-320q0-33 23.5-56.5T320-720h320q33 0 56.5 23.5T720-640v320q0 33-23.5 56.5T640-240H320q-33 0-56.5-23.5T240-320Zm80 0h320v-320H320v320Zm160-160Z",
+  tune: "M480-120q-17 0-28.5-11.5T440-160v-160q0-17 11.5-28.5T480-360q17 0 28.5 11.5T520-320v40h280q17 0 28.5 11.5T840-240q0 17-11.5 28.5T800-200H520v40q0 17-11.5 28.5T480-120Zm-320-80q-17 0-28.5-11.5T120-240q0-17 11.5-28.5T160-280h160q17 0 28.5 11.5T360-240q0 17-11.5 28.5T320-200H160Zm160-160q-17 0-28.5-11.5T280-400v-40H160q-17 0-28.5-11.5T120-480q0-17 11.5-28.5T160-520h120v-40q0-17 11.5-28.5T320-600q17 0 28.5 11.5T360-560v160q0 17-11.5 28.5T320-360Zm160-80q-17 0-28.5-11.5T440-480q0-17 11.5-28.5T480-520h320q17 0 28.5 11.5T840-480q0 17-11.5 28.5T800-440H480Zm160-160q-17 0-28.5-11.5T600-640v-160q0-17 11.5-28.5T640-840q17 0 28.5 11.5T680-800v40h120q17 0 28.5 11.5T840-720q0 17-11.5 28.5T800-680H680v40q0 17-11.5 28.5T640-600Zm-480-80q-17 0-28.5-11.5T120-720q0-17 11.5-28.5T160-760h320q17 0 28.5 11.5T520-720q0 17-11.5 28.5T480-680H160Z",
+  undo: "M320-200q-17 0-28.5-11.5T280-240q0-17 11.5-28.5T320-280h244q63 0 109.5-40T720-420q0-60-46.5-100T564-560H312l76 76q11 11 11 28t-11 28q-11 11-28 11t-28-11L188-572q-6-6-8.5-13t-2.5-15q0-8 2.5-15t8.5-13l144-144q11-11 28-11t28 11q11 11 11 28t-11 28l-76 76h252q97 0 166.5 63T800-420q0 94-69.5 157T564-200H320Z"};
+/* a few of the set are drawn on the older 24-unit grid */
+var GI24 = {auto_fix_high: 1};
+function gi(n, s){ return '<svg class="gi" viewBox="' + (GI24[n] ? "0 0 24 24" : "0 -960 960 960") + '" aria-hidden="true"' + (s ? ' style="width:' + s + 'px;height:' + s + 'px"' : "") + '><path d="' + (GI[n] || "") + '"/></svg>'; }
+function stRow(op, icon, label, hint, cls, extra){
+  return '<button class="as-btn' + (cls ? " " + cls : "") + '" data-op="' + op + '"' + (extra || "") + '>' + gi(icon) + esc(label) + (hint ? '<span class="hint">' + esc(hint) + '</span>' : "") + '</button>';
+}
 function vusd(n){ return "$" + (+n || 0).toFixed(2); }
 function stForm(){
   var f = S.stForm = S.stForm || {};
@@ -11907,9 +11978,12 @@ function stForm(){
   return f;
 }
 function stShape(k){ return STU_SHAPES.filter(function(s){ return s[0] === k; })[0] || STU_SHAPES[0]; }
-function stItems(){ if (!Array.isArray(S.studio)) S.studio = []; return S.studio; }
-function stItem(id){ return stItems().filter(function(x){ return x.id === id; })[0]; }
-function stSorted(){ return stItems().slice().sort(function(a, b){ return (b.ts || 0) - (a.ts || 0); }); }
+function stGroups(){ if (!Array.isArray(S.studio)) S.studio = []; return S.studio; }
+function stGroup(id){ return stGroups().filter(function(x){ return x.id === id; })[0]; }
+function stV(g){ return g.vs[Math.max(0, Math.min(g.vs.length - 1, g.cur | 0))]; }
+function stIsVid(v){ return !!(v && v.vids && v.vids.length); }
+function stSorted(){ return stGroups().slice().sort(function(a, b){ return (b.ts || 0) - (a.ts || 0); }); }
+function stJobsOf(gid){ return STU.jobs.filter(function(j){ return j.gid === gid; }); }
 function stModelName(id){
   var p = STU_IMG.filter(function(x){ return x.id === id; })[0];
   return p ? p.n : (STU.names[id] || id);
@@ -11924,6 +11998,14 @@ function stT2v(){
   if (m.d.indexOf(v.d) < 0) v.d = m.d[0]; if (m.r.indexOf(v.r) < 0) v.r = m.r[0];
   return {v: v, m: m};
 }
+/* a video is carried on with the model and size it was made with, so the new clip joins onto it; only the length is free */
+function stExt(ver){
+  var vo = ver.vo || {}, base = vvidSet();
+  var m = VVID_MODELS.filter(function(x){ return x.id === vo.m; })[0] || (vo.m === STU_T2V.id ? VVID_MODELS[1] : base.m);
+  var d = m.d.indexOf(S.stExtD) >= 0 ? S.stExtD : m.d[0], r = m.r.indexOf(vo.r) >= 0 ? vo.r : m.r[0];
+  return {v: {d: d, r: r}, m: m, ext: true};
+}
+function stVset(kind, ver){ return kind === "t2v" ? stT2v() : kind === "ext" ? stExt(ver) : vvidSet(); }
 function veniceWhy(status, tx, what){
   var j = null; try { j = JSON.parse(tx); } catch (e) {}
   var e = j && (j.error || j.message || j.details || j.issues), msg = e && typeof e === "object" ? (e.message || JSON.stringify(e)) : e;
@@ -11931,20 +12013,35 @@ function veniceWhy(status, tx, what){
     status === 401 ? "Venice did not accept the key" : status === 413 ? "the picture is too large for Venice" : "Venice HTTP " + status) +
     (msg ? " \u2014 " + String(msg).slice(0, 220) : "") + (j && j.credits_refunded ? " (credits refunded)" : "");
 }
-/* pictures made here before it stood on its own were kept in a character's photos: they are listed here too, once */
+/* earlier builds kept these differently: pictures from the old photo test sat in a character's photos, and the first
+   studio kept every result as a tile of its own. Both are brought into the one-tile-with-versions shape, once. */
 function stMigrate(){
-  if (S.stMig) return;
-  S.stMig = 1;
-  var its = stItems(), n = 0;
-  (S.chars || []).forEach(function(c){
-    galOf(c.id).forEach(function(p){
-      if (!p.lab || !p.src) return;
-      var it = {id: picId(), src: p.src, ts: p.ts || Date.now(), p: p.lab.pick ? "" : String(p.lab.desc || ""), how: p.lab.pick ? "added" : "made"};
-      if (p.vid) it.vids = [p.vid];
-      its.push(it); n++;
+  var its = stGroups(), n = 0;
+  if (!S.stMig) {
+    S.stMig = 1;
+    (S.chars || []).forEach(function(c){
+      galOf(c.id).forEach(function(p){
+        if (!p.lab || !p.src) return;
+        var it = {id: picId(), src: p.src, ts: p.ts || Date.now(), p: p.lab.pick ? "" : String(p.lab.desc || ""), how: p.lab.pick ? "added" : "made"};
+        if (p.vid) it.vids = [p.vid];
+        its.push(it); n++;
+      });
     });
-  });
-  if (n) L("img", "studio: " + n + " picture(s) made in the old photo test are listed in the studio now", true);
+  }
+  if (!S.stMig2) {
+    S.stMig2 = 1;
+    var flat = its.filter(function(x){ return x && !x.vs; }), out = its.filter(function(x){ return x && x.vs; }), by = {}, groups = {};
+    flat.forEach(function(x){ by[x.id] = x; });
+    flat.sort(function(a, b){ return (a.ts || 0) - (b.ts || 0); }).forEach(function(x){
+      var r = x, hop = 0; while (r.par && by[r.par] && hop++ < 60) r = by[r.par];
+      var g = groups[r.id]; if (!g) { g = groups[r.id] = {id: picId() + out.length, ts: 0, vs: [], cur: 0}; out.push(g); }
+      var v = {id: x.id, ts: x.ts, src: x.src, p: x.p || "", how: x.how || "made"};
+      ["vids", "len", "vo", "model", "ar"].forEach(function(k){ if (x[k] !== undefined) v[k] = x[k]; });
+      if (x.par) v.from = x.par;
+      g.vs.push(v); g.cur = g.vs.length - 1; g.ts = Math.max(g.ts, x.ts || 0);
+    });
+    S.studio = out;
+  }
   save();
 }
 /* ---- Venice, asked directly ---- */
@@ -12098,21 +12195,251 @@ function playVideo(src, poster){
   b.onclick = function(){ try { vd.pause(); } catch (e) {} ov.remove(); };
   ov.appendChild(b); document.body.appendChild(ov);
 }
-/* ---- jobs: each shows as a tile in the feed until its result takes its place ---- */
+/* ---- several MP4 clips written out as one MP4, without re-encoding ----
+   Each clip's picture and sound samples are copied as they are, one clip after the other, and the tables that
+   say where every sample is and how long it lasts are rebuilt for the whole. Clips encoded with different
+   settings keep their own description. Throws when a file is not a plain MP4 it can read (a streaming-style
+   "fragmented" file, or no picture track): the caller then keeps the clips apart. */
+function mp4Join(bufs){
+  function u8of(b){ return b instanceof Uint8Array ? b : new Uint8Array(b); }
+  function dvOf(u){ return new DataView(u.buffer, u.byteOffset, u.byteLength); }
+  function typeAt(u, o){ return String.fromCharCode(u[o], u[o + 1], u[o + 2], u[o + 3]); }
+  function boxes(u, start, end){
+    var dv = dvOf(u), out = [], o = start;
+    while (o + 8 <= end) {
+      var size = dv.getUint32(o), type = typeAt(u, o + 4), head = 8;
+      if (size === 1) { size = dv.getUint32(o + 8) * 4294967296 + dv.getUint32(o + 12); head = 16; }
+      else if (size === 0) size = end - o;
+      if (size < head || o + size > end) break;
+      out.push({type: type, start: o, body: o + head, end: o + size});
+      o += size;
+    }
+    return out;
+  }
+  function find(list, t){ for (var i = 0; i < list.length; i++) if (list[i].type === t) return list[i]; return null; }
+  function kids(u, b){ return boxes(u, b.body, b.end); }
+  function readFile(buf){
+    var u = u8of(buf), dv = dvOf(u), top = boxes(u, 0, u.length);
+    if (find(top, "moof")) throw new Error("the video is in a streaming layout that can\u2019t be joined");
+    var moov = find(top, "moov"); if (!moov) throw new Error("the video has no index");
+    var mk = kids(u, moov), mvhd = find(mk, "mvhd"), tracks = {};
+    mk.filter(function(b){ return b.type === "trak"; }).forEach(function(trak){
+      var tk = kids(u, trak), mdia = find(tk, "mdia"); if (!mdia) return;
+      var dk = kids(u, mdia), hdlr = find(dk, "hdlr"), mdhd = find(dk, "mdhd"), minf = find(dk, "minf"); if (!hdlr || !mdhd || !minf) return;
+      var kind = typeAt(u, hdlr.body + 8); if (kind !== "vide" && kind !== "soun") return;
+      if (tracks[kind]) return;
+      var nk = kids(u, minf), stbl = find(nk, "stbl"); if (!stbl) return;
+      var sk = kids(u, stbl), stsd = find(sk, "stsd"), stts = find(sk, "stts"), ctts = find(sk, "ctts"), stsc = find(sk, "stsc"),
+          stsz = find(sk, "stsz"), stco = find(sk, "stco"), co64 = find(sk, "co64"), stss = find(sk, "stss");
+      if (!stsd || !stts || !stsc || !stsz || !(stco || co64)) throw new Error("the video\u2019s index is incomplete");
+      var v1 = u[mdhd.body] === 1, scale = dv.getUint32(mdhd.body + (v1 ? 20 : 12));
+      var i, j, n = dv.getUint32(stsz.body + 8), fixed = dv.getUint32(stsz.body + 4);
+      var size = new Uint32Array(n), dur = new Float64Array(n), cto = new Int32Array(n), sync = new Uint8Array(n), off = new Float64Array(n), desc = new Uint16Array(n);
+      for (i = 0; i < n; i++) size[i] = fixed || dv.getUint32(stsz.body + 12 + i * 4);
+      var c = dv.getUint32(stts.body + 4), k = 0;
+      for (i = 0; i < c; i++) { var cnt = dv.getUint32(stts.body + 8 + i * 8), d = dv.getUint32(stts.body + 12 + i * 8); for (j = 0; j < cnt && k < n; j++) dur[k++] = d; }
+      if (ctts) { c = dv.getUint32(ctts.body + 4); k = 0;
+        for (i = 0; i < c; i++) { var cn = dv.getUint32(ctts.body + 8 + i * 8), co = dv.getInt32(ctts.body + 12 + i * 8); for (j = 0; j < cn && k < n; j++) cto[k++] = co; } }
+      if (stss) { c = dv.getUint32(stss.body + 4); for (i = 0; i < c; i++) { var sn = dv.getUint32(stss.body + 8 + i * 4); if (sn >= 1 && sn <= n) sync[sn - 1] = 1; } }
+      else for (i = 0; i < n; i++) sync[i] = 1;
+      var nch = dv.getUint32((stco || co64).body + 4), choff = new Float64Array(nch);
+      for (i = 0; i < nch; i++) choff[i] = stco ? dv.getUint32(stco.body + 8 + i * 4) : dv.getUint32(co64.body + 8 + i * 8) * 4294967296 + dv.getUint32(co64.body + 12 + i * 8);
+      var ne = dv.getUint32(stsc.body + 4), s = 0;
+      for (i = 0; i < ne && s < n; i++) {
+        var first = dv.getUint32(stsc.body + 8 + i * 12), per = dv.getUint32(stsc.body + 12 + i * 12), di = dv.getUint32(stsc.body + 16 + i * 12);
+        var last = i + 1 < ne ? dv.getUint32(stsc.body + 8 + (i + 1) * 12) - 1 : nch;
+        for (var ch = first; ch <= last && s < n; ch++) { var o = choff[ch - 1]; for (j = 0; j < per && s < n; j++) { off[s] = o; desc[s] = di; o += size[s]; s++; } }
+      }
+      if (s < n) throw new Error("the video\u2019s index doesn\u2019t cover every frame");
+      var ents = [], eo = stsd.body + 8, ec = dv.getUint32(stsd.body + 4);
+      for (i = 0; i < ec && eo + 8 <= stsd.end; i++) { var es = dv.getUint32(eo); if (es < 8) break; ents.push(u.subarray(eo, eo + es)); eo += es; }
+      tracks[kind] = {u: u, trak: trak, tkhd: find(tk, "tkhd"), mdhd: mdhd, hdlr: hdlr, minf: nk, scale: scale, n: n, size: size, dur: dur, cto: cto, sync: sync, off: off, desc: desc, ents: ents, hasCtts: !!ctts};
+    });
+    if (!tracks.vide) throw new Error("the video has no picture track");
+    return {u: u, ftyp: find(top, "ftyp"), mvhd: mvhd, tracks: tracks};
+  }
+  /* ---- writing ---- */
+  function W(){ this.parts = []; this.len = 0; }
+  W.prototype.bytes = function(u){ this.parts.push(u); this.len += u.length; };
+  W.prototype.u32 = function(){ var a = new Uint8Array(arguments.length * 4), d = dvOf(a); for (var i = 0; i < arguments.length; i++) d.setUint32(i * 4, arguments[i] >>> 0); this.bytes(a); };
+  W.prototype.out = function(){ var a = new Uint8Array(this.len), o = 0; this.parts.forEach(function(p){ a.set(p, o); o += p.length; }); return a; };
+  function box(type, parts){
+    var w = new W(), len = 8; parts.forEach(function(p){ len += p.length; });
+    var h = new Uint8Array(8); dvOf(h).setUint32(0, len); for (var i = 0; i < 4; i++) h[4 + i] = type.charCodeAt(i);
+    w.bytes(h); parts.forEach(function(p){ w.bytes(p); });
+    return w.out();
+  }
+  function full(type, arr){ var w = new W(); w.u32(0); w.bytes(arr); return box(type, [w.out()]); }
+  function u32s(list){ var a = new Uint8Array(list.length * 4), d = dvOf(a); for (var i = 0; i < list.length; i++) d.setUint32(i * 4, list[i] >>> 0); return a; }
+  function copyBox(u, b){ return u.slice(b.start, b.end); }
+  function same(a, b){ if (a.length !== b.length) return false; for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; }
+
+  /* the decoder settings a clip was encoded with, as the units a frame can carry in front of itself */
+  function paramSets(e){
+    var d = dvOf(e), o = 86, out = null;
+    while (o + 8 <= e.length) {
+      var sz = d.getUint32(o), ty = typeAt(e, o + 4), b = o + 8, i, n, len;
+      if (sz < 8 || o + sz > e.length) break;
+      if (ty === "avcC") {
+        var ls = (e[b + 4] & 3) + 1, parts = []; n = e[b + 5] & 31; b += 6;
+        for (i = 0; i < n; i++) { len = d.getUint16(b); parts.push(e.subarray(b + 2, b + 2 + len)); b += 2 + len; }
+        n = e[b]; b += 1;
+        for (i = 0; i < n; i++) { len = d.getUint16(b); parts.push(e.subarray(b + 2, b + 2 + len)); b += 2 + len; }
+        out = {ls: ls, parts: parts};
+      } else if (ty === "hvcC") {
+        var ls2 = (e[b + 21] & 3) + 1, parts2 = [], na = e[b + 22]; b += 23;
+        for (i = 0; i < na; i++) { n = d.getUint16(b + 1); b += 3; for (var j = 0; j < n; j++) { len = d.getUint16(b); parts2.push(e.subarray(b + 2, b + 2 + len)); b += 2 + len; } }
+        out = {ls: ls2, parts: parts2};
+      }
+      if (out) break;
+      o += sz;
+    }
+    if (!out || !out.parts.length) return null;
+    var total = 0; out.parts.forEach(function(p){ total += out.ls + p.length; });
+    var pre = new Uint8Array(total), at = 0;
+    out.parts.forEach(function(p){ var L = p.length; for (var k = out.ls - 1; k >= 0; k--) { pre[at + k] = L & 255; L = Math.floor(L / 256); } at += out.ls; pre.set(p, at); at += p.length; });
+    return {ls: out.ls, pre: pre};
+  }
+  var files = bufs.map(readFile), f0 = files[0];
+  /* clips encoded with different settings: every key frame then carries its own clip's settings, so one description
+     serves the whole file and any player can jump between the clips. Sound has no such way out. */
+  var vent0 = f0.tracks.vide.ents[0], mixed = files.some(function(f){ var e = f.tracks.vide.ents; return e.length !== 1 || !same(e[0], vent0); }), ps0 = null;
+  if (mixed) {
+    ps0 = paramSets(vent0);
+    files.forEach(function(f){
+      var t = f.tracks.vide; if (t.ents.length !== 1 || typeAt(t.ents[0], 4) !== typeAt(vent0, 4)) throw new Error("the clips use different kinds of video");
+      t.ps = paramSets(t.ents[0]);
+      if (!t.ps || !ps0 || t.ps.ls !== ps0.ls) throw new Error("the clips were encoded too differently to join");
+    });
+  }
+  var kinds = ["vide"]; if (files.every(function(f){ return f.tracks.soun; })) kinds.push("soun");
+  var mv1 = f0.mvhd && f0.u[f0.mvhd.body] === 1, mscale = f0.mvhd ? dvOf(f0.u).getUint32(f0.mvhd.body + (mv1 ? 20 : 12)) : 1000;
+  /* each clip lasts as long as its longest track: a shorter track's last sample is held so the next clip starts together */
+  var out = {}; kinds.forEach(function(k){ out[k] = {scale: f0.tracks[k].scale, ents: [], size: [], dur: [], cto: [], sync: [], desc: [], rel: [], anyCtts: false, total: 0}; });
+  var data = [], pos = 0;
+  files.forEach(function(f){
+    var secs = 0;
+    kinds.forEach(function(k){ var t = f.tracks[k], sum = 0; for (var i = 0; i < t.n; i++) sum += t.dur[i]; t.sum = sum; secs = Math.max(secs, sum / t.scale); });
+    var order = [];
+    kinds.forEach(function(k){
+      var t = f.tracks[k], o = out[k], map = [], r = o.scale / t.scale, acc = 0, done = 0;
+      /* sound: the same kind, channels and rate is the same sound format, whatever bitrate each clip noted down */
+      var one = k === "vide" ? mixed : false;
+      if (k === "soun" && o.ents.length) {
+        if (t.ents.length !== 1 || o.ents.length !== 1 || !same(t.ents[0].subarray(4, 36), o.ents[0].subarray(4, 36))) throw new Error("the clips\u2019 sound was recorded differently");
+        one = true;
+      }
+      (one ? [o.ents[0] || vent0] : t.ents).forEach(function(e){ var at = -1; for (var i = 0; i < o.ents.length; i++) if (same(o.ents[i], e)) { at = i; break; } if (at < 0) { o.ents.push(e); at = o.ents.length - 1; } map.push(at + 1); });
+      if (t.hasCtts) o.anyCtts = true;
+      /* frames are stored ahead of their showing time by a lead that differs from clip to clip: take each clip's own
+         lead off, so every clip starts showing exactly where the one before it ends */
+      var base = o.size.length, lead = 0;
+      if (t.hasCtts && t.n) { lead = t.cto[0]; for (var z = 1; z < t.n; z++) if (t.cto[z] < lead) lead = t.cto[z]; }
+      for (var i = 0; i < t.n; i++) {
+        acc += t.dur[i] * r; var d = Math.round(acc) - done; done += d;
+        var pre = k === "vide" && mixed && t.sync[i] ? t.ps.pre : null;
+        o.size.push(t.size[i] + (pre ? pre.length : 0)); o.dur.push(d); o.cto.push(Math.round((t.cto[i] - lead) * r)); o.sync.push(t.sync[i]); o.desc.push(one ? 1 : (map[(t.desc[i] || 1) - 1] || 1)); o.rel.push(0);
+        order.push({k: k, i: base + i, off: t.off[i], size: t.size[i], pre: pre});
+      }
+      var want = Math.round(secs * o.scale);
+      if (t.n && want > done) o.dur[o.dur.length - 1] += want - done;
+      o.total += Math.max(want, done);
+    });
+    order.sort(function(a, b){ return a.off - b.off; });
+    order.forEach(function(s){
+      if (s.off + s.size > f.u.length) throw new Error("the video is cut short");
+      out[s.k].rel[s.i] = pos;
+      if (s.pre) { data.push(s.pre); pos += s.pre.length; }
+      data.push(f.u.subarray(s.off, s.off + s.size)); pos += s.size;
+    });
+  });
+  function runs(vals){ var r = [], i = 0; while (i < vals.length) { var j = i; while (j < vals.length && vals[j] === vals[i]) j++; r.push(j - i, vals[i]); i = j; } return r; }
+  function patched(u, b, at, val, wide){ var c = copyBox(u, b), d = dvOf(c), o = b.body - b.start + at; if (wide) { d.setUint32(o, Math.floor(val / 4294967296)); d.setUint32(o + 4, val >>> 0); } else d.setUint32(o, val >>> 0); return c; }
+  function moovAt(base){
+    var movieDur = 0, traks = [];
+    kinds.forEach(function(k){
+      var t = f0.tracks[k], o = out[k], n = o.size.length, tdur = Math.round(o.total / o.scale * mscale);
+      movieDur = Math.max(movieDur, tdur);
+      var stsd = full("stsd", (function(){ var w = new W(); w.u32(o.ents.length); o.ents.forEach(function(e){ w.bytes(e); }); return w.out(); })());
+      var tt = runs(o.dur), stts = full("stts", u32s([tt.length / 2].concat(tt)));
+      var parts = [stsd, stts];
+      if (o.anyCtts) {
+        var neg = o.cto.some(function(x){ return x < 0; }), cr = runs(o.cto), cw = new W(); cw.u32(neg ? 0x01000000 : 0, cr.length / 2);
+        var ca = new Uint8Array(cr.length * 4), cd = dvOf(ca); for (var i = 0; i < cr.length; i += 2) { cd.setUint32(i * 4, cr[i]); cd.setInt32(i * 4 + 4, cr[i + 1]); }
+        cw.bytes(ca); parts.push(box("ctts", [cw.out()]));
+      }
+      if (o.sync.some(function(x){ return !x; })) { var ss = []; for (var s = 0; s < n; s++) if (o.sync[s]) ss.push(s + 1); parts.push(full("stss", u32s([ss.length].concat(ss)))); }
+      /* one sample to a chunk: the table only has to say where the description changes */
+      var sc = [], dr = runs(o.desc), at = 1; for (var q = 0; q < dr.length; q += 2) { sc.push(at, 1, dr[q + 1]); at += dr[q]; }
+      parts.push(full("stsc", u32s([sc.length / 3].concat(sc))));
+      parts.push(full("stsz", u32s([0, n].concat(o.size))));
+      var co = new Uint8Array(4 + n * 8), cod = dvOf(co); cod.setUint32(0, n);
+      for (var x = 0; x < n; x++) { var v = base + o.rel[x]; cod.setUint32(4 + x * 8, Math.floor(v / 4294967296)); cod.setUint32(8 + x * 8, v >>> 0); }
+      parts.push(full("co64", co));
+      var stbl = box("stbl", parts);
+      var minf = box("minf", t.minf.filter(function(b){ return b.type !== "stbl"; }).map(function(b){ return copyBox(t.u, b); }).concat([stbl]));
+      var m1 = t.u[t.mdhd.body] === 1, mdhd = patched(t.u, t.mdhd, m1 ? 24 : 16, o.total, m1);
+      var mdia = box("mdia", [mdhd, copyBox(t.u, t.hdlr), minf]);
+      var tp = [];
+      if (t.tkhd) { var k1 = t.u[t.tkhd.body] === 1; tp.push(patched(t.u, t.tkhd, k1 ? 28 : 20, tdur, k1)); }
+      tp.push(mdia);
+      traks.push(box("trak", tp));
+    });
+    var head = [];
+    if (f0.mvhd) head.push(patched(f0.u, f0.mvhd, mv1 ? 24 : 16, movieDur, mv1));
+    return box("moov", head.concat(traks));
+  }
+  var ftyp = f0.ftyp ? copyBox(f0.u, f0.ftyp) : box("ftyp", [new Uint8Array([105, 115, 111, 109, 0, 0, 2, 0, 105, 115, 111, 109, 105, 115, 111, 50, 109, 112, 52, 49])]);
+  var moovLen = moovAt(0).length, big = pos + 8 > 4294967295, mhead = big ? 16 : 8;
+  var moov = moovAt(ftyp.length + moovLen + mhead);
+  var mh = new Uint8Array(mhead), md = dvOf(mh);
+  if (big) { md.setUint32(0, 1); mh.set([109, 100, 97, 116], 4); md.setUint32(8, Math.floor((pos + 16) / 4294967296)); md.setUint32(12, (pos + 16) >>> 0); }
+  else { md.setUint32(0, pos + 8); mh.set([109, 100, 97, 116], 4); }
+  var res = new Uint8Array(ftyp.length + moov.length + mhead + pos), at = 0;
+  [ftyp, moov, mh].concat(data).forEach(function(p){ res.set(p, at); at += p.length; });
+  return res;
+}
+
+/* ---- clips joined into one file ---- */
+function dataBytes(url){
+  return fetch(url).then(function(r){ return r.arrayBuffer(); }).catch(function(){
+    var b = atob(String(url).split(",")[1] || ""), u = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+    return u.buffer;
+  });
+}
+function blobData(blob, type){
+  return new Promise(function(res, rej){
+    var fr = new FileReader();
+    fr.onerror = function(){ rej(new Error("the video couldn\u2019t be read")); };
+    fr.onload = function(){ res(String(fr.result || "").replace(/^data:[^;,]*/, "data:" + type)); };
+    fr.readAsDataURL(blob);
+  });
+}
+function stJoin(list){
+  return Promise.all(list.map(dataBytes)).then(function(bufs){
+    return blobData(new Blob([mp4Join(bufs)], {type: "video/mp4"}), "video/mp4");
+  });
+}
+/* ---- jobs: work in progress shows on the tile and under the item it belongs to ---- */
+function stRefresh(gid){
+  renderLab();
+  if (gid && STU.det && STU.det.gid === gid) { if (stGroup(gid)) stOpen(gid); else stClose(); }
+}
 function stJob(kind, prompt, extra){
   var j = {id: picId(), kind: kind, p: prompt, t: Date.now(), stage: "Checking\u2026", live: true};
   Object.keys(extra || {}).forEach(function(k){ j[k] = extra[k]; });
   STU.jobs.unshift(j);
   if (!STU.tick) STU.tick = setInterval(stTick, 1000);
-  renderLab();
-  try { $("lab-body").scrollTop = 0; } catch (e) {}
+  stRefresh(j.gid);
+  if (!j.gid) try { $("lab-body").scrollTop = 0; } catch (e) {}
   return j;
 }
 function stEnd(j){
   j.live = false;
   STU.jobs = STU.jobs.filter(function(x){ return x !== j; });
   if (!STU.jobs.length) { clearInterval(STU.tick); STU.tick = null; }
-  renderLab();
+  stRefresh(j.gid);
 }
 function stFail(j, why){
   if (!j.live) return;
@@ -12125,31 +12452,47 @@ function stStop(id){
   L("img", "studio: stopped waiting" + (j.queued ? " for the Venice video (the job itself can\u2019t be cancelled and may still be charged)" : ""), true);
   stEnd(j);
 }
+function stClock(j){ return fmtMS(Math.floor((Date.now() - j.t) / 1000)) + (j.avg ? " \u00b7 usually about " + fmtMS(Math.round(j.avg / 1000)) : ""); }
 function stTick(){
   STU.jobs.forEach(function(j){
-    var el = document.querySelector('.stpend[data-job="' + j.id + '"]'); if (!el) return;
-    el.querySelector("b").textContent = j.stage;
-    el.querySelector("span").textContent = fmtMS(Math.floor((Date.now() - j.t) / 1000)) + (j.avg ? " \u00b7 usually about " + fmtMS(Math.round(j.avg / 1000)) : "");
+    var el = document.querySelector('.stpend[data-job="' + j.id + '"]');
+    if (el) { el.querySelector("b").textContent = j.stage; el.querySelector("span").textContent = stClock(j); }
+    var w = j.gid && document.querySelector('.stwork[data-g="' + j.gid + '"] b'); if (w) w.textContent = j.stage;
+    var s = document.querySelector('.sd-stat[data-job="' + j.id + '"] span'); if (s) s.innerHTML = "<b>" + esc(j.stage) + "</b> " + esc(stClock(j));
   });
 }
-function stKeep(it, cb){
-  it.id = picId(); it.ts = Date.now();
-  S.studio = stItems().concat([it]);
-  var big = it.vids && it.vids.length ? it.vids[it.vids.length - 1] : it.src;
+/* a new version: on its own it starts a tile; given a tile it goes underneath it and becomes the one shown */
+function stAddV(g, v, cb){
+  v.id = picId(); v.ts = Date.now();
+  if (!g) { g = {id: picId(), ts: v.ts, vs: [], cur: 0}; S.studio = stGroups().concat([g]); }
+  g.vs.push(v); g.cur = g.vs.length - 1; g.ts = v.ts;
+  var big = stIsVid(v) ? v.vids[v.vids.length - 1] : v.src;
   mediaKept(big, save(), function(ok){
-    if (!ok) { S.studio = stItems().filter(function(x){ return x !== it; }); save(); L("store", "studio: device storage refused a new item", true); renderLab(); }
-    if (cb) cb(ok);
+    if (!ok) { stDropV(g, v); L("store", "studio: device storage refused a new item", true); }
+    if (cb) cb(ok, g);
+    stRefresh(g.id);
   });
-  if (it.src && !it.ar) loadImg(it.src).then(function(im){ it.ar = +(im.naturalWidth / im.naturalHeight).toFixed(3) || 0.75; save(); renderLab(); }, function(){});
-  return it;
+  if (v.src && !v.ar) loadImg(v.src).then(function(im){ v.ar = +(im.naturalWidth / im.naturalHeight).toFixed(3) || 0.75; save(); renderLab(); }, function(){});
+  stRefresh(g.id);
+  return g;
+}
+function stDropV(g, v){
+  g.vs = g.vs.filter(function(x){ return x !== v; });
+  if (!g.vs.length) S.studio = stGroups().filter(function(x){ return x !== g; });
+  else g.cur = Math.min(g.cur, g.vs.length - 1);
+  save();
 }
 /* ---- making ---- */
+function stNeedKey(){
+  if (veniceReady()) return false;
+  toast("The studio needs your Venice key: Settings \u203a Services & keys", 8000, "Add it", openKeySetup); return true;
+}
 function stMake(){
   var f = stForm(), prompt = String($("st-text").value || "").replace(/\s+/g, " ").trim();
-  if (!veniceReady()) { toast("The studio needs your Venice key: Settings \u203a Services & keys", 8000); return; }
+  if (stNeedKey()) return;
   if (!prompt) { toast(f.mode === "vid" ? "Describe the video first" : "Describe the picture first"); return; }
-  $("st-text").value = ""; f.text = ""; stGrow($("st-text")); f.last = prompt; save();
-  if (f.mode === "vid") { stVideoRun(null, prompt, false); return; }
+  $("st-text").value = ""; f.text = ""; stGrow($("st-text")); save();
+  if (f.mode === "vid") { stVideoRun(null, null, prompt); return; }
   var sh = stShape(f.shape), opt = {im: f.im, shape: f.shape, n: f.n};
   var j = stJob("img", prompt, {ar: sh[2] / sh[3], n: f.n});
   stCleared(null, prompt).then(function(why){
@@ -12164,23 +12507,21 @@ function stMake(){
     spendAdd("vgen", urls.length); if (pre) spendAdd("vgenusd", pre.c * urls.length);
     L("img", "studio: " + urls.length + " picture(s) came back " + secs(Date.now() - j.t) + " after they were asked for", true);
     stEnd(j);
-    urls.forEach(function(u){ stKeep({src: u, p: prompt, how: "made", model: opt.im}); });
-    renderLab();
+    urls.forEach(function(u){ stAddV(null, {src: u, p: prompt, how: "made", model: opt.im, shape: opt.shape}); });
   }).catch(function(e){ stFail(j, veniceFail(e)); });
 }
-function stEditRun(it, text){
-  var j = stJob("edit", text, {ar: it.ar, poster: it.src});
-  stCleared(it.src, text).then(function(why){
+function stEditRun(g, v, text){
+  var j = stJob("edit", text, {gid: g.id});
+  stCleared(v.src, text).then(function(why){
     if (why) throw new Error("Not sent \u2014 " + why);
     if (!j.live) return null;
-    j.stage = "Venice is repainting\u2026"; stTick();
+    j.stage = "Repainting\u2026"; stTick();
     L("img", "studio edit \u2192 Venice (" + VENICE_EDIT_MODEL + "): " + text, true, 1500);
-    return stEdit(it.src, text);
+    return stEdit(v.src, text);
   }).then(function(url){
     if (!url || !j.live) return;
     stEnd(j);
-    stKeep({src: url, p: text, how: "edit", par: it.id});
-    renderLab();
+    stAddV(g, {src: url, p: text, how: "edit", from: v.id});
   }).catch(function(e){ stFail(j, veniceFail(e)); });
 }
 function stQuote(m, d, r, cb){
@@ -12191,19 +12532,20 @@ function stQuote(m, d, r, cb){
     .then(function(j){ STU.quotes[k] = +j.quote || null; cb(STU.quotes[k]); })
     .catch(function(e){ cb(null, veniceFail(e)); });
 }
-/* a video: from words alone, from a picture as its first frame, or carried on from the last frame of a video */
-function stVideoRun(it, motion, ext){
-  var t2v = !it, st = t2v ? stT2v() : vvidSet(), v = st.v, m = st.m, f = stForm();
+/* a video: from words alone (no tile yet), from a picture as its first frame, or a video carried on from its last frame */
+function stVideoRun(g, ver, motion){
+  var kind = !g ? "t2v" : stIsVid(ver) ? "ext" : "i2v", ext = kind === "ext";
+  var st = stVset(kind, ver), v = st.v, m = st.m, f = stForm();
   motion = String(motion || "").replace(/\s+/g, " ").trim();
-  if (!veniceReady()) { toast("The studio needs your Venice key: Settings \u203a Services & keys", 8000); return; }
+  if (stNeedKey()) return;
   if (!matureActive() && (showsNudity(motion) || impliesUndress(motion))) { toast("That needs 18+ turned on under Settings \u203a Services & keys", 8000); return; }
   var sh = stShape(f.shape);
-  var j = stJob(ext ? "ext" : "vid", motion || (ext ? "carried on" : "natural movement"), {ar: it ? it.ar : sh[2] / sh[3], poster: it && it.src});
+  var j = stJob(ext ? "ext" : "vid", motion || (ext ? "carried on" : "natural movement"), g ? {gid: g.id} : {ar: sh[2] / sh[3]});
   var same = "Everything stays as it is in the picture from the first frame to the last: who or what is in it, their face, hair, body and clothes, the art style and the place. The camera stays roughly where it is.";
-  var prompt = t2v ? motion : (motion ? endStop(motion) + " " : ext ? "The movement carries on naturally from this frame. " :
+  var prompt = kind === "t2v" ? motion : (motion ? endStop(motion) + " " : ext ? "The movement carries on naturally from this frame. " :
     "It moves naturally and gently, as it would in life. ") + same;
   var img = null, quote = null, dur = parseInt(v.d, 10) || 0;
-  (ext ? videoFrame(it.vids[it.vids.length - 1], true) : Promise.resolve(it ? it.src : null)).then(function(fr){
+  (ext ? videoFrame(ver.vids[ver.vids.length - 1], true) : Promise.resolve(g ? ver.src : null)).then(function(fr){
     img = fr;
     return stCleared(img, motion || (img ? "animate this picture" : ""));
   }).then(function(why){
@@ -12225,37 +12567,44 @@ function stVideoRun(it, motion, ext){
     if (!q || !j.live) return;
     if (!q.queue_id) throw new Error("Venice queued nothing");
     if (quote) spendAdd("vvidusd", quote);
-    j.queued = 1; j.stage = "Venice is filming\u2026"; stTick();
+    j.queued = 1; j.stage = "Filming\u2026"; stTick();
     L("img", "studio: video queued with Venice (" + q.queue_id + ")", true);
     var bad = 0;
     function got(blob){
-      var fr = new FileReader();
-      fr.onerror = function(){ stFail(j, "the video couldn\u2019t be read"); };
-      fr.onload = function(){
-        if (!j.live) return;
-        var type = /^video\//.test(blob.type || "") ? String(blob.type).split(";")[0] : "video/mp4";
-        var src = String(fr.result || "").replace(/^data:[^;,]*/, "data:" + type);
+      if (!j.live) return;
+      var type = /^video\//.test(blob.type || "") ? String(blob.type).split(";")[0] : "video/mp4", clip1 = null;
+      blobData(blob, type).then(function(src){
+        clip1 = src;
+        if (!ext) return [src];
+        /* the new clip is joined onto what was there, so the longer video is one file again */
+        j.stage = "Joining the clips\u2026"; stTick();
+        return stJoin(ver.vids.concat([src])).then(function(one){
+          L("img", "studio: joined " + (ver.vids.length + 1) + " clips into one video", true);
+          return [one];
+        }, function(e){
+          L("img", "studio: the clips couldn\u2019t be joined into one file (" + String(e && e.message || e).slice(0, 140) + "), so they are kept as clips that play one after the other", true);
+          return ver.vids.concat([src]);
+        });
+      }).then(function(vids){
         j.stage = "Storing the video\u2026"; stTick();
-        (it && it.src ? Promise.resolve(it.src) : videoFrame(src, false).catch(function(){ return ""; })).then(function(poster){
+        return (ver && ver.src ? Promise.resolve(ver.src) : videoFrame(clip1, false).catch(function(){ return ""; })).then(function(poster){
           if (!j.live) return;
-          var n = {src: poster, vids: ext ? it.vids.concat([src]) : [src], p: motion, how: ext ? "extend" : "video",
-            len: (ext ? (+it.len || 0) : 0) + dur, vo: {m: m.id, d: v.d, r: v.r}};
-          if (it) { n.par = it.id; if (it.ar) n.ar = it.ar; }
+          var n = {src: poster, vids: vids, p: motion, how: ext ? "extend" : "video", len: (ext ? (+ver.len || 0) : 0) + dur, vo: {m: m.id, d: v.d, r: v.r}};
+          if (ver) { n.from = ver.id; if (ver.ar) n.ar = ver.ar; }
           stEnd(j);
-          stKeep(n, function(ok){
+          stAddV(g, n, function(ok, gg){
             if (!ok) {
               /* it is paid for: never throw it away. It stays playable until the app closes, and can go to the phone. */
-              STU.lost = {src: src};
-              L("img", "studio: video NOT kept \u2014 device storage refused " + fmtSize(blob.size) + "; offered to save it to the phone instead", true);
-              renderLab(); toast("The video is made but this app couldn\u2019t store it", 20000, "Save to phone", function(){ saveMediaToPhone(src, "studio"); });
+              STU.lost = {src: vids[vids.length - 1]};
+              L("img", "studio: video NOT kept \u2014 device storage refused it; offered to save it to the phone instead", true);
+              toast("The video is made but this app couldn\u2019t store it", 20000, "Save to phone", function(){ saveMediaToPhone(STU.lost.src, "studio"); });
               return;
             }
             L("img", "studio: video came through " + secs(Date.now() - j.t) + " after it was asked for (" + fmtSize(blob.size) + ")", true);
-            renderLab(); toast("The video is ready", 7000, "Play", function(){ stOpen(n.id); });
+            if (!(STU.det && STU.det.gid === gg.id)) toast("The video is ready", 7000, "Open", function(){ stOpen(gg.id); });
           });
         });
-      };
-      fr.readAsDataURL(blob);
+      }).catch(function(e){ stFail(j, String(e && e.message || e)); });
     }
     function poll(){
       if (!j.live) return;
@@ -12284,29 +12633,34 @@ function stVideoRun(it, motion, ext){
   }).catch(function(e){ stFail(j, veniceFail(e)); });
 }
 /* ---- the feed ---- */
-function openLab(){ stMigrate(); stOpts(); renderLab(); show("v-lab"); }
-function stTile(it){
-  var v = it.vids && it.vids.length;
-  return '<figure data-id="' + esc(it.id) + '"' + (it.src ? "" : ' class="stblank" style="aspect-ratio:' + (it.ar || 0.75) + '"') + '>' +
-    (it.src ? '<img loading="lazy" src="' + it.src + '" alt="">' : "") +
-    (v ? '<span class="vbadge"><span class="msr">play_arrow</span>' + (it.len ? it.len + "s" : "Video") + '</span>' : "") + '</figure>';
+function openLab(){
+  stMigrate();
+  $("lab-back").innerHTML = gi("arrow_back", 22); $("st-add").innerHTML = gi("add_photo_alternate", 22); $("st-go").innerHTML = gi("arrow_upward", 22);
+  stOpts(); renderLab(); show("v-lab");
+}
+function stTile(g){
+  var v = stV(g), vid = stIsVid(v), jobs = stJobsOf(g.id);
+  return '<figure data-id="' + esc(g.id) + '"' + (v.src ? "" : ' class="stblank" style="aspect-ratio:' + (v.ar || 0.75) + '"') + '>' +
+    (v.src ? '<img loading="lazy" src="' + v.src + '" alt="">' : "") +
+    (vid ? '<span class="stbadge stb-l">' + gi("play_arrow", 15) + (v.len ? v.len + "s" : "Video") + '</span>' : "") +
+    (g.vs.length > 1 ? '<span class="stbadge stb-r">' + gi("layers", 13) + g.vs.length + '</span>' : "") +
+    (jobs.length ? '<div class="stwork" data-g="' + esc(g.id) + '"><i class="sd-spin"></i><b>' + esc(jobs[0].stage) + '</b></div>' : "") + '</figure>';
 }
 function stPend(j){
   return '<figure class="stpend" data-job="' + esc(j.id) + '" style="aspect-ratio:' + (j.ar || 0.75) + '">' +
-    (j.poster ? '<img src="' + j.poster + '" alt="">' : "") +
-    '<div class="stp-in"><b>' + esc(j.stage) + '</b><span></span><i>' + esc(clip(j.p, 90)) + (j.n > 1 ? " \u00b7 \u00d7" + j.n : "") + '</i></div>' +
-    '<button class="stp-x">Stop</button></figure>';
+    '<div class="stp-in"><i class="sd-spin"></i><b>' + esc(j.stage) + '</b><span></span><em>' + esc(clip(j.p, 90)) + (j.n > 1 ? " \u00b7 " + j.n + " pictures" : "") + '</em></div>' +
+    '<button class="stp-x" aria-label="Stop">' + gi("close", 16) + '</button></figure>';
 }
 function renderLab(){
   var body = $("lab-body"); if (!body) return;
-  var its = stSorted(), cols = [[], []], hs = [0, 0], h = "";
-  STU.jobs.forEach(function(j){ var c = hs[0] <= hs[1] ? 0 : 1; cols[c].push(stPend(j)); hs[c] += 1 / (j.ar || 0.75); });
-  its.forEach(function(it){ var c = hs[0] <= hs[1] ? 0 : 1; cols[c].push(stTile(it)); hs[c] += 1 / (it.ar || 0.75); });
-  if (!veniceReady()) h += '<div class="labvid"><span>The studio is made by Venice. Add your Venice key to use it.</span><button class="lact" id="st-key">Add the key</button></div>';
+  var its = stSorted(), cols = [[], []], hs = [0, 0], h = "", free = STU.jobs.filter(function(j){ return !j.gid; });
+  free.forEach(function(j){ var c = hs[0] <= hs[1] ? 0 : 1; cols[c].push(stPend(j)); hs[c] += 1 / (j.ar || 0.75); });
+  its.forEach(function(g){ var c = hs[0] <= hs[1] ? 0 : 1; cols[c].push(stTile(g)); hs[c] += 1 / (stV(g).ar || 0.75); });
+  if (!veniceReady()) h += '<div class="labvid"><span>The studio is made by Venice. Add your Venice key to use it.</span><button class="lact" id="st-key">' + gi("key", 16) + 'Add the key</button></div>';
   if (STU.lost) h += '<div class="labvid"><span>A video was made but couldn\u2019t be stored here. It is gone when the app closes.</span>' +
-    '<button class="lact" id="lab-lplay">Play</button><button class="lact" id="lab-lsave">Save to phone</button></div>';
-  h += (its.length || STU.jobs.length) ? '<div class="stgrid"><div class="stcol">' + cols[0].join("") + '</div><div class="stcol">' + cols[1].join("") + '</div></div>'
-    : '<div class="empty" style="padding:70px 34px">Describe a picture or a video below, or add a picture with +.<br><br>Open anything you make to change it with words, paint over a part, set it in motion or carry a video on.</div>';
+    '<button class="lact" id="lab-lplay">' + gi("play_arrow", 16) + 'Play</button><button class="lact" id="lab-lsave">' + gi("download", 16) + 'Save</button></div>';
+  h += (its.length || free.length) ? '<div class="stgrid"><div class="stcol">' + cols[0].join("") + '</div><div class="stcol">' + cols[1].join("") + '</div></div>'
+    : '<div class="stempty">' + gi("auto_fix_high", 34) + '<b>Nothing here yet</b>Describe a picture or a video below, or add a picture of your own.<br>Open anything you make to edit it, paint over a part, animate it or extend a video.</div>';
   body.innerHTML = h;
   if ($("st-key")) $("st-key").onclick = openKeySetup;
   if ($("lab-lplay")) $("lab-lplay").onclick = function(){ playVideo(STU.lost.src); };
@@ -12322,14 +12676,13 @@ function stVidLabel(st){
   var q = STU.quotes[st.m.id + "|" + st.v.d + "|" + st.v.r];
   return st.m.n + " \u00b7 " + st.v.d + " \u00b7 " + st.v.r + (q ? " \u00b7 " + vusd(q) : "");
 }
+function stChip(o, icon, label){ return '<button class="stchip" data-o="' + o + '">' + gi(icon, 16) + '<span>' + esc(label) + '</span></button>'; }
 function stOpts(){
   var f = stForm(), el = $("st-opts"); if (!el) return;
   var sh = stShape(f.shape), vid = f.mode === "vid", st = stT2v();
-  el.innerHTML = '<button class="stchip' + (vid ? "" : " on") + '" data-o="img">Picture</button><button class="stchip' + (vid ? " on" : "") + '" data-o="vid">Video</button>' +
-    '<span class="stsep"></span>' +
-    (vid ? '<button class="stchip" data-o="vset">' + esc(stVidLabel(st)) + '</button>' : '<button class="stchip" data-o="model">' + esc(stModelName(f.im)) + '</button>') +
-    '<button class="stchip" data-o="shape">' + sh[1] + " " + sh[0] + '</button>' +
-    (vid ? "" : '<button class="stchip" data-o="n">\u00d7' + f.n + '</button>');
+  el.innerHTML = '<div class="stseg"><button' + (vid ? "" : ' class="on"') + ' data-o="img">' + gi("image", 16) + 'Picture</button><button' + (vid ? ' class="on"' : "") + ' data-o="vid">' + gi("movie", 16) + 'Video</button></div>' +
+    (vid ? stChip("vset", "tune", stVidLabel(st)) : stChip("model", "palette", stModelName(f.im))) +
+    stChip("shape", sh[4], sh[1]) + (vid ? "" : stChip("n", "photo_library", String(f.n)));
   $("st-text").placeholder = vid ? "Describe a video" : "Describe a picture";
   el.querySelectorAll("button").forEach(function(b){
     b.onclick = function(){
@@ -12338,20 +12691,19 @@ function stOpts(){
       else if (o === "shape") f.shape = STU_SHAPES[(STU_SHAPES.indexOf(sh) + 1) % STU_SHAPES.length][0];
       else if (o === "n") f.n = f.n % 4 + 1;
       else if (o === "model") { stModelSheet(); return; }
-      else if (o === "vset") { stVidSheet(true); return; }
+      else if (o === "vset") { stVidSheet("t2v"); return; }
       save(); stOpts();
     };
   });
-  if (vid && veniceReady()) stQuote(st.m.id, st.v.d, st.v.r, function(){ var c = el.querySelector('[data-o="vset"]'); if (c) c.textContent = stVidLabel(stT2v()); });
+  if (vid && veniceReady()) stQuote(st.m.id, st.v.d, st.v.r, function(){ var c = el.querySelector('[data-o="vset"] span'); if (c) c.textContent = stVidLabel(stT2v()); });
 }
 function stModelSheet(){
   var f = stForm(), sh = $("asheet");
   function paint(more){
     var list = STU_IMG.concat((more || []).filter(function(x){ return !STU_IMG.some(function(p){ return p.id === x.id; }); }));
     sh.innerHTML = '<div class="grip"></div><div class="as-msg">Which Venice model paints</div><div style="max-height:62vh;overflow-y:auto">' +
-      list.map(function(x){ return '<button class="as-btn" data-m="' + esc(x.id) + '"><span class="msr">image</span>' + esc(x.n) +
-        '<span class="hint">' + esc((x.id === f.im ? "in use \u00b7 " : "") + (x.h || x.id)) + '</span></button>'; }).join("") +
-      (more ? "" : '<button class="as-btn" data-m="+"><span class="msr">add</span>Show every Venice model<span class="hint">prices differ: the four above are about a cent a picture</span></button>') + '</div>';
+      list.map(function(x){ return stRow("m", x.id === f.im ? "check" : "palette", x.n, x.h || x.id, "", ' data-m="' + esc(x.id) + '"'); }).join("") +
+      (more ? "" : stRow("m", "add", "Show every Venice model", "prices differ", "", ' data-m="+"')) + '</div>';
     sh.querySelectorAll("[data-m]").forEach(function(b){
       b.onclick = function(){
         if (b.dataset.m === "+") {
@@ -12360,7 +12712,7 @@ function stModelSheet(){
             .then(function(j){
               var all = (j.data || []).filter(function(x){ return x && x.id && !(x.model_spec && x.model_spec.offline); })
                 .map(function(x){ var n = (x.model_spec && x.model_spec.name) || x.id; STU.names[x.id] = n; return {id: x.id, n: n, h: x.id}; });
-              paint(all.length ? all : []);
+              paint(all);
             }).catch(function(e){ b.lastChild.textContent = "Couldn\u2019t get the list: " + veniceFail(e); });
           return;
         }
@@ -12370,25 +12722,29 @@ function stModelSheet(){
   }
   paint(null); openSheet();
 }
-function stVidSheet(t2v){
+function stVidSheet(kind, ver){
   var sh = $("asheet");
   function seg(idn, list, on, lab){ return '<div class="seg" id="' + idn + '" style="margin-top:8px">' + list.map(function(x){
     return '<button data-v="' + esc(x) + '"' + (x === on ? ' class="on"' : "") + '>' + esc(lab ? lab(x) : x) + '</button>'; }).join("") + '</div>'; }
   function again(){ stOpts(); if (STU.det && STU.det.chip) STU.det.chip(); }
   function paint(){
-    var st = t2v ? stT2v() : vvidSet(), v = st.v, m = st.m;
-    sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + (t2v ? "A video from words" : "A video from a picture") + '</div><div style="padding:0 16px 14px">' +
-      (t2v ? "" : seg("vv-m", VVID_MODELS.map(function(x){ return x.id; }), m.id, function(x){ return VVID_MODELS.filter(function(y){ return y.id === x; })[0].n; })) +
-      seg("vv-d", m.d, v.d, function(x){ return x.replace("s", " seconds"); }) + seg("vv-r", m.r, v.r) +
+    var st = stVset(kind, ver), v = st.v, m = st.m;
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + (kind === "t2v" ? "A video from words" : kind === "ext" ? "How much longer" : "A video from this picture") + '</div><div style="padding:0 16px 14px">' +
+      (kind === "i2v" ? seg("vv-m", VVID_MODELS.map(function(x){ return x.id; }), m.id, function(x){ return VVID_MODELS.filter(function(y){ return y.id === x; })[0].n; }) : "") +
+      seg("vv-d", m.d, v.d, function(x){ return x.replace("s", " seconds"); }) + (kind === "ext" ? "" : seg("vv-r", m.r, v.r)) +
+      (kind === "ext" ? '<div style="font-size:12.5px;color:var(--mist);margin:10px 2px 0">Made with ' + esc(m.n) + ' at ' + esc(v.r) + ', the same as the video, so the new part joins onto it.</div>' : "") +
       '<div id="vv-price" style="font-size:12.5px;color:var(--mist);margin:10px 2px 12px">Asking Venice for the price\u2026</div>' +
       '<button class="btn" id="vv-go" style="width:100%">Done</button></div>';
     [["vv-m", "m"], ["vv-d", "d"], ["vv-r", "r"]].forEach(function(kv){
-      if ($(kv[0])) $(kv[0]).querySelectorAll("button").forEach(function(b){ b.onclick = function(){ v[kv[1]] = b.dataset.v; save(); paint(); again(); }; });
+      if ($(kv[0])) $(kv[0]).querySelectorAll("button").forEach(function(b){ b.onclick = function(){
+        if (kind === "ext") S.stExtD = b.dataset.v; else v[kv[1]] = b.dataset.v;
+        save(); paint(); again();
+      }; });
     });
     $("vv-go").onclick = function(){ closeSheet(); again(); };
     stQuote(m.id, v.d, v.r, function(q, err){
       if (!$("vv-price")) return;
-      $("vv-price").textContent = q ? "Venice will charge about " + vusd(q) + " for each video like this." : err ? "Couldn\u2019t get the price: " + err : "Venice gave no price for this.";
+      $("vv-price").textContent = q ? "Venice will charge about " + vusd(q) + " for this." : err ? "Couldn\u2019t get the price: " + err : "Venice gave no price for this.";
       again();
     });
   }
@@ -12400,16 +12756,15 @@ function stAdd(files){
   var left = files.length, added = 0;
   Array.prototype.forEach.call(files, function(fl){
     readChatPhoto(fl, function(src){
-      if (src) { stKeep({src: src, p: "", how: "added"}); added++; }
-      if (--left <= 0) { renderLab(); if (added) toast(added + (added === 1 ? " picture added" : " pictures added")); }
+      if (src) { stAddV(null, {src: src, p: "", how: "added"}); added++; }
+      if (--left <= 0 && added) toast(added + (added === 1 ? " picture added" : " pictures added"));
     });
   });
 }
 function stAddSheet(){
   var sh = $("asheet"), chars = (S.chars || []).filter(function(c){ return galOf(c.id).some(function(p){ return p.src && /^data:image\//.test(p.src); }); });
-  sh.innerHTML = '<div class="grip"></div><div class="as-msg">Add a picture</div>' +
-    actBtn("phone", "image", "From your phone") +
-    chars.map(function(c){ return '<button class="as-btn" data-op="c" data-c="' + esc(c.id) + '"><span class="msr">person</span>From ' + esc(c.name || "a character") + '\u2019s photos</button>'; }).join("");
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">Add a picture</div>' + stRow("phone", "add_photo_alternate", "From your phone") +
+    chars.map(function(c){ return stRow("c", "photo_library", "From " + (c.name || "a character") + "\u2019s photos", "", "", ' data-c="' + esc(c.id) + '"'); }).join("");
   sh.querySelectorAll("[data-op]").forEach(function(b){
     b.onclick = function(){
       if (b.dataset.op === "phone") { closeSheet(); $("lab-file").value = ""; $("lab-file").click(); return; }
@@ -12420,122 +12775,149 @@ function stAddSheet(){
         el.onclick = function(){
           var p = pics.filter(function(x){ return x.id === el.dataset.pid; })[0]; if (!p || el.style.opacity) return;
           var it = {src: p.src, p: "", how: "added"}; if (p.vid) it.vids = [p.vid];
-          stKeep(it); el.style.opacity = ".35"; renderLab();
+          stAddV(null, it); el.style.opacity = ".35";
         };
       });
     };
   });
   openSheet();
 }
-/* ---- one item, opened ---- */
+/* ---- one tile, opened: the version shown, the versions underneath it, and what can be done to it ---- */
 function stClose(){
   if (!STU.det) return;
   try { var v = STU.det.el.querySelector("video"); if (v) v.pause(); } catch (e) {}
   STU.det.el.remove(); STU.det = null;
 }
-function stDelete(it){
-  var was = stItems().slice();
-  S.studio = was.filter(function(x){ return x !== it; }); save(); renderLab();
-  toast("Deleted", 7000, "Undo", function(){ S.studio = was; save(); renderLab(); });
+function stDeleteV(g, v){
+  var was = stGroups().slice(), vsWas = g.vs.slice(), curWas = g.cur, whole = g.vs.length < 2;
+  stDropV(g, v);
+  if (whole) stClose();
+  stRefresh(g.id);
+  toast(whole ? "Deleted" : "Version deleted", 7000, "Undo", function(){ g.vs = vsWas; g.cur = curWas; S.studio = was; save(); stRefresh(g.id); });
 }
-function stOpen(id){
-  var it = stItem(id); if (!it) return;
+function stOpen(gid){
+  var g = stGroup(gid); if (!g) return;
+  var prev = STU.det && STU.det.gid === gid ? STU.det : null, keep = "";
+  if (prev) try { keep = prev.el.querySelector("#sd-text").value || ""; } catch (e) {}
   stClose();
-  var list = stSorted(), at = list.indexOf(it), isV = !!(it.vids && it.vids.length);
-  var mode = isV ? "ext" : (S.stMode === "vid" ? "vid" : "edit");
-  var how = {made: "Made", edit: "Changed", paint: "Painted", added: "Added", video: "Video", extend: "Carried on"}[it.how] || "";
+  var list = stSorted(), at = list.indexOf(g), v = stV(g), isV = stIsVid(v), jobs = stJobsOf(gid), job = jobs[0];
+  var mode = isV ? "ext" : (prev && prev.mode !== "ext" ? prev.mode : (S.stMode === "vid" ? "vid" : "edit"));
+  var how = {made: "Made", edit: "Edited", paint: "Painted", added: "Added", video: "Animated", extend: "Extended", frame: "Last frame"}[v.how] || "";
   var ov = document.createElement("div"); ov.className = "sdet";
-  function act(a, icon, label){ return '<button data-a="' + a + '"><span class="msr">' + icon + '</span>' + label + '</button>'; }
-  ov.innerHTML = '<div class="sd-top"><button class="iconbtn" data-a="x"><span class="msr">arrow_back_ios_new</span></button>' +
-      '<span class="sd-t">' + (isV ? "Video" + (it.len ? " \u00b7 " + it.len + " seconds" : "") : "Picture") + '<small>' + (at + 1) + " of " + list.length + '</small></span>' +
-      '<button class="stchip" data-a="more">More</button></div>' +
+  function ib(a, icon, label){ return '<button class="sd-ib" data-a="' + a + '" aria-label="' + label + '">' + gi(icon, 22) + '</button>'; }
+  function tool(attr, icon, label){ return '<button ' + attr + '>' + gi(icon, 22) + '<span>' + label + '</span></button>'; }
+  ov.innerHTML = '<div class="sd-top">' + ib("x", "arrow_back", "Back") +
+      '<span class="sd-t">' + (isV ? "Video" + (v.len ? " \u00b7 " + v.len + " seconds" : "") : "Picture") +
+        '<small>' + (g.vs.length > 1 ? "Version " + (g.vs.indexOf(v) + 1) + " of " + g.vs.length : (at + 1) + " of " + list.length) + '</small></span>' +
+      ib("save", "download", "Save to your phone") + ib("del", "delete", "Delete") + ib("more", "more_horiz", "More") + '</div>' +
     '<div class="sd-media"></div>' +
-    (it.p ? '<div class="sd-cap"><b>' + how + '</b> ' + esc(clip(it.p, 260)) + '</div>' : how ? '<div class="sd-cap"><b>' + how + '</b></div>' : "") +
-    '<div class="sd-acts">' + (isV ? "" : act("paint", "stylus_note", "Paint")) + act("save", "download", "Save") + act("share", "send", "Share") + act("del", "delete", "Delete") + '</div>' +
-    '<div class="sd-low"><div class="st-opts">' +
-      (isV ? '<span class="sd-lab">Carry this video on</span>' :
-        '<button class="stchip" data-m="edit">Change it</button><button class="stchip" data-m="vid">Make a video</button>') +
-      '<button class="stchip" data-a="vset" id="sd-vset"></button></div>' +
-    '<div class="st-row"><textarea id="sd-text" rows="1"></textarea><button class="st-round st-send" data-a="go"><span class="msr">send</span></button></div></div>';
+    ((g.vs.length > 1 || jobs.length) ? '<div class="sd-strip">' + g.vs.map(function(x, i){
+        return '<button class="sd-th' + (x === v ? " on" : "") + '" data-v="' + i + '">' + (x.src ? '<img src="' + x.src + '" alt="">' : "") + (stIsVid(x) ? '<i>' + gi("play_arrow", 16) + '</i>' : "") + '</button>'; }).join("") +
+        jobs.map(function(){ return '<span class="sd-th sd-thp"><i class="sd-spin"></i></span>'; }).join("") + '</div>' : "") +
+    (v.p || how ? '<div class="sd-cap"><b>' + how + '</b>' + esc(clip(v.p || "", 240)) + '</div>' : "") +
+    '<div class="sd-low">' +
+      '<div class="sd-tools">' + (isV
+        ? tool('class="on" data-m="ext"', "fast_forward", "Extend") + tool('data-a="frame"', "image", "Last frame")
+        : tool('data-m="edit"', "auto_fix_high", "Edit") + tool('data-a="paint"', "brush", "Paint") + tool('data-m="vid"', "movie", "Animate")) + '</div>' +
+      (job ? '<div class="sd-stat" data-job="' + esc(job.id) + '"><i class="sd-spin"></i><span></span><button class="sd-ib" data-a="stop" aria-label="Stop">' + gi("stop", 20) + '</button></div>' : "") +
+      '<div class="st-row"><button class="stchip" data-a="vset" id="sd-vset">' + gi("tune", 16) + '<span></span></button>' +
+        '<textarea id="sd-text" rows="1"></textarea><button class="st-round st-send" data-a="go" aria-label="Send">' + gi("arrow_upward", 22) + '</button></div></div>';
   var media = ov.querySelector(".sd-media"), txt = ov.querySelector("#sd-text"), chipEl = ov.querySelector("#sd-vset");
-  if (isV) seqVideo(media, it.vids, it.src);
-  else { var im = document.createElement("img"); im.src = it.src; im.onclick = function(){ openViewer(it.src); }; media.appendChild(im); }
+  if (isV) seqVideo(media, v.vids, v.src);
+  else { var im = document.createElement("img"); im.src = v.src; im.onclick = function(){ openViewer(v.src); }; media.appendChild(im); }
+  txt.value = keep;
+  var det = {el: ov, gid: gid, mode: mode};
+  function vkind(){ return det.mode === "ext" ? "ext" : "i2v"; }
   function chip(){
-    if (mode === "edit") { chipEl.style.display = "none"; return; }
-    chipEl.style.display = ""; chipEl.textContent = stVidLabel(vvidSet());
+    if (det.mode === "edit") { chipEl.style.display = "none"; return; }
+    chipEl.style.display = ""; chipEl.querySelector("span").textContent = stVidLabel(stVset(vkind(), v)).replace(/^[^\u00b7]*\u00b7 /, "");
   }
+  det.chip = chip;
   function paintMode(){
-    ov.querySelectorAll("[data-m]").forEach(function(b){ b.classList.toggle("on", b.dataset.m === mode); });
-    txt.placeholder = mode === "edit" ? "What changes: make the jacket red" : mode === "vid" ? "What moves (or leave empty)" : "What happens next (or leave empty)";
+    ov.querySelectorAll("[data-m]").forEach(function(b){ b.classList.toggle("on", b.dataset.m === det.mode); });
+    txt.placeholder = det.mode === "edit" ? "What should change" : det.mode === "vid" ? "What moves" : "What happens next";
     chip();
-    if (mode !== "edit" && veniceReady()) { var st = vvidSet(); stQuote(st.m.id, st.v.d, st.v.r, function(){ if (STU.det && STU.det.el === ov) chip(); }); }
+    if (det.mode !== "edit" && veniceReady()) { var st = stVset(vkind(), v); stQuote(st.m.id, st.v.d, st.v.r, function(){ if (STU.det === det) chip(); }); }
   }
-  ov.querySelectorAll("[data-m]").forEach(function(b){ b.onclick = function(){ mode = b.dataset.m; S.stMode = mode; paintMode(); }; });
+  ov.querySelectorAll("[data-m]").forEach(function(b){ b.onclick = function(){ det.mode = b.dataset.m; if (det.mode !== "ext") S.stMode = det.mode; paintMode(); txt.focus(); }; });
+  ov.querySelectorAll("[data-v]").forEach(function(b){ b.onclick = function(){ g.cur = +b.dataset.v; save(); stRefresh(gid); }; });
   txt.oninput = function(){ stGrow(txt); };
   ov.querySelectorAll("[data-a]").forEach(function(b){
     b.onclick = function(){
-      var a = b.dataset.a, last = isV ? it.vids[it.vids.length - 1] : it.src;
+      var a = b.dataset.a;
       if (a === "x") { stClose(); return; }
-      if (a === "vset") { stVidSheet(false); return; }
+      if (a === "vset") { stVidSheet(vkind(), v); return; }
+      if (a === "stop") { stStop(job.id); return; }
       if (a === "save") {
-        if (isV && it.vids.length > 1) { it.vids.forEach(function(v, i){ setTimeout(function(){ saveMediaToPhone(v, "studio"); }, i * 900); }); toast("Saving its " + it.vids.length + " clips to your phone"); }
-        else saveMediaToPhone(last, "studio");
+        if (isV && v.vids.length > 1) { v.vids.forEach(function(x, i){ setTimeout(function(){ saveMediaToPhone(x, "studio"); }, i * 900); }); toast("Saving its " + v.vids.length + " clips to your phone"); }
+        else saveMediaToPhone(isV ? v.vids[0] : v.src, "studio");
         return;
       }
-      if (a === "share") { shareMedia(last, "studio"); return; }
-      if (a === "del") { stClose(); stDelete(it); return; }
+      if (a === "del") { stDeleteV(g, v); return; }
+      if (a === "more") { stMoreSheet(g, v); return; }
+      if (a === "frame") {
+        videoFrame(v.vids[v.vids.length - 1], true).then(function(fr){ stAddV(g, {src: fr, p: "", how: "frame", from: v.id}); toast("Its last frame is a picture you can edit now"); },
+          function(e){ toast("The last frame couldn\u2019t be read: " + String(e && e.message || e).slice(0, 100), 7000); });
+        return;
+      }
       if (a === "paint") {
-        if (!veniceReady()) { toast("The studio needs your Venice key: Settings \u203a Services & keys", 8000); return; }
-        openInpaint({who: "them", img: it.src, ts: it.ts}, null, function(res){
-          stClose(); var n = stKeep({src: res, p: "Painted over a part", how: "paint", par: it.id}); renderLab(); toast("Kept as a new picture", 6000, "Open", function(){ stOpen(n.id); });
-        }, {clear: stCleared});
+        if (stNeedKey()) return;
+        openInpaint({who: "them", img: v.src, ts: v.ts}, null, function(res){ stAddV(g, {src: res, p: "", how: "paint", from: v.id}); }, {clear: stCleared});
         return;
       }
-      if (a === "more") { stMoreSheet(it); return; }
       if (a === "go") {
         var t = String(txt.value || "").replace(/\s+/g, " ").trim();
-        if (mode === "edit") {
-          if (!veniceReady()) { toast("The studio needs your Venice key: Settings \u203a Services & keys", 8000); return; }
-          if (!t) { toast("Say what should change first"); return; }
-          stClose(); stEditRun(it, t);
-        } else { stClose(); stVideoRun(it, t, mode === "ext"); }
+        if (stNeedKey()) return;
+        if (det.mode === "edit" && !t) { toast("Say what should change first"); txt.focus(); return; }
+        txt.value = ""; try { txt.blur(); } catch (e) {}
+        if (det.mode === "edit") stEditRun(g, v, t); else stVideoRun(g, v, t);
       }
     };
   });
   onSwipeX(media, function(d){ var n = list[at + d]; if (n) stOpen(n.id); });
   document.body.appendChild(ov);
-  STU.det = {el: ov, id: id, chip: chip};
-  paintMode();
+  STU.det = det;
+  paintMode(); stGrow(txt); stTick();
+  var on = ov.querySelector(".sd-th.on"); if (on && on.scrollIntoView) try { on.scrollIntoView({inline: "center", block: "nearest"}); } catch (e) {}
 }
-function stMoreSheet(it){
-  var sh = $("asheet"), isV = !!(it.vids && it.vids.length), par = it.par && stItem(it.par);
-  sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc(clip(it.p || "Added picture", 160)) + '</div>' +
-    (it.p && (it.how === "made" || (it.how === "video" && !it.par)) ? actBtn("again", "refresh", "Make it again", "the same words, a new result") : "") +
-    (it.p ? actBtn("use", "content_copy", "Put its words in the box") : "") +
-    (par ? actBtn("par", "image", "Open what it was made from") : "") +
-    (!isV && (S.chars || []).length ? actBtn("to", "person", "Add it to a character\u2019s photos") : "") +
-    actBtn("del", "delete", "Delete", "", "danger");
+function stMoreSheet(g, v){
+  var sh = $("asheet"), isV = stIsVid(v);
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc(clip(v.p || (isV ? "Video" : "Picture"), 160)) + '</div>' +
+    (v.p && (v.how === "made" || (v.how === "video" && !v.from)) ? stRow("again", "refresh", "Make it again", "same words, a new tile") : "") +
+    (v.p ? stRow("use", "content_copy", "Put its words in the box") : "") +
+    (isV && v.vids.length > 1 ? stRow("join", "movie", "Join its " + v.vids.length + " clips into one video") : "") +
+    (!isV && (S.chars || []).length ? stRow("to", "person_add", "Add it to a character\u2019s photos") : "") +
+    (g.vs.length > 1 ? stRow("all", "delete_sweep", "Delete all " + g.vs.length + " versions", "", "danger") : "");
+  if (!sh.querySelector("[data-op]")) { toast("Nothing more to do with this one"); return; }
   sh.querySelectorAll("[data-op]").forEach(function(b){
     b.onclick = function(){
       var op = b.dataset.op, f = stForm();
       if (op === "to") {
-        sh.innerHTML = '<div class="grip"></div><div class="as-msg">Whose photos</div>' + S.chars.map(function(c){
-          return '<button class="as-btn" data-c="' + esc(c.id) + '"><span class="msr">person</span>' + esc(c.name || "Unnamed") + '</button>'; }).join("");
+        sh.innerHTML = '<div class="grip"></div><div class="as-msg">Whose photos</div>' + S.chars.map(function(c){ return stRow("c", "person_add", c.name || "Unnamed", "", "", ' data-c="' + esc(c.id) + '"'); }).join("");
         sh.querySelectorAll("[data-c]").forEach(function(x){
           x.onclick = function(){
             var id = x.dataset.c, arr = (S.gal = S.gal || {})[id] = galOf(id).slice();
-            arr.push({id: picId(), src: it.src, ts: Date.now()}); (S.galSeen = S.galSeen || {})[galSig(it.src)] = 1; save();
+            arr.push({id: picId(), src: v.src, ts: Date.now()}); (S.galSeen = S.galSeen || {})[galSig(v.src)] = 1; save();
             closeSheet(); toast("Added to " + ((getChar(id) || {}).name || "their") + "\u2019s photos");
           };
         });
         return;
       }
       closeSheet();
-      if (op === "del") { stClose(); stDelete(it); return; }
-      if (op === "par") { stOpen(par.id); return; }
+      if (op === "all") {
+        var was = stGroups().slice(); S.studio = was.filter(function(x){ return x !== g; }); save(); stClose(); renderLab();
+        toast("Deleted", 7000, "Undo", function(){ S.studio = was; save(); renderLab(); });
+        return;
+      }
+      if (op === "join") {
+        toast("Joining the clips\u2026", 4000);
+        stJoin(v.vids).then(function(one){ v.vids = [one]; save(); stRefresh(g.id); toast("Joined into one video"); },
+          function(e){ toast("These clips can\u2019t be joined: " + String(e && e.message || e).slice(0, 120), 8000); });
+        return;
+      }
       stClose();
-      f.mode = it.how === "video" && !it.par ? "vid" : it.how === "made" ? "img" : f.mode; save(); stOpts();
-      $("st-text").value = it.p; stGrow($("st-text"));
+      f.mode = v.how === "video" ? "vid" : "img"; save(); stOpts();
+      $("st-text").value = v.p; stGrow($("st-text"));
       if (op === "again") stMake(); else $("st-text").focus();
     };
   });
