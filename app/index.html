@@ -1174,34 +1174,62 @@ div.vpick{justify-content:center}
   .st-round{flex:none;width:42px;height:42px;border:none;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
   .st-add{background:var(--card);color:var(--ink)}
   .st-send{background:var(--acc);color:#fff}
-  .sdet{position:fixed;inset:0;z-index:55;background:#000;color:#fff;display:flex;flex-direction:column}
-  .sd-top{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 10px 8px}
-  .sd-ib{flex:none;width:42px;height:42px;border:none;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
-  .sd-ib:disabled{opacity:.35}
-  .sd-t{flex:1;min-width:0;font-weight:700;font-size:15px;padding-left:4px}
-  .sd-t small{display:block;font-weight:400;font-size:11.5px;color:rgba(255,255,255,.6)}
-  .sd-media{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
-  .sd-media img,.sd-media video{width:100%;height:100%;object-fit:contain;display:block}
-  .sd-strip{display:flex;gap:8px;overflow-x:auto;padding:10px 12px 0;scrollbar-width:none}
+  .sdet{position:fixed;inset:0;z-index:55;background:#0b0b0c;color:#fff;display:flex;flex-direction:column}
+  .sd-top{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px}
+  .sd-ib{flex:none;width:44px;height:44px;border:1px solid rgba(255,255,255,.08);border-radius:50%;background:rgba(255,255,255,.08);color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
+  .sd-ib:disabled{opacity:.3}
+  .sd-t{flex:1}
+  .sd-media{flex:1;min-height:0;margin:0 8px;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none}
+  .sd-media img,.sd-media video{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;display:block;border-radius:14px}
+  .sd-in-l{animation:sdl .2s ease-out}.sd-in-r{animation:sdr .2s ease-out}.sd-in-u{animation:sdu .22s ease-out}.sd-in-d{animation:sdd .22s ease-out}
+  @keyframes sdl{from{transform:translateX(42px);opacity:.3}}
+  @keyframes sdr{from{transform:translateX(-42px);opacity:.3}}
+  @keyframes sdu{from{transform:translateY(60px);opacity:.3}}
+  @keyframes sdd{from{transform:translateY(-60px);opacity:.3}}
+  .sd-strip{display:flex;gap:8px;justify-content:safe center;overflow-x:auto;padding:12px 12px 0;scrollbar-width:none;min-height:46px}
   .sd-strip::-webkit-scrollbar{display:none}
-  .sd-th{flex:none;width:54px;height:54px;border-radius:12px;overflow:hidden;border:2px solid transparent;background:rgba(255,255,255,.1);padding:0;position:relative;opacity:.55;display:flex;align-items:center;justify-content:center;color:#fff}
+  .sd-th{flex:none;width:34px;height:34px;border-radius:9px;overflow:hidden;border:2px solid transparent;background:rgba(255,255,255,.1);padding:0;position:relative;opacity:.6;display:flex;align-items:center;justify-content:center;color:#fff}
   .sd-th.on{border-color:#fff;opacity:1}
   .sd-th img{width:100%;height:100%;object-fit:cover;display:block}
-  .sd-th>i{position:absolute;right:2px;bottom:2px;background:rgba(0,0,0,.6);border-radius:50%;padding:1px}
+  .sd-th>i{position:absolute;right:1px;bottom:1px;background:rgba(0,0,0,.6);border-radius:50%}
   .sd-th.sd-thp{opacity:1}
-  .sd-th.sd-thp>i{position:static;background:none}
-  .sd-cap{padding:8px 14px 0;font-size:12.5px;color:rgba(255,255,255,.72);line-height:1.4;max-height:4.2em;overflow:hidden}
-  .sd-cap b{color:#fff;margin-right:5px}
-  .sd-low{padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
-  .sd-tools{display:flex;gap:8px;margin-bottom:10px}
-  .sd-tools button{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;border:none;border-radius:14px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:12px;font-weight:600;padding:10px 4px}
-  .sd-tools button.on{background:#fff;color:#000}
-  .sd-stat{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.1);border-radius:14px;padding:5px 5px 5px 14px;margin-bottom:10px;font-size:12.5px;color:rgba(255,255,255,.75)}
+  .sd-th.sd-thp>i{position:static;background:none;width:14px;height:14px}
+  .sd-row{display:flex;align-items:center;gap:8px;padding:12px 10px 0}
+  .sd-pill{flex:none;display:flex;align-items:center;gap:6px;height:44px;padding:0 18px 0 13px;border:1px solid rgba(255,255,255,.08);border-radius:999px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:15px;font-weight:700}
+  .sd-pill.on{background:#fff;color:#000}
+  .sd-grp{margin-left:auto;display:flex;align-items:center;height:44px;padding:0 4px;border:1px solid rgba(255,255,255,.08);border-radius:999px;background:rgba(255,255,255,.08)}
+  .sd-grp .sd-ib{border:none;background:none;width:42px;height:42px}
+  .sd-vrow{display:flex;align-items:center;gap:8px;padding:12px 10px 0;overflow-x:auto;scrollbar-width:none}
+  .sd-vrow .stseg{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.08);padding:3px}
+  .sd-vrow .stseg button{color:#fff;font-size:15px;font-weight:600;padding:7px 14px}
+  .sd-vrow .stseg button.on{background:#fff;color:#000}
+  .sd-vrow .stseg button:disabled:not(.on){opacity:.35}
+  .sd-opt{flex:none;display:flex;align-items:center;gap:6px;height:42px;padding:0 15px;border:1px solid rgba(255,255,255,.08);border-radius:999px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:15px;font-weight:600;white-space:nowrap}
+  .sd-price{flex:none;margin-left:auto;font-size:13px;color:rgba(255,255,255,.55);padding:0 6px}
+  .sd-vonly{display:none}
+  .sd-vm .sd-vonly{display:flex}
+  .sd-vm .sd-strip,.sd-vm .sd-row,.sd-vm .sd-cap,.sd-vm [data-a="del"]{display:none}
+  .sd-vm .sd-in{display:block;background:none;border:none;padding:6px 6px 4px}
+  .sd-vm .sd-in textarea{display:block;width:100%;padding:8px 8px 10px}
+  .sd-inrow{display:flex;align-items:center;gap:6px}
+  .sd-inrow .sd-svc{margin-left:auto}
+  .sd-inrow .stseg{background:rgba(255,255,255,.08);border:none;padding:0}
+  .sd-inrow .stseg button{color:#fff;padding:9px 16px}
+  .sd-inrow .stseg button.on{background:#fff;color:#000}
+  .sd-inrow .sd-ib{width:40px;height:40px}
+  .sd-card{margin:12px 10px calc(10px + env(safe-area-inset-bottom));background:rgba(255,255,255,.07);border-radius:22px;padding:4px}
+  .sd-cap{display:flex;align-items:center;gap:8px;padding:9px 6px 9px 14px;font-size:14px;color:rgba(255,255,255,.55);min-height:44px}
+  .sd-cap>span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sd-stat{display:flex;align-items:center;gap:10px;padding:5px 5px 5px 14px;font-size:13px;color:rgba(255,255,255,.7);min-height:44px}
   .sd-stat span{flex:1;min-width:0}
   .sd-stat b{color:#fff;margin-right:4px}
   .sd-stat .sd-ib{width:34px;height:34px}
-  .sdet .stchip{background:rgba(255,255,255,.12);border-color:transparent;color:#fff}
-  .sd-chips{display:flex;gap:8px;margin-bottom:8px;overflow-x:auto;scrollbar-width:none}
+  .sd-in{display:flex;align-items:flex-end;gap:6px;background:#000;border:1px solid rgba(255,255,255,.1);border-radius:19px;padding:5px 5px 5px 14px}
+  .sd-in textarea{flex:1;min-width:0;height:40px;min-height:40px;max-height:120px;resize:none;background:none;border:none;outline:none;color:#fff;font:inherit;font-size:15px;padding:9px 0;line-height:1.4}
+  .sd-in textarea::placeholder{color:rgba(255,255,255,.45)}
+  .sd-svc{flex:none;display:flex;align-items:center;gap:6px;height:40px;padding:0 13px 0 10px;border:none;border-radius:999px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:14px;font-weight:700}
+  .sd-in .st-send{width:40px;height:40px;background:#fff;color:#000}
+  .sdet .stchip{background:rgba(255,255,255,.1);border-color:transparent;color:#fff;padding:5px 11px 5px 9px;font-size:12px}
   .st-refs{display:flex;gap:8px;align-items:center;padding:2px 2px 8px;overflow-x:auto;scrollbar-width:none}
   .st-ref{flex:none;position:relative;width:46px;height:46px;border-radius:10px;overflow:hidden;background:var(--card)}
   .st-ref img{width:100%;height:100%;object-fit:cover;display:block}
@@ -11935,6 +11963,10 @@ var STU_GATE = "You screen instructions for a picture and video maker in an adul
   "or cartoon style is OK. When the instruction says nothing about age, the answer is OK.\n\nThe instruction:\n\"\"\"\n";
 /* Google's Material Symbols (rounded), drawn as SVG so every button here has a real icon */
 var GI = {
+  videocam: "M160-160q-33 0-56.5-23.5T80-240v-480q0-33 23.5-56.5T160-800h480q33 0 56.5 23.5T720-720v180l126-126q10-10 22-5t12 19v344q0 14-12 19t-22-5L720-420v180q0 33-23.5 56.5T640-160H160Z",
+  volume_up: "M760-481q0-83-44-151.5T598-735q-15-7-22-21.5t-2-29.5q6-16 21.5-23t31.5 0q97 43 155 131.5T840-481q0 108-58 196.5T627-153q-16 7-31.5 0T574-176q-5-15 2-29.5t22-21.5q74-34 118-102.5T760-481ZM280-360H160q-17 0-28.5-11.5T120-400v-160q0-17 11.5-28.5T160-600h120l132-132q19-19 43.5-8.5T480-703v446q0 27-24.5 37.5T412-228L280-360Zm380-120q0 42-19 79.5T591-339q-10 6-20.5.5T560-356v-250q0-12 10.5-17.5t20.5.5q31 25 50 63t19 80Z",
+  volume_off: "M671-177q-11 7-22 13t-23 11q-15 7-30.5 0T574-176q-6-15 1.5-29.5T598-227q7-3 13-6.5t12-7.5L480-368v111q0 27-24.5 37.5T412-228L280-360H160q-17 0-28.5-11.5T120-400v-160q0-17 11.5-28.5T160-600h88L84-764q-11-11-11-28t11-28q11-11 28-11t28 11l680 680q11 11 11 28t-11 28q-11 11-28 11t-28-11l-93-93Zm89-304q0-83-44-151.5T598-735q-15-7-22-21.5t-2-29.5q6-16 21.5-23t31.5 0q97 43 155 131t58 197q0 33-6 65.5T817-353q-8 22-24.5 27.5t-30.5.5q-14-5-22.5-18t-.5-30q11-26 16-52.5t5-55.5ZM591-623q33 21 51 63t18 80v10q0 5-1 10-2 13-14 17t-22-6l-51-51q-6-6-9-13.5t-3-15.5v-77q0-12 10.5-17.5t20.5.5Zm-201-59q-6-6-6-14t6-14l22-22q19-19 43.5-8.5T480-703v63q0 14-12 19t-22-5l-56-56Z",
+  more_vert: "M480-160q-33 0-56.5-23.5T400-240q0-33 23.5-56.5T480-320q33 0 56.5 23.5T560-240q0 33-23.5 56.5T480-160Zm0-240q-33 0-56.5-23.5T400-480q0-33 23.5-56.5T480-560q33 0 56.5 23.5T560-480q0 33-23.5 56.5T480-400Zm0-240q-33 0-56.5-23.5T400-720q0-33 23.5-56.5T480-800q33 0 56.5 23.5T560-720q0 33-23.5 56.5T480-640Z",
   swap_horiz: "m233-320 75 75q11 11 11 27.5T308-189q-12 12-28.5 12T251-189L108-332q-6-6-8.5-13T97-360q0-8 2.5-15t8.5-13l144-144q12-12 28-11.5t28 12.5q11 12 11.5 28T308-475l-75 75h247q17 0 28.5 11.5T520-360q0 17-11.5 28.5T480-320H233Zm494-240H480q-17 0-28.5-11.5T440-600q0-17 11.5-28.5T480-640h247l-75-75q-11-11-11-27.5t11-28.5q12-12 28.5-12t28.5 12l143 143q6 6 8.5 13t2.5 15q0 8-2.5 15t-8.5 13L708-428q-12 12-28 11.5T652-429q-11-12-11.5-28t11.5-28l75-75Z",
   add: "M440-440H240q-17 0-28.5-11.5T200-480q0-17 11.5-28.5T240-520h200v-200q0-17 11.5-28.5T480-760q17 0 28.5 11.5T520-720v200h200q17 0 28.5 11.5T760-480q0 17-11.5 28.5T720-440H520v200q0 17-11.5 28.5T480-200q-17 0-28.5-11.5T440-240v-200Z",
   add_photo_alternate: "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h320q17 0 28.5 11.5T560-800q0 17-11.5 28.5T520-760H200v560h560v-320q0-17 11.5-28.5T800-560q17 0 28.5 11.5T840-520v320q0 33-23.5 56.5T760-120H200Zm480-560h-40q-17 0-28.5-11.5T600-720q0-17 11.5-28.5T640-760h40v-40q0-17 11.5-28.5T720-840q17 0 28.5 11.5T760-800v40h40q17 0 28.5 11.5T840-720q0 17-11.5 28.5T800-680h-40v40q0 17-11.5 28.5T720-600q-17 0-28.5-11.5T680-640v-40ZM450-320l-74-99q-6-8-16-8t-16 8l-80 107q-8 10-2 21t18 11h400q12 0 18-11t-2-21L586-459q-6-8-16-8t-16 8L450-320Zm30-160Z",
@@ -12637,7 +12669,7 @@ function stGrokVideo(g, ver, motion, refs){
     var body = {model: m.id, prompt: prompt, duration: dur};
     if (ext) body.video = {url: ver.vids[0]};
     else {
-      body.resolution = "720p";
+      body.resolution = "720p"; body.generate_audio = !(S.stGv && S.stGv.snd === false);
       if (g) body.image = {url: ver.src}; else body.aspect_ratio = sh[0];
       if (refs.length) body.reference_images = refs.map(function(u){ return {url: u}; });
     }
@@ -12990,65 +13022,125 @@ function stDeleteV(g, v){
   stRefresh(g.id);
   toast(whole ? "Deleted" : "Version deleted", 7000, "Undo", function(){ g.vs = vsWas; g.cur = curWas; S.studio = was; save(); stRefresh(g.id); });
 }
-function stOpen(gid){
+/* a swipe on the opened item: sideways steps through its versions, up and down through the items in the feed */
+function onSwipeXY(el, cb){
+  var x0 = null, y0 = 0;
+  el.addEventListener("touchstart", function(e){
+    if (e.touches.length !== 1) { x0 = null; return; }
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY;
+  }, {passive: true});
+  el.addEventListener("touchend", function(e){
+    if (x0 === null) return;
+    var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0; x0 = null;
+    if (Math.abs(dx) > 36 && Math.abs(dx) > 1.4 * Math.abs(dy)) { SWIPED = Date.now(); cb("x", dx < 0 ? 1 : -1); }
+    else if (Math.abs(dy) > 48 && Math.abs(dy) > 1.4 * Math.abs(dx)) { SWIPED = Date.now(); cb("y", dy < 0 ? 1 : -1); }
+  }, {passive: true});
+  el.addEventListener("touchcancel", function(){ x0 = null; }, {passive: true});
+}
+/* the same thing asked again: words alone make a new tile, anything made from a version is made again from that version */
+function stRedoable(g, v){
+  if (!v.p && v.how !== "video" && v.how !== "extend") return false;
+  if (v.how === "made" || (v.how === "video" && !v.from)) return !!v.p;
+  return (v.how === "edit" || v.how === "video" || v.how === "extend") && g.vs.some(function(x){ return x.id === v.from; });
+}
+function stRedo(g, v){
+  var svc = v.by === "g" ? "g" : "v", par = g.vs.filter(function(x){ return x.id === v.from; })[0];
+  if (stNeedKey(svc)) return;
+  if (par && v.how === "edit") { stEditRun(g, par, v.p, svc); return; }
+  if (par) { stVideoRun(g, par, v.p, svc); return; }
+  var f = stForm(); f.mode = v.how === "video" ? "vid" : "img"; S.stSvcM = svc; save(); stOpts();
+  stClose(); $("st-text").value = v.p; stMake();
+}
+function stOpen(gid, dir){
   var g = stGroup(gid); if (!g) return;
   var prev = STU.det && STU.det.gid === gid ? STU.det : null, keep = "";
   if (prev) try { keep = prev.el.querySelector("#sd-text").value || ""; } catch (e) {}
   stClose();
-  var list = stSorted(), at = list.indexOf(g), v = stV(g), isV = stIsVid(v), jobs = stJobsOf(gid), job = jobs[0];
-  var mode = isV ? "ext" : (prev && prev.mode !== "ext" ? prev.mode : (S.stMode === "vid" ? "vid" : "edit"));
+  var list = stSorted(), at = list.indexOf(g), v = stV(g), vi = g.vs.indexOf(v), isV = stIsVid(v), jobs = stJobsOf(gid), job = jobs[0];
+  var mode = isV ? "ext" : (prev && !prev.isV ? prev.mode : "edit");
   var how = ({made: "Made", edit: "Edited", paint: "Painted", added: "Added", video: "Animated", extend: "Extended", frame: "Last frame"}[v.how] || "") +
     (v.by === "g" && v.how !== "paint" ? " with Grok" : v.by === "v" ? " with Venice" : "");
   var svc0 = prev && prev.isV === isV ? prev.svc : isV ? (v.vo && v.vo.g ? "g" : "v") : stSvc("use");
   var ov = document.createElement("div"); ov.className = "sdet";
-  function ib(a, icon, label){ return '<button class="sd-ib" data-a="' + a + '" aria-label="' + label + '">' + gi(icon, 22) + '</button>'; }
-  function tool(attr, icon, label){ return '<button ' + attr + '>' + gi(icon, 22) + '<span>' + label + '</span></button>'; }
-  ov.innerHTML = '<div class="sd-top">' + ib("x", "arrow_back", "Back") +
-      '<span class="sd-t">' + (isV ? "Video" + (v.len ? " \u00b7 " + v.len + " seconds" : "") : "Picture") +
-        '<small>' + (g.vs.length > 1 ? "Version " + (g.vs.indexOf(v) + 1) + " of " + g.vs.length : (at + 1) + " of " + list.length) + '</small></span>' +
-      ib("save", "download", "Save to your phone") + ib("del", "delete", "Delete") + ib("more", "more_horiz", "More") + '</div>' +
-    '<div class="sd-media"></div>' +
-    ((g.vs.length > 1 || jobs.length) ? '<div class="sd-strip">' + g.vs.map(function(x, i){
-        return '<button class="sd-th' + (x === v ? " on" : "") + '" data-v="' + i + '">' + (x.src ? '<img src="' + x.src + '" alt="">' : "") + (stIsVid(x) ? '<i>' + gi("play_arrow", 16) + '</i>' : "") + '</button>'; }).join("") +
-        jobs.map(function(){ return '<span class="sd-th sd-thp"><i class="sd-spin"></i></span>'; }).join("") + '</div>' : "") +
-    (v.p || how ? '<div class="sd-cap"><b>' + how + '</b>' + esc(clip(v.p || "", 240)) + '</div>' : "") +
-    '<div class="sd-low">' +
-      '<div class="sd-tools">' + (isV
-        ? tool('class="on" data-m="ext"', "fast_forward", "Extend") + tool('data-a="frame"', "image", "Last frame")
-        : tool('data-m="edit"', "auto_fix_high", "Edit") + tool('data-a="paint"', "brush", "Paint") + tool('data-m="vid"', "movie", "Animate")) + '</div>' +
-      (job ? '<div class="sd-stat" data-job="' + esc(job.id) + '"><i class="sd-spin"></i><span></span><button class="sd-ib" data-a="stop" aria-label="Stop">' + gi("stop", 20) + '</button></div>' : "") +
-      '<div class="sd-chips"><button class="stchip" data-a="svc" id="sd-svc">' + gi("swap_horiz", 16) + '<span></span></button>' +
-        '<button class="stchip" data-a="vset" id="sd-vset">' + gi("tune", 16) + '<span></span></button></div>' +
-      '<div class="st-row"><textarea id="sd-text" rows="1"></textarea><button class="st-round st-send" data-a="go" aria-label="Send">' + gi("arrow_upward", 22) + '</button></div></div>';
-  var media = ov.querySelector(".sd-media"), txt = ov.querySelector("#sd-text"), chipEl = ov.querySelector("#sd-vset");
+  function ib(a, icon, label, off){ return '<button class="sd-ib" data-a="' + a + '" aria-label="' + label + '"' + (off ? " disabled" : "") + '>' + gi(icon, 22) + '</button>'; }
+  ov.innerHTML = '<div class="sd-top">' + ib("x", "arrow_back", "Back") + '<span class="sd-t"></span>' + ib("del", "delete", "Delete") + '</div>' +
+    '<div class="sd-media' + (dir ? " sd-in-" + dir : "") + '"></div>' +
+    '<div class="sd-strip">' + g.vs.map(function(x, i){
+        return '<button class="sd-th' + (x === v ? " on" : "") + '" data-v="' + i + '" aria-label="Version ' + (i + 1) + '">' + (x.src ? '<img src="' + x.src + '" alt="">' : "") + (stIsVid(x) ? '<i>' + gi("play_arrow", 14) + '</i>' : "") + '</button>'; }).join("") +
+        jobs.map(function(){ return '<span class="sd-th sd-thp"><i class="sd-spin"></i></span>'; }).join("") + '</div>' +
+    '<div class="sd-row">' +
+      (isV ? '<button class="sd-pill" data-a="mode">' + gi("fast_forward", 20) + 'Extend</button>'
+           : '<button class="sd-pill" data-a="mode">' + gi("play_arrow", 20) + 'Video</button>') +
+      '<span class="sd-grp">' + (isV ? ib("frame", "image", "Its last frame as a picture") : ib("paint", "brush", "Paint over a part")) +
+        ib("redo", "refresh", "Make it again", !stRedoable(g, v)) + ib("save", "download", "Save to your phone") +
+        ib("ref", "add_photo_alternate", "Use it as a reference for Grok", !v.src) + '</span>' +
+      ib("more", "more_vert", "More") + '</div>' +
+    '<div class="sd-vrow" id="sd-vset"></div>' +
+    '<div class="sd-card">' +
+      (job ? '<div class="sd-stat" data-job="' + esc(job.id) + '"><i class="sd-spin"></i><span></span><button class="sd-ib" data-a="stop" aria-label="Stop">' + gi("stop", 18) + '</button></div>'
+           : '<div class="sd-cap"><span>' + (v.p ? esc(clip(v.p, 200)) : esc(how || (isV ? "Video" : "Picture"))) + '</span></div>') +
+      '<div class="sd-in"><textarea id="sd-text" rows="1"></textarea>' +
+        '<div class="sd-inrow"><button class="sd-ib sd-vonly" data-a="ref" aria-label="Use it as a reference for Grok">' + gi("add_photo_alternate", 20) + '</button>' +
+          (isV ? "" : '<span class="stseg sd-vonly"><button data-a="pic" aria-label="Edit the picture">' + gi("image", 18) + '</button><button class="on" aria-label="Make a video">' + gi("videocam", 18) + '</button></span>') +
+          '<button class="sd-svc" data-a="svc" id="sd-svc">' + gi("swap_horiz", 16) + '<span></span></button>' +
+          '<button class="st-round st-send" data-a="go" aria-label="Send">' + gi("arrow_upward", 22) + '</button></div></div></div>';
+  var media = ov.querySelector(".sd-media"), txt = ov.querySelector("#sd-text"), vrow = ov.querySelector("#sd-vset");
   if (isV) seqVideo(media, v.vids, v.src);
-  else { var im = document.createElement("img"); im.src = v.src; im.onclick = function(){ openViewer(v.src); }; media.appendChild(im); }
+  else { var im = document.createElement("img"); im.src = v.src; im.onclick = function(){ if (Date.now() - SWIPED > 350) openViewer(v.src); }; media.appendChild(im); }
   txt.value = keep;
-  var det = {el: ov, gid: gid, mode: mode, svc: svc0, isV: isV};
-  function vkind(){ return det.mode === "ext" ? "ext" : "i2v"; }
+  /* video mode: the versions and the action row give way to the video's settings, and the box asks for the motion */
+  var det = {el: ov, gid: gid, mode: mode, svc: svc0, isV: isV, vm: !!(prev && prev.isV === isV && prev.vm)};
+  if (!isV) det.mode = det.vm ? "vid" : "edit";
+  function vkind(){ return isV ? "ext" : "i2v"; }
   function chip(){
-    ov.querySelector("#sd-svc span").textContent = "With " + stSvcName(det.svc);
-    if (det.mode === "edit") { chipEl.style.display = "none"; return; }
-    var st = stVset(vkind(), v, det.svc); if (det.svc === "g") stQuote(st.m.id, st.v.d, st.v.r, function(){});
-    chipEl.style.display = ""; chipEl.querySelector("span").textContent = stVidLabel(st).replace(/^[^\u00b7]*\u00b7 /, "");
+    ov.querySelector("#sd-svc span").textContent = stSvcName(det.svc);
+    vrow.style.display = det.vm ? "" : "none";
+    if (!det.vm) return;
+    var kind = vkind(), grok = det.svc === "g", st = stVset(kind, v, det.svc), m = st.m, sv = st.v;
+    var models = grok ? (kind === "ext" ? [] : STU_GV) : (kind === "i2v" ? VVID_MODELS : []);
+    if (grok) stQuote(m.id, sv.d, sv.r, function(){});
+    var q = STU.quotes[m.id + "|" + sv.d + "|" + sv.r], snd = !(S.stGv && S.stGv.snd === false);
+    vrow.innerHTML = '<span class="stseg">' + m.r.map(function(r){ return '<button data-k="r" data-val="' + r + '"' + (r === sv.r ? ' class="on"' : "") + (kind === "ext" && !grok ? " disabled" : "") + '>' + r + '</button>'; }).join("") + '</span>' +
+      '<button class="sd-opt" data-k="d">' + esc(sv.d) + '</button>' +
+      (models.length ? '<button class="sd-opt" data-k="m">' + esc(m.n) + '</button>' : "") +
+      (grok && kind !== "ext" ? '<button class="sd-opt" data-k="s">' + gi(snd ? "volume_up" : "volume_off", 18) + (snd ? "On" : "Off") + '</button>' : "") +
+      (q ? '<span class="sd-price">' + vusd(q) + '</span>' : "");
+    vrow.querySelectorAll("[data-k]").forEach(function(b){
+      b.onclick = function(){
+        var k = b.dataset.k;
+        if (k === "r") sv.r = b.dataset.val;
+        else if (k === "d") { var nd = m.d[(m.d.indexOf(sv.d) + 1) % m.d.length]; if (kind === "ext") S[grok ? "stExtG" : "stExtD"] = nd; else sv.d = nd; }
+        else if (k === "m") sv.m = models[(models.indexOf(m) + 1) % models.length].id;
+        else if (k === "s") stGvid().v.snd = !snd;
+        save(); paintMode();
+      };
+    });
   }
   det.chip = chip;
   function paintMode(){
-    ov.querySelectorAll("[data-m]").forEach(function(b){ b.classList.toggle("on", b.dataset.m === det.mode); });
-    txt.placeholder = det.mode === "edit" ? "What should change" : det.mode === "vid" ? "What moves" : "What happens next";
+    ov.classList.toggle("sd-vm", det.vm);
+    ov.querySelector('[data-a="x"]').innerHTML = gi(det.vm ? "close" : "arrow_back", 22);
+    txt.placeholder = !det.vm ? (isV ? "Extend video" : "Edit image") : isV ? "Extend video with prompt" : "Animate photo with prompt";
     chip();
-    if (det.mode !== "edit" && det.svc !== "g" && veniceReady()) { var st = stVset(vkind(), v, "v"); stQuote(st.m.id, st.v.d, st.v.r, function(){ if (STU.det === det) chip(); }); }
+    if (det.vm && det.svc !== "g" && veniceReady()) { var st = stVset(vkind(), v, "v"), k = st.m.id + "|" + st.v.d + "|" + st.v.r; if (!(k in STU.quotes)) stQuote(st.m.id, st.v.d, st.v.r, function(){ if (STU.det === det) chip(); }); }
   }
-  ov.querySelectorAll("[data-m]").forEach(function(b){ b.onclick = function(){ det.mode = b.dataset.m; if (det.mode !== "ext") S.stMode = det.mode; paintMode(); txt.focus(); }; });
-  ov.querySelectorAll("[data-v]").forEach(function(b){ b.onclick = function(){ g.cur = +b.dataset.v; save(); stRefresh(gid); }; });
+  function setVm(on){ det.vm = on; if (!isV) det.mode = on ? "vid" : "edit"; paintMode(); }
+  function step(axis, d){
+    if (axis === "x") { var n = vi + d; if (n < 0 || n >= g.vs.length) return; g.cur = n; save(); renderLab(); stOpen(gid, d > 0 ? "l" : "r"); }
+    else { var o = list[at + d]; if (o) stOpen(o.id, d > 0 ? "u" : "d"); }
+  }
+  ov.querySelectorAll("[data-v]").forEach(function(b){ b.onclick = function(){ var n = +b.dataset.v; if (n !== vi) step("x", n - vi); }; });
   txt.oninput = function(){ stGrow(txt); };
   ov.querySelectorAll("[data-a]").forEach(function(b){
     b.onclick = function(){
       var a = b.dataset.a;
-      if (a === "x") { stClose(); return; }
-      if (a === "vset") { stVidSheet(vkind(), v, det.svc); return; }
+      if (a === "x") { if (det.vm) setVm(false); else stClose(); return; }
+      if (a === "mode") { setVm(true); return; }
+      if (a === "pic") { setVm(false); return; }
       if (a === "svc") { det.svc = det.svc === "g" ? "v" : "g"; if (!isV) { S.stSvcU = det.svc; save(); } paintMode(); return; }
       if (a === "stop") { stStop(job.id); return; }
+      if (a === "redo") { stRedo(g, v); return; }
+      if (a === "ref") { if (stRefAdd(v.src)) toast("Added as a reference for Grok", 6000, "Go to the box", function(){ stClose(); $("st-text").focus(); }); return; }
       if (a === "save") {
         if (isV && v.vids.length > 1) { v.vids.forEach(function(x, i){ setTimeout(function(){ saveMediaToPhone(x, "studio"); }, i * 900); }); toast("Saving its " + v.vids.length + " clips to your phone"); }
         else saveMediaToPhone(isV ? v.vids[0] : v.src, "studio");
@@ -13063,7 +13155,7 @@ function stOpen(gid){
       }
       if (a === "paint") {
         if (stNeedKey()) return;
-        openInpaint({who: "them", img: v.src, ts: v.ts}, null, function(res){ stAddV(g, {src: res, p: "", how: "paint", from: v.id}); }, {clear: stCleared});
+        openInpaint({who: "them", img: v.src, ts: v.ts}, null, function(res){ stAddV(g, {src: res, p: "", how: "paint", from: v.id, by: "v"}); }, {clear: stCleared});
         return;
       }
       if (a === "go") {
@@ -13071,11 +13163,13 @@ function stOpen(gid){
         if (stNeedKey(det.svc)) return;
         if (det.mode === "edit" && !t) { toast("Say what should change first"); txt.focus(); return; }
         txt.value = ""; try { txt.blur(); } catch (e) {}
-        if (det.mode === "edit") stEditRun(g, v, t, det.svc); else stVideoRun(g, v, t, det.svc);
+        var m0 = det.mode; det.vm = false;
+        if (m0 === "edit") stEditRun(g, v, t, det.svc); else stVideoRun(g, v, t, det.svc);
       }
     };
   });
-  onSwipeX(media, function(d){ var n = list[at + d]; if (n) stOpen(n.id); });
+  onSwipeXY(media, function(axis, d){ if (!det.vm) step(axis, d); });
+  det.step = step;
   document.body.appendChild(ov);
   STU.det = det;
   paintMode(); stGrow(txt); stTick();
@@ -13083,11 +13177,10 @@ function stOpen(gid){
 }
 function stMoreSheet(g, v){
   var sh = $("asheet"), isV = stIsVid(v);
-  sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc(clip(v.p || (isV ? "Video" : "Picture"), 160)) + '</div>' +
-    (v.p && (v.how === "made" || (v.how === "video" && !v.from)) ? stRow("again", "refresh", "Make it again", "same words, a new tile") : "") +
+  var how = ({made: "Made", edit: "Edited", paint: "Painted", added: "Added", video: "Animated", extend: "Extended", frame: "Last frame"}[v.how] || "") + (v.by ? " with " + stSvcName(v.by) : "");
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc((isV ? "Video" + (v.len ? " \u00b7 " + v.len + " s" : "") : "Picture") + " \u00b7 version " + (g.vs.indexOf(v) + 1) + " of " + g.vs.length + (how ? " \u00b7 " + how : "")) + '</div>' +
     (v.p ? stRow("use", "content_copy", "Put its words in the box") : "") +
     (isV && v.vids.length > 1 ? stRow("join", "movie", "Join its " + v.vids.length + " clips into one video") : "") +
-    (v.src ? stRow("ref", "add_photo_alternate", "Use it as a reference for Grok") : "") +
     (!isV && (S.chars || []).length ? stRow("to", "person_add", "Add it to a character\u2019s photos") : "") +
     (g.vs.length > 1 ? stRow("all", "delete_sweep", "Delete all " + g.vs.length + " versions", "", "danger") : "");
   if (!sh.querySelector("[data-op]")) { toast("Nothing more to do with this one"); return; }
