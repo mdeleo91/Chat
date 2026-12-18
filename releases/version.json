@@ -1,6 +1,6 @@
 {
-  "versionCode": 431,
-  "versionName": "1.0.116",
+  "versionCode": 432,
+  "versionName": "1.0.117",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "The app's card in the recent-apps list is blank. Screenshots still work."
+  "notes": "Studio: make and edit with Grok as well as Venice, on the same item. Grok reference pictures. Grok extends a video as one file."
 }
