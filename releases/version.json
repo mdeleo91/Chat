@@ -1,6 +1,6 @@
 {
-  "versionCode": 434,
-  "versionName": "1.0.119",
+  "versionCode": 435,
+  "versionName": "1.0.120",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Studio main page: dark full-width mosaic, floating close, search, filter and Select for several at once."
+  "notes": "Studio: buttons restyled. Floating search bar and filter button at the bottom of the grid."
 }

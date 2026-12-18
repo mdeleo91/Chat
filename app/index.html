@@ -1141,16 +1141,22 @@ div.vpick{justify-content:center}
   .as-btn.danger .gi{color:var(--danger)}
   .lact .gi{width:16px;height:16px}
   #v-lab{--surface:#0b0b0c;--card:#1c1c1e;--card2:#161618;--ink:#fff;--mist:rgba(255,255,255,.55);--line:rgba(255,255,255,.1);background:#0b0b0c;color:#fff}
-  .st-top{position:absolute;top:0;left:0;right:0;z-index:3;display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 18px;
-    background:linear-gradient(#0b0b0c 0,rgba(11,11,12,.85) 55%,transparent);pointer-events:none}
-  .st-top>*{pointer-events:auto}
-  .st-top .sd-ib,.st-top .sd-pill{background:rgba(38,38,40,.92)}
-  .st-top .sd-ib.on,.st-top .sd-pill.on{background:#fff;color:#000}
-  .st-top .sd-pill{padding:0 18px}
-  .st-count{flex:1;min-width:0;font-size:13px;color:rgba(255,255,255,.6);padding-left:4px}
-  .st-find{flex:1;min-width:0;display:flex;height:44px;border-radius:999px;background:rgba(38,38,40,.92);border:1px solid rgba(255,255,255,.08);padding:0 16px}
-  .st-find input{flex:1;min-width:0;background:none;border:none;outline:none;color:#fff;font:inherit;font-size:15px}
-  #v-lab #lab-body{padding-top:calc(66px + env(safe-area-inset-top));padding-bottom:6px}
+  .st-top{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 10px 10px;background:#0b0b0c}
+  .st-top .sd-ib{width:40px;height:40px;background:#1b1b1d;border:1px solid rgba(255,255,255,.1)}
+  .st-top .sd-pill{height:42px;padding:0 17px;background:#1b1b1d;border:1px solid rgba(255,255,255,.1);font-size:16px;font-weight:600;letter-spacing:.1px}
+  .st-top .sd-pill.on{background:#fff;color:#000}
+  .st-count{flex:1;min-width:0;text-align:center;font-size:13px;color:rgba(255,255,255,.55)}
+  .st-float{position:relative;height:0;z-index:3}
+  .st-floatin{position:absolute;left:14px;right:14px;bottom:10px;display:flex;align-items:center;gap:8px}
+  .st-find{flex:1;min-width:0;display:flex;align-items:center;gap:12px;height:50px;border-radius:25px;padding:0 16px;color:rgba(255,255,255,.6);
+    background:rgba(40,40,43,.86);-webkit-backdrop-filter:blur(22px) saturate(1.4);backdrop-filter:blur(22px) saturate(1.4);border:1px solid rgba(255,255,255,.09);box-shadow:0 8px 28px rgba(0,0,0,.55)}
+  .st-find input{flex:1;min-width:0;background:none;border:none;outline:none;color:#fff;font:inherit;font-size:17px;-webkit-appearance:none;appearance:none}
+  .st-find input::placeholder{color:rgba(255,255,255,.5)}
+  .st-find input::-webkit-search-cancel-button{-webkit-appearance:none}
+  .st-fbtn{flex:none;width:50px;height:50px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;color:#fff;
+    background:rgba(40,40,43,.86);-webkit-backdrop-filter:blur(22px) saturate(1.4);backdrop-filter:blur(22px) saturate(1.4);border:1px solid rgba(255,255,255,.09);box-shadow:0 8px 28px rgba(0,0,0,.55)}
+  .st-fbtn.on{background:#fff;color:#000}
+  #v-lab #lab-body{padding-top:0;padding-bottom:76px}
   .stgrid{display:flex;gap:2px;padding:0 0 8px;align-items:flex-start}
   .stcol{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
   .stgrid figure{margin:0;position:relative;border-radius:3px;overflow:hidden;background:var(--card);cursor:pointer}
@@ -1192,7 +1198,7 @@ div.vpick{justify-content:center}
   .st-send{background:var(--acc);color:#fff}
   .sdet{position:fixed;inset:0;z-index:55;background:#0b0b0c;color:#fff;display:flex;flex-direction:column}
   .sd-top{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px}
-  .sd-ib{flex:none;width:44px;height:44px;border:1px solid rgba(255,255,255,.08);border-radius:50%;background:rgba(255,255,255,.08);color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
+  .sd-ib{flex:none;width:40px;height:40px;border:1px solid rgba(255,255,255,.1);border-radius:50%;background:#1b1b1d;color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
   .sd-ib:disabled{opacity:.3}
   .sd-t{flex:1}
   .sd-media{flex:1;min-height:0;margin:0 8px;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;touch-action:none}
@@ -1211,10 +1217,10 @@ div.vpick{justify-content:center}
   .sd-th.sd-thp{opacity:1}
   .sd-th.sd-thp>i{position:static;background:none;width:14px;height:14px}
   .sd-row{display:flex;align-items:center;gap:8px;padding:12px 10px 0}
-  .sd-pill{flex:none;display:flex;align-items:center;gap:6px;height:44px;padding:0 18px 0 13px;border:1px solid rgba(255,255,255,.08);border-radius:999px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:15px;font-weight:700}
+  .sd-pill{flex:none;display:flex;align-items:center;gap:6px;height:42px;padding:0 18px 0 13px;border:1px solid rgba(255,255,255,.1);border-radius:999px;background:#1b1b1d;color:#fff;font:inherit;font-size:16px;font-weight:600}
   .sd-pill.on{background:#fff;color:#000}
-  .sd-grp{margin-left:auto;display:flex;align-items:center;height:44px;padding:0 4px;border:1px solid rgba(255,255,255,.08);border-radius:999px;background:rgba(255,255,255,.08)}
-  .sd-grp .sd-ib{border:none;background:none;width:42px;height:42px}
+  .sd-grp{margin-left:auto;display:flex;align-items:center;height:42px;padding:0 3px;border:1px solid rgba(255,255,255,.1);border-radius:999px;background:#1b1b1d}
+  .sd-grp .sd-ib{border:none;background:none;width:40px;height:40px}
   .sd-vrow{display:flex;align-items:center;gap:8px;padding:12px 10px 0;overflow-x:auto;scrollbar-width:none}
   .sd-vrow .stseg{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.08);padding:3px}
   .sd-vrow .stseg button{color:#fff;font-size:15px;font-weight:600;padding:7px 14px}
@@ -1614,12 +1620,13 @@ div.vpick{justify-content:center}
     <div class="st-top">
       <button class="sd-ib" id="lab-back" aria-label="Close"></button>
       <span class="st-count" id="lab-stat"></span>
-      <label class="st-find" id="st-find" style="display:none"><input id="st-q" type="search" placeholder="Search" autocomplete="off"></label>
-      <button class="sd-ib" id="st-findb" aria-label="Search"></button>
-      <button class="sd-ib" id="st-filt" aria-label="Filter"></button>
       <button class="sd-pill" id="st-sel">Select</button>
     </div>
     <div id="lab-body"></div>
+    <div class="st-float"><div class="st-floatin">
+      <label class="st-find" id="st-find"><span id="st-fi"></span><input id="st-q" type="search" placeholder="Search" autocomplete="off"></label>
+      <button class="st-fbtn" id="st-filt" aria-label="Filter"></button>
+    </div></div>
     <div class="stbar" id="st-selbar" style="display:none">
       <div class="st-selrow"><span id="st-seln"></span>
         <button class="sd-ib" data-s="ref" aria-label="Use as references for Grok"></button>
@@ -11988,6 +11995,9 @@ var STU_GATE = "You screen instructions for a picture and video maker in an adul
   "or cartoon style is OK. When the instruction says nothing about age, the answer is OK.\n\nThe instruction:\n\"\"\"\n";
 /* Google's Material Symbols (rounded), drawn as SVG so every button here has a real icon */
 var GI = {
+  close_thin: "M480-437.85 277.08-234.92q-8.31 8.3-20.89 8.5-12.57.19-21.27-8.5-8.69-8.7-8.69-21.08 0-12.38 8.69-21.08L437.85-480 234.92-682.92q-8.3-8.31-8.5-20.89-.19-12.57 8.5-21.27 8.7-8.69 21.08-8.69 12.38 0 21.08 8.69L480-522.15l202.92-202.93q8.31-8.3 20.89-8.5 12.57-.19 21.27 8.5 8.69 8.7 8.69 21.08 0 12.38-8.69 21.08L522.15-480l202.93 202.92q8.3 8.31 8.5 20.89.19 12.57-8.5 21.27-8.7 8.69-21.08 8.69-12.38 0-21.08-8.69L480-437.85Z",
+  search_thin: "M380.77-335.39q-102.46 0-173.54-71.07-71.07-71.08-71.07-173.54t71.07-173.54q71.08-71.07 173.54-71.07t173.54 71.07q71.07 71.08 71.07 173.54 0 42.85-14.38 81.85-14.39 39-38.39 67.84l230.16 230.16q8.31 8.3 8.5 20.88.19 12.58-8.5 21.27t-21.08 8.69q-12.38 0-21.07-8.69L530.46-388.16q-30 24.77-69 38.77-39 14-80.69 14Zm0-59.99q77.31 0 130.96-53.66 53.66-53.65 53.66-130.96t-53.66-130.96q-53.65-53.66-130.96-53.66t-130.96 53.66Q196.15-657.31 196.15-580t53.66 130.96q53.65 53.66 130.96 53.66Z",
+  filter_list_thin: "M441.15-260q-12.75 0-21.37-8.63-8.63-8.63-8.63-21.38 0-12.76 8.63-21.37 8.62-8.62 21.37-8.62h77.31q12.75 0 21.38 8.63 8.62 8.63 8.62 21.38 0 12.76-8.62 21.37-8.63 8.62-21.38 8.62h-77.31Zm-155-190q-12.75 0-21.37-8.63-8.62-8.63-8.62-21.38 0-12.76 8.62-21.37 8.62-8.62 21.37-8.62h387.31q12.75 0 21.38 8.63 8.62 8.63 8.62 21.38 0 12.76-8.62 21.37-8.63 8.62-21.38 8.62H286.15ZM170-640q-12.75 0-21.37-8.63-8.63-8.63-8.63-21.38 0-12.76 8.63-21.37Q157.25-700 170-700h620q12.75 0 21.37 8.63 8.63 8.63 8.63 21.38 0 12.76-8.63 21.37Q802.75-640 790-640H170Z",
   search: "M380-320q-109 0-184.5-75.5T120-580q0-109 75.5-184.5T380-840q109 0 184.5 75.5T640-580q0 44-14 83t-38 69l224 224q11 11 11 28t-11 28q-11 11-28 11t-28-11L532-372q-30 24-69 38t-83 14Zm0-80q75 0 127.5-52.5T560-580q0-75-52.5-127.5T380-760q-75 0-127.5 52.5T200-580q0 75 52.5 127.5T380-400Z",
   filter_list: "M440-240q-17 0-28.5-11.5T400-280q0-17 11.5-28.5T440-320h80q17 0 28.5 11.5T560-280q0 17-11.5 28.5T520-240h-80ZM280-440q-17 0-28.5-11.5T240-480q0-17 11.5-28.5T280-520h400q17 0 28.5 11.5T720-480q0 17-11.5 28.5T680-440H280ZM160-640q-17 0-28.5-11.5T120-680q0-17 11.5-28.5T160-720h640q17 0 28.5 11.5T840-680q0 17-11.5 28.5T800-640H160Z",
   check_circle: "m424-408-86-86q-11-11-28-11t-28 11q-11 11-11 28t11 28l114 114q12 12 28 12t28-12l226-226q11-11 11-28t-11-28q-11-11-28-11t-28 11L424-408Zm56 328q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z",
@@ -12857,7 +12867,7 @@ function stVideoRun(g, ver, motion, svc, refs){
 /* ---- the feed ---- */
 function openLab(){
   stMigrate();
-  $("lab-back").innerHTML = gi("close", 22); $("st-findb").innerHTML = gi("search", 22); $("st-filt").innerHTML = gi("filter_list", 22);
+  $("lab-back").innerHTML = gi("close_thin", 24); $("st-fi").innerHTML = gi("search_thin", 26); $("st-filt").innerHTML = gi("filter_list_thin", 26);
   $("st-selbar").querySelector('[data-s="ref"]').innerHTML = gi("add_photo_alternate", 22); $("st-selbar").querySelector('[data-s="save"]').innerHTML = gi("download", 22);
   $("st-selbar").querySelector('[data-s="del"]').innerHTML = gi("delete", 22);
   if (STU.sel) stSelSet(false);
@@ -21163,12 +21173,6 @@ $("lab-file").onchange = function(){ stAdd(this.files); };
 $("st-add").onclick = stAddSheet;
 $("st-sel").onclick = function(){ stSelSet(!STU.sel); };
 $("st-selbar").querySelectorAll("[data-s]").forEach(function(b){ b.onclick = function(){ stSelAct(b.dataset.s); }; });
-$("st-findb").onclick = function(){
-  var open = $("st-find").style.display === "none";
-  $("st-find").style.display = open ? "" : "none"; $("lab-stat").style.display = open ? "none" : "";
-  $("st-findb").innerHTML = gi(open ? "close" : "search", 22);
-  if (open) $("st-q").focus(); else { $("st-q").value = ""; STU.q = ""; renderLab(); }
-};
 $("st-q").oninput = function(){ STU.q = this.value; renderLab(); };
 $("st-filt").onclick = function(){
   var sh = $("asheet"), cur = STU.filt || "all";
