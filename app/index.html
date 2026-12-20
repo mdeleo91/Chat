@@ -1196,6 +1196,9 @@ div.vpick{justify-content:center}
   .st-round{flex:none;width:42px;height:42px;border:none;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:0}
   .st-add{background:var(--card);color:var(--ink)}
   .st-send{background:var(--acc);color:#fff}
+  .st-wand{background:var(--card);color:var(--ink)}
+  .st-wand.busy,.sd-wand.busy{animation:stwand 1s ease-in-out infinite;pointer-events:none}
+  @keyframes stwand{0%,100%{opacity:1}50%{opacity:.3}}
   .sdet{position:fixed;inset:0;z-index:55;background:#0b0b0c;color:#fff;display:flex;flex-direction:column}
   .sd-top{display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px}
   .sd-ib{flex:none;width:40px;height:40px;border:1px solid rgba(255,255,255,.1);border-radius:50%;background:#1b1b1d;color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
@@ -1638,6 +1641,7 @@ div.vpick{justify-content:center}
       <div class="st-refs" id="st-refs" style="display:none"></div>
       <div class="st-row"><button class="st-round st-add" id="st-add" aria-label="Add a picture"></button>
         <textarea id="st-text" rows="1" placeholder="Describe a picture"></textarea>
+        <button class="st-round st-wand" id="st-wand" aria-label="Write the prompt for me"></button>
         <button class="st-round st-send" id="st-go" aria-label="Make it"></button></div>
     </div>
     <input type="file" id="lab-file" accept="image/*" multiple hidden>
@@ -12194,17 +12198,64 @@ function veniceTraits(){
     .then(function(j){ STU.traits = (j && j.data && typeof j.data === "object" ? j.data : {}) || {}; return STU.traits; })
     .catch(function(){ return {}; });
 }
-function veniceAsk(parts, maxTok){
+function veniceAsk(parts, maxTok, o){
+  o = o || {};
   return veniceTraits().then(function(t){
-    var model = t.default_vision || "qwen-3-8-27b";
+    var model = o.text ? (t["default"] || "venice-uncensored") : (t.default_vision || "qwen-3-8-27b");
     return fetch(VENICE_API + "/chat/completions", {method: "POST", headers: veniceHeaders(),
-      body: JSON.stringify({model: model, messages: [{role: "user", content: parts}], max_tokens: maxTok || 300, temperature: 0})})
+      body: JSON.stringify({model: model, messages: [{role: "user", content: parts}], max_tokens: maxTok || 300, temperature: o.temp || 0})})
       .then(function(r){ return r.text().then(function(tx){
-        if (!r.ok) throw new Error(veniceWhy(r.status, tx, "the check"));
+        if (!r.ok) throw new Error(veniceWhy(r.status, tx, o.what || "the check"));
         var j = JSON.parse(tx), c = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
         if (Array.isArray(c)) c = c.map(function(x){ return (x && x.text) || ""; }).join(" ");
         return String(c || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
       }); });
+  });
+}
+/* the prompt writer: turns a few rough words into the kind of prompt the model follows best. What it writes lands in the
+   box for the user to read, and goes through the same checks as typed words when it is sent. */
+var STU_WRITE = {
+  pic: "a still picture made from words alone. Say who or what is in it, their look and clothing, the pose, the place, the light, the framing and how close the camera is, then the medium or art style. 50 to 90 words.",
+  edit: "a change to the attached picture, carried out by an editing model. Write one instruction: exactly what changes and how it looks afterwards, then that everything else (the person, face, pose, framing, background, light and style) stays as it is. Under 60 words.",
+  anim: "a video that starts from the attached picture as its first frame. The model already sees the picture, so do not describe what it shows. Write only what happens: who moves and how, in the order it happens, at what pace, and what the camera does (say the camera stays still unless they asked for it to move). One continuous action that fits in %D. Point to people by where they are in the frame, such as the woman on the left. 40 to 80 words.",
+  vid: "a video made from words alone. Say who or what and where, then what happens in the order it happens, the pace, how close the camera is and whether it moves, the light and the look. One continuous shot that fits in %D. 60 to 100 words.",
+  ext: "the next part of an existing video, carrying on the same shot from its last frame. Write only what happens next, in order, at what pace, and what the camera does. Do not restart or re-describe the scene. It must fit in %D. 40 to 80 words."
+};
+function stWrite(kind, words, img, dur){
+  words = String(words || "").replace(/\s+/g, " ").trim();
+  if (!veniceReady()) return Promise.reject(new Error("Writing a prompt uses Venice: add a Venice key under Settings"));
+  var hit = minorHit(words); if (hit) return Promise.reject(new Error(hit));
+  var ask = "You write prompts for an AI image and video model. Turn the user\u2019s rough words into one clear prompt for " +
+    STU_WRITE[kind].replace("%D", dur ? "about " + parseInt(dur, 10) + " seconds" : "a few seconds") +
+    "\nRules: keep everything the user asked for, and add nothing they did not ask for beyond ordinary visual detail. Plain present-tense sentences, concrete and literal. No lists, no quotation marks, no headings, no \u201cno this, no that\u201d. " +
+    "Call adults women or men, and never add any word about youth. If the words or the picture involve anyone who is or looks under 18, reply with the single word MINOR. Reply with the prompt only." +
+    "\nThe user\u2019s words: \"\"\"" + (words || "(none given: suggest something natural for this picture)") + "\"\"\"";
+  var pic = img && /^data:image\//.test(img) ? stScaled(img, 1024, 0.85) : Promise.resolve("");
+  return pic.then(function(small){
+    var parts = [{type: "text", text: ask}]; if (small) parts.push({type: "image_url", image_url: {url: small}});
+    return veniceAsk(parts, 450, {text: !small, temp: 0.4, what: "the prompt writer"});
+  }).then(function(t){
+    t = String(t || "").replace(/^\s*(prompt|here(?:\u2019|')s[^:]*)\s*:\s*/i, "").replace(/^["\u201c]+|["\u201d]+$/g, "").replace(/\s+/g, " ").trim();
+    if (/^\W*MINOR\b/i.test(t)) throw new Error("it could involve someone under 18");
+    if (!t || /^(i\s*(can(?:no|\u2019|')?t|won(?:\u2019|')t|am unable)|i(?:\u2019|')m (sorry|unable)|sorry\b)/i.test(t)) throw new Error("Venice\u2019s text model would not write this one");
+    spendAdd("vask", 1);
+    return t.slice(0, 1300);
+  });
+}
+function stWriteBtn(btn, ta, kind, img, dur){
+  if (btn.classList.contains("busy")) return;
+  var was = String(ta.value || "");
+  if (!was.trim() && !img) { toast("Type a few words first, then tap this to turn them into a full prompt"); ta.focus(); return; }
+  btn.classList.add("busy");
+  stWrite(kind, was, img, dur).then(function(t){
+    btn.classList.remove("busy");
+    if (String(ta.value || "") !== was) return;        // they typed on: leave their words alone
+    ta.value = t; stGrow(ta); try { ta.dispatchEvent(new Event("input")); } catch (e) {}
+    L("img", "studio: prompt written from \u201c" + clip(was, 120) + "\u201d \u2192 " + t, true, 1500);
+    toast("Prompt written \u2014 read it, change it, then send", 7000, "Undo", function(){ ta.value = was; stGrow(ta); try { ta.dispatchEvent(new Event("input")); } catch (e) {} });
+  }, function(e){
+    btn.classList.remove("busy");
+    toast("Prompt not written \u2014 " + String((e && e.message) || e).slice(0, 200), 7000);
   });
 }
 function stVerdict(t, what){
@@ -12871,7 +12922,7 @@ function openLab(){
   $("st-selbar").querySelector('[data-s="ref"]').innerHTML = gi("add_photo_alternate", 22); $("st-selbar").querySelector('[data-s="save"]').innerHTML = gi("download", 22);
   $("st-selbar").querySelector('[data-s="del"]').innerHTML = gi("delete", 22);
   if (STU.sel) stSelSet(false);
-  $("st-add").innerHTML = gi("add_photo_alternate", 22); $("st-go").innerHTML = gi("arrow_upward", 22);
+  $("st-add").innerHTML = gi("add_photo_alternate", 22); $("st-go").innerHTML = gi("arrow_upward", 22); $("st-wand").innerHTML = gi("auto_fix_high", 20);
   stOpts(); renderLab(); show("v-lab");
 }
 function stTile(g){
@@ -13173,6 +13224,7 @@ function stOpen(gid, dir){
       '<div class="sd-in"><textarea id="sd-text" rows="1"></textarea>' +
         '<div class="sd-inrow"><button class="sd-ib sd-vonly" data-a="ref" aria-label="Use it as a reference for Grok">' + gi("add_photo_alternate", 20) + '</button>' +
           (isV ? "" : '<span class="stseg sd-vonly"><button data-a="pic" aria-label="Edit the picture">' + gi("image", 18) + '</button><button class="on" aria-label="Make a video">' + gi("videocam", 18) + '</button></span>') +
+          '<button class="sd-ib sd-wand" data-a="write" aria-label="Write the prompt for me">' + gi("auto_fix_high", 19) + '</button>' +
           '<button class="sd-svc" data-a="svc" id="sd-svc">' + gi("swap_horiz", 16) + '<span></span></button>' +
           '<button class="st-round st-send" data-a="go" aria-label="Send">' + gi("arrow_upward", 22) + '</button></div></div></div>';
   var media = ov.querySelector(".sd-media"), txt = ov.querySelector("#sd-text"), vrow = ov.querySelector("#sd-vset");
@@ -13248,6 +13300,11 @@ function stOpen(gid, dir){
         if (stNeedKey()) return;
         openInpaint({who: "them", img: v.src, ts: v.ts}, null, function(res){ stAddV(g, {src: res, p: "", how: "paint", from: v.id, by: "v"}); }, {clear: stCleared});
         return;
+      }
+      if (a === "write") {
+        var kd = isV ? "ext" : det.mode === "edit" ? "edit" : "anim", du = "";
+        if (kd !== "edit") try { du = stVset(isV ? "ext" : "i2v", v, det.svc).v.d; } catch (e) {}
+        stWriteBtn(b, txt, kd, isV ? "" : v.src, du); return;
       }
       if (a === "go") {
         var t = String(txt.value || "").replace(/\s+/g, " ").trim();
@@ -21181,6 +21238,7 @@ $("st-filt").onclick = function(){
   openSheet();
 };
 $("st-go").onclick = stMake;
+$("st-wand").onclick = function(){ var f = stForm(), vid = f.mode === "vid"; stWriteBtn(this, $("st-text"), vid ? "vid" : "pic", "", vid ? stVset("t2v", null, stSvc("make")).v.d : ""); };
 $("st-text").oninput = function(){ stForm().text = this.value; stGrow(this); };
 $("nc-pose-file").onchange = function(){
   var fs = [].slice.call(this.files || []), id = FOOT_POSE_IMG, st = footPoseStore(); this.value = "";
