@@ -1,6 +1,6 @@
 {
-  "versionCode": 439,
-  "versionName": "1.0.124",
+  "versionCode": 440,
+  "versionName": "1.0.125",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Thinking before replying is off unless you switch it on in Settings. Characters stand by what they just said."
+  "notes": "Replies: the prompt, memory timing and request order are back to how they were before 17 December."
 }

@@ -6061,14 +6061,13 @@ function sysPrompt(ch, convo){
     part("summary", "Summary of the conversation before the messages below:\n" + sm.text + "\n");
   part("life", lifeBlock(ch));
   part("routine", routineBlock(ch, convo), 1);
-  part("feeling", feelBlock(ch), 1);
+  /* the carried feeling (17 December) is no longer sent: it made characters prickly */
   part("wearing", wearingBlock(ch) + nailsBlock(ch), 1);
   if (!(convo && effectiveMode(convo, ch) === "person")) part("place", placeBlock(ch), 1);
-  var mb = memoryBlocks(ch, convo), fz = frozenBlocks(ch, convo, mb);
-  part("memories", fz.mems);
-  part("self", fz.self);
-  part("diary", fz.diary);
-  part("recalled", fz.late, 1);
+  var mb = memoryBlocks(ch, convo);
+  part("memories", mb.mems, 1);
+  part("self", mb.self, 1);
+  part("diary", mb.diary, 1);
   part("threads", mb.todo, 1);
   part("people", peopleBlock(ch, convo), 1);
   part("timeline", timelineBlock(ch, convo), 1);
@@ -6596,11 +6595,11 @@ function buildMessages(ch, convo, nudge){
       "note: that is where you are coming from now. This chat's earlier messages are older " +
       "than it, so continue from there, not from where this chat left off.";
   if (person) {
-    if (len.k !== "long") last = "Length: " + len.scene + ". ";
+    if (len.k !== "long") last = "Before you answer, check the length. " + len.scene + " \u2014 no more. ";
   } else {
-    last = "You are texting: plain typed words, the way you type on your phone. " +
-      (len.k !== "long" ? "Length: usually " + len.text + ", and it varies the way real texts do \u2014 sometimes only a few words, " +
-        "now and then a little more when you have something to say. " : "");
+    last = "Before you answer: this is a text message, not a scene. Type words only \u2014 " +
+      "no actions, nothing in *asterisks*, no narration, no stage directions. " +
+      (len.k !== "long" ? len.text + " \u2014 no more. " : "");
   }
   /* the clock goes here for the same reason the length does: read once near
      the top of a long prompt it gets approximated, and a character glancing
@@ -6612,20 +6611,23 @@ function buildMessages(ch, convo, nudge){
     (lateSys ? "Where things stand for you at this moment, and what you remember. It is current, and it is as much a part of " +
       "who you are as everything you were told before the conversation:\n" + lateSys + "\n\n" : "") +
     (nowCall ? nowCall.replace(/^\n+/, "") + "\n\n" : "") +
-    (last ? last + "Earlier messages here may be longer than that or written as a scene; go by this, not by them. " : "") +
-    "It is " + (effectiveMode(convo, ch) === "person" ? storyStampFull() : charStampFull(ch)) + " right now; if you name a time, it matches that. " +
-    "You and " + userName() + " both know the time and the day, and what you are in the middle of is just background, " +
-    "so those come up only when they are the point: you are about to be late, you cannot talk, or you were asked. " +
-    "Your own messages above are things you said and meant: what you say now agrees with them, or you change your mind out loud. " +
-    "Take what " + userName() + " says the way it was meant and answer that, in your own words." + (gaps ? " The bracketed dated lines in the transcript say when each part of it was " +
+    (last ? last + "Earlier messages here may be longer than that, or written as a scene " +
+      "with actions in asterisks \u2014 they are not the example. Follow this instruction, not " +
+      "the history. " : "") +
+    "It is " + (effectiveMode(convo, ch) === "person" ? storyStampFull() : charStampFull(ch)) + " right now. Any time you name \u2014 reading a clock, saying " +
+    "how late it is, how long you have waited \u2014 must match that exactly. Do not invent a " +
+    "different one. The time, the day and what you are doing are things you simply know, as background: " + userName() +
+    " knows what time and day it is too, so you do not announce them. Mention them only when they are the point \u2014 you are " +
+    "about to be late, you cannot talk right now, or you were asked. " +
+    "Your own messages above are things you said and meant: what you say now agrees with them. " +
+    "React to what was said, in your own words." + (gaps ? " The bracketed dated lines in the transcript say when each part of it was " +
       "said. Go by them when you refer back: something from days ago is not \u201clast night\u201d, and " +
       "something from this morning already happened today." : "") + sinceHere};
   /* the newest thing in the prompt is what gets answered. With these notes after the user's message, the
      notes were what got answered; they go just before it, so the message itself is last. */
-  var tail = msgs[msgs.length - 1];
-  if (msgs.length > 2 && tail.role === "user" && msgs[msgs.length - 2].role === "assistant" && !nudge)
-    msgs.splice(msgs.length - 1, 0, closing);
-  else msgs.push(closing);
+  /* 1.0.125: back where it was before 17 December, after the newest message. Replies got worse once it sat
+     between the character's last message and the user's answer to it. */
+  msgs.push(closing);
   return msgs;
 }
 /* ---- rolling summary of evicted history ---- */
@@ -6871,9 +6873,14 @@ setInterval(function(){
    time, texting first, summaries), so a reply could sit behind four background questions. Replies have their own
    lane now and only ever wait for another reply. */
 var GEN = {q:[], busy:false}, GENBG = {q:[], busy:false};
-function enqueue(job, reply){ try { job.why = spendWhy(); } catch (e) {} (reply ? GEN : GENBG).q.push(job); pump(); }
+function enqueue(job, reply){
+  try { job.why = spendWhy(); } catch (e) {}
+  if (reply) { var at = 0; while (at < GEN.q.length && GEN.q[at].reply) at++; job.reply = true; GEN.q.splice(at, 0, job); }
+  else GEN.q.push(job);
+  pump();
+}
 function pump(){
-  [GEN, GENBG].forEach(function(lane){
+  [GEN].forEach(function(lane){
     if (lane.busy || !lane.q.length) return;
     lane.busy = true;
     var job = lane.q.shift(), fin = false;
@@ -8462,7 +8469,7 @@ function deliverPhoto(convo, ch, desc, isSelfie, isFront, isMature, clip){
    exchange instead and writes down what is worth keeping, which is the
    difference between a character who knows you and one who knows your
    name and one hobby. */
-var MEM_MAX = 600, MEM_EVERY = 4, MEM_TAIL_MAX = 30, MEM_IDLE = {};
+var MEM_MAX = 600, MEM_EVERY = 2, MEM_TAIL_MAX = 30, MEM_IDLE = {};
 function memNorm(t){
   return String(t).toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 }
@@ -17103,7 +17110,7 @@ $("nc-seed-go").onclick = function(){
   completeOnce(REMOTE, [{role: "user", content:
     "Write a profile for a fictional character in a private texting app, from this note by the person who will text them:\n\"" + seed.slice(0, 900) + "\"\n\n" +
     "Keep everything the note states. Invent the rest so they are a specific, believable person, not a type: a job or course with details, where they grew up, " +
-    "people in their life, habits, a couple of contradictions, things they dislike. They are an adult, 18 or older; if the note gives no age, choose one that fits." +
+    "people in their life, habits, things they dislike. They are an adult, 18 or older; if the note gives no age, choose one that fits." +
     (me ? " The person texting them is called " + me + "." : "") + "\n\n" +
     "Reply with one JSON object and nothing else, with these keys:\n" +
     "name: first and last name\nage: a number\ntagline: 2-4 words, what they are (e.g. \"Barista, grad student\")\nstatus: a short status line in their own voice, lowercase is fine\n" +
