@@ -5728,7 +5728,7 @@ var GLM_FIRST_TOKEN_MS = 60000, STREAM_IDLE_MS = 60000;
 /* thinking before a chat reply: the model rereads the conversation before it writes, which is what keeps a character
    from denying their own last message. The thinking is never shown and never spoken. If it uses the whole allowance
    and no reply comes out, the same request goes again without it, so the worst case is a slower reply. */
-function thinkOn(){ return S.think !== false; }
+function thinkOn(){ return S.think === true; }   // off unless switched on in Settings
 var THINK_ROOM = 2000;
 async function remoteGenerate(messages, onDelta, cid, ch){
   var think = !!cid && thinkOn() && textEngine(ch).k === "zai";

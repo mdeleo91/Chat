@@ -1,6 +1,6 @@
 {
-  "versionCode": 438,
-  "versionName": "1.0.123",
+  "versionCode": 439,
+  "versionName": "1.0.124",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters think before replying in chats (switch in Settings), so they stay consistent with what they said."
+  "notes": "Thinking before replying is off unless you switch it on in Settings. Characters stand by what they just said."
 }
