@@ -1,6 +1,6 @@
 {
-  "versionCode": 436,
-  "versionName": "1.0.121",
+  "versionCode": 437,
+  "versionName": "1.0.122",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Studio: a wand button writes the full prompt from a few words, for pictures, edits and videos."
+  "notes": "Characters stand by what they just said instead of denying it."
 }

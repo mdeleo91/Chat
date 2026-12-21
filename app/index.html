@@ -6596,7 +6596,8 @@ function buildMessages(ch, convo, nudge){
     "It is " + (effectiveMode(convo, ch) === "person" ? storyStampFull() : charStampFull(ch)) + " right now; if you name a time, it matches that. " +
     "You and " + userName() + " both know the time and the day, and what you are in the middle of is just background, " +
     "so those come up only when they are the point: you are about to be late, you cannot talk, or you were asked. " +
-    "Answer what " + userName() + " actually said, in your own words." + (gaps ? " The bracketed dated lines in the transcript say when each part of it was " +
+    "Your own messages above are things you said and meant: what you say now agrees with them, or you change your mind out loud. " +
+    "Take what " + userName() + " says the way it was meant and answer that, in your own words." + (gaps ? " The bracketed dated lines in the transcript say when each part of it was " +
       "said. Go by them when you refer back: something from days ago is not \u201clast night\u201d, and " +
       "something from this morning already happened today." : "") + sinceHere};
   /* the newest thing in the prompt is what gets answered. With these notes after the user's message, the
