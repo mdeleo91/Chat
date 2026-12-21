@@ -1,6 +1,6 @@
 {
-  "versionCode": 437,
-  "versionName": "1.0.122",
+  "versionCode": 438,
+  "versionName": "1.0.123",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Characters stand by what they just said instead of denying it."
+  "notes": "Characters think before replying in chats (switch in Settings), so they stay consistent with what they said."
 }

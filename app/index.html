@@ -1418,6 +1418,8 @@ div.vpick{justify-content:center}
         <button class="srow" id="set-spend"><span class="ic msr">history_edu</span><span class="lbl">Spending</span>
           <span class="val" id="set-spend-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="infocard" id="spendcard"></div>
+        <button class="srow" id="set-think"><span class="ic msr">lightbulb</span><span class="lbl">Think before replying</span>
+          <span class="val" id="set-think-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-len"><span class="ic msr">edit</span><span class="lbl">Reply length</span>
           <span class="val" id="set-len-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="sechead">CHARACTERS</div>
@@ -2027,7 +2029,7 @@ function fetchManifest(cb, err){
    to avoid colliding with it, and just "profile" in anything the user sees.) */
 var KEY = "pocketai.v1";
 var AKEYS = ["priv","glm","xai","venice","mode","accent","wall","theme","workspaces","activeWorkspace"];
-var PKEYS = ["vid","reach","picOk","footPoses","lenAll","chars","msgs","mems","memts","groups","gseeded","gopen2","gal","galSeen","galAuto","sums","scenes",
+var PKEYS = ["think","vid","reach","picOk","footPoses","lenAll","chars","msgs","mems","memts","groups","gseeded","gopen2","gal","galSeen","galAuto","sums","scenes",
              "modes","lens","clock","removed","adult","seeded","onboarded","profile","kin1","cast2","lessons","guides",
              "duos","social","world","placeInfo","studio","stForm","stT2v","stMig","stMig2","stMode","stExtD","stExtG","stSvcM","stSvcU","stGv","labVid"];
 function wsKey(id){ return KEY + ".ws." + id; }
@@ -3511,8 +3513,9 @@ function engHeaders(e){
 /* each service takes slightly different options: GLM has to be told not to think; Grok refuses the two
    repetition penalties outright and thinks unless told how little */
 function engBody(e, o){
-  if (e.k === "zai") o.thinking = {type: "disabled"};
+  if (e.k === "zai") o.thinking = {type: o.think ? "enabled" : "disabled"};
   else delete o.thinking;
+  delete o.think;
   if (e.k === "xai") {
     delete o.presence_penalty; delete o.frequency_penalty;
     if (/^grok-4\.3/.test(e.model)) o.reasoning_effort = "none";
@@ -5722,15 +5725,31 @@ function deliverWebImage(convo, ch, q){
    that. */
 var LASTREQ = null;   // where the last completion request went, for honest failure logs
 var GLM_FIRST_TOKEN_MS = 60000, STREAM_IDLE_MS = 60000;
+/* thinking before a chat reply: the model rereads the conversation before it writes, which is what keeps a character
+   from denying their own last message. The thinking is never shown and never spoken. If it uses the whole allowance
+   and no reply comes out, the same request goes again without it, so the worst case is a slower reply. */
+function thinkOn(){ return S.think !== false; }
+var THINK_ROOM = 2000;
 async function remoteGenerate(messages, onDelta, cid, ch){
+  var think = !!cid && thinkOn() && textEngine(ch).k === "zai";
+  if (!think) return remoteGenerate1(messages, onDelta, cid, ch, false);
+  try { return await remoteGenerate1(messages, onDelta, cid, ch, true); }
+  catch (e) {
+    if (!e || !e.thinkEmpty) throw e;
+    L("gen", "thinking used the whole allowance and no reply came out — asking again without it", true);
+    if (cid) setBusy(cid, true);
+    return remoteGenerate1(messages, onDelta, cid, ch, false);
+  }
+}
+async function remoteGenerate1(messages, onDelta, cid, ch, think){
   messages = stripImages(messages);
-  var eng = textEngine(ch), model = eng.model, emitted = false;
+  var eng = textEngine(ch), model = eng.model, emitted = false, again = false;
   /* glm-5.x is a hybrid-reasoning model: left to think it can spend the
      whole budget in reasoning_content and close with no reply at all */
   var body = engBody(eng, {
     model: model, messages: messages, stream: true,
-    temperature: 0.85, top_p: 0.95, max_tokens: (cid ? chatLen(cid).tok : 512),
-    presence_penalty: 0.3, frequency_penalty: 0.3
+    temperature: 0.85, top_p: 0.95, max_tokens: (cid ? chatLen(cid).tok : 512) + (think ? THINK_ROOM : 0),
+    presence_penalty: 0.3, frequency_penalty: 0.3, think: think
   });
   LASTREQ = {via: eng.via, model: model, kb: Math.round(body.length / 1024)};
   var ctrl = new AbortController(), timedOut = false, gotBytes = false, timer = null;
@@ -5780,6 +5799,7 @@ async function remoteGenerate(messages, onDelta, cid, ch){
       if (whole && whole.error)
         throw new Error("Z.ai answered with an error: " +
           String((whole.error && whole.error.message) || whole.error).slice(0, 200));
+      if (think && sawReasoning) { again = true; var te0 = new Error("thinking used the whole allowance"); te0.thinkEmpty = true; throw te0; }
       L("gen", "reply carried no tokens" +
         (sawReasoning ? " — the model spent the whole budget reasoning" : "") +
         " — body starts: “" + raw.slice(0, 180) + "”", true);
@@ -5809,7 +5829,7 @@ async function remoteGenerate(messages, onDelta, cid, ch){
     if (cid && CANCELREQ[cid]) {
       var cae = new Error("stopped by the user"); cae.canceled = true; throw cae;
     }
-    if (!timedOut) throw e;
+    if (!timedOut || (e && e.thinkEmpty)) throw e;
     var te = new Error(gotBytes
       ? "Z.ai went quiet mid-reply (no data for " + Math.round(STREAM_IDLE_MS / 1000) + "s)"
       : "Z.ai didn't answer within " + Math.round(GLM_FIRST_TOKEN_MS / 1000) + "s");
@@ -5818,7 +5838,7 @@ async function remoteGenerate(messages, onDelta, cid, ch){
   } finally {
     clearTimeout(timer);
     if (cid && GENCTRL[cid] === ctrl) delete GENCTRL[cid];
-    if (cid) { setStage(cid, ""); setBusy(cid, false); }
+    if (cid && !again) { setStage(cid, ""); setBusy(cid, false); }
   }
 }
 
@@ -20014,6 +20034,7 @@ function initSettings(){
   paintLockVal();
   $("set-len-val").textContent = chatLen().n;
   $("set-priv-val").textContent = privOn() ? "On" : "Off";
+  $("set-think-val").textContent = thinkOn() ? "On" : "Off";
   document.body.classList.toggle("priv", privOn());
   spendVal();
   $("set-sub").textContent = "Version " + MY_VN + (IS_APK ? "" : " · web");
@@ -21468,6 +21489,7 @@ $("set-wipe").onclick = function(){
 $("set-lock").onclick = openLockSheet;
 $("set-backup").onclick = openBackupSheet;
 $("set-len").onclick = openLengthSheet;
+$("set-think").onclick = function(){ S.think = !thinkOn(); save(); try { initSettings(); } catch (e) {} toast(thinkOn() ? "They think before replying: more consistent, a little slower" : "Thinking is off: faster replies"); };
 $("set-priv").onclick = function(){ setPriv(!privOn()); try { initSettings(); } catch (e) {} toast(privOn() ? "Private mode is on" : "Private mode is off"); };
 /* the views parked off to the right make the shell technically scrollable;
    a repaint under a focused field can nudge it sideways, so pin it */
