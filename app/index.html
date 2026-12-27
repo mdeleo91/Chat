@@ -12183,7 +12183,9 @@ function stGrokEdit(img, text){
 function veniceWhy(status, tx, what){
   var j = null; try { j = JSON.parse(tx); } catch (e) {}
   var e = j && (j.error || j.message || j.details || j.issues), msg = e && typeof e === "object" ? (e.message || JSON.stringify(e)) : e;
-  return (status === 422 ? "Venice refused or failed " + (what || "this video") : status === 402 ? (/spend limit/i.test(tx || "") ? "this Venice key has reached the spending limit set on it: raise or remove the limit for this key at venice.ai \u203a Settings \u203a API" : "Venice says the account is out of credit") :
+  /* a payment refusal is logged whole, with the end of the key that was sent, so it can be matched to a key on venice.ai */
+  if (status === 402) try { var vk = (venice().key || "").trim(); L("img", "Venice refused payment (HTTP 402) for the key ending \u2026" + vk.slice(-6) + " \u2014 its full answer: " + String(tx || "").slice(0, 900), true, 1200); } catch (e2) {}
+  return (status === 422 ? "Venice refused or failed " + (what || "this video") : status === 402 ? (/spend limit/i.test(tx || "") ? "Venice says the key ending \u2026" + (venice().key || "").trim().slice(-6) + " has reached a spending limit set on that key (venice.ai \u203a Settings \u203a API)" : "Venice says the account is out of credit") :
     status === 401 ? "Venice did not accept the key" : status === 413 ? "the picture is too large for Venice" : "Venice HTTP " + status) +
     (msg ? " \u2014 " + String(msg).slice(0, 220) : "") + (j && j.credits_refunded ? " (credits refunded)" : "");
 }

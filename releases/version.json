@@ -1,6 +1,6 @@
 {
-  "versionCode": 441,
-  "versionName": "1.0.126",
+  "versionCode": 442,
+  "versionName": "1.0.127",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Says plainly when a Venice key has hit its own spending limit."
+  "notes": "When Venice refuses payment, the app names which key it sent and logs Venice's full answer."
 }
