@@ -16210,6 +16210,9 @@ function saidLater(c, m, now){
    when the notification went out. One at a time: the next one is planned the next time the app closes. */
 function reachAhead(){
   var r = reach();
+  /* 1.0.128: message notifications are removed. Anything planned by an earlier build is cancelled, and nothing new is planned. */
+  try { if (window.PocketShell && PocketShell.notifyCancel) PocketShell.notifyCancel(); } catch (e) {}
+  delete r.ahead; return;
   if (!(window.PocketShell && PocketShell.notifyAt)) return;
   if (!r.on || r.note === false || !useLLM()) { try { PocketShell.notifyCancel(); } catch (e) {} delete r.ahead; return; }
   var now = Date.now(), best = null, live = clockLive();
@@ -16661,7 +16664,6 @@ function openReachSheet(){
       '<div class="as-msg full">Characters you have been chatting with can text you on their own. The app is asleep while it is closed, so ' +
         'what they sent is written when you open it again and shown at the time they would have sent it.</div>' +
       '<button class="as-btn" id="rc-on"><span class="msr">person</span>They text you first<span class="hint">' + (r.on ? "on" : "off") + '</span></button>' +
-      (window.PocketShell && PocketShell.notifyAt ? '<button class="as-btn" id="rc-note"><span class="msr">chat_bubble</span>Notify me when they do<span class="hint">' + (r.note !== false ? "on" : "off") + '</span></button>' : "") +
       '<div class="as-msg" style="padding-top:10px">How often</div>' + seg("rate", [[0, "Rarely"], [1, "Sometimes"], [2, "Often"]]) +
       '<button class="as-btn" id="rc-pics" style="margin-top:10px"><span class="msr">image</span>Selfies<span class="hint">' + (r.pics ? "on" : "off") + '</span></button>' +
       '<button class="as-btn" id="rc-feet"><span class="msr">image</span>Feet pictures<span class="hint">' + (r.pics && r.feet ? "on" : "off") + '</span></button>' +
@@ -16669,8 +16671,7 @@ function openReachSheet(){
       seg("cap", [[3, "3"], [8, "8"], [20, "20"], [0, "No limit"]]) +
       '<button class="as-btn" id="rc-owed" style="margin-top:10px"><span class="msr">image</span>Pictures they owe you<span class="hint">' + (owedAll().length || "none") + '</span></button>';
     $("rc-owed").onclick = openOwedSheet;
-    if ($("rc-note")) $("rc-note").onclick = function(){ r.note = r.note === false; if (r.note) try { PocketShell.notifyReady(); } catch (e) {} save(); paint(); };
-    $("rc-on").onclick = function(){ r.on = !r.on; r.seen = Date.now(); if (r.on && r.note !== false) try { PocketShell.notifyReady(); } catch (e) {} save(); paint(); paintReachVal(); };
+    $("rc-on").onclick = function(){ r.on = !r.on; r.seen = Date.now(); save(); paint(); paintReachVal(); };
     $("rc-pics").onclick = function(){ r.pics = !r.pics; save(); paint(); paintReachVal(); };
     $("rc-feet").onclick = function(){ if (!r.pics) r.pics = true; else r.feet = !r.feet; save(); paint(); };
     sh.querySelectorAll("[data-k]").forEach(function(b){

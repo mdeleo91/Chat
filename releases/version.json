@@ -1,6 +1,6 @@
 {
-  "versionCode": 442,
-  "versionName": "1.0.127",
+  "versionCode": 443,
+  "versionName": "1.0.128",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "When Venice refuses payment, the app names which key it sent and logs Venice's full answer."
+  "notes": "Message notifications are removed."
 }
