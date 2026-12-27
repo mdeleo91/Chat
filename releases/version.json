@@ -1,6 +1,6 @@
 {
-  "versionCode": 443,
-  "versionName": "1.0.128",
+  "versionCode": 444,
+  "versionName": "1.0.129",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Message notifications are removed."
+  "notes": "Studio: Venice can use reference pictures, and an opened picture is image 1 in the box."
 }

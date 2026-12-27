@@ -1232,6 +1232,15 @@ div.vpick{justify-content:center}
   .sd-opt{flex:none;display:flex;align-items:center;gap:6px;height:42px;padding:0 15px;border:1px solid rgba(255,255,255,.08);border-radius:999px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:15px;font-weight:600;white-space:nowrap}
   .sd-price{flex:none;margin-left:auto;font-size:13px;color:rgba(255,255,255,.55);padding:0 6px}
   .sd-vonly{display:none}
+  .sd-vm .sd-eonly{display:none}
+  .sd-card .sd-in{display:block}
+  .sd-line{display:flex;align-items:flex-end;gap:6px}
+  .sd-vm .sd-line{display:block}
+  .sd-refs{padding:6px 0 4px;margin-left:-6px}
+  .st-refadd{border:1px dashed rgba(255,255,255,.3);background:none!important;color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
+  .sd-refs .st-ref{width:40px;height:40px;background:rgba(255,255,255,.08)}
+  .sd-refs .st-refn{color:rgba(255,255,255,.55)}
+  .st-ref.over{opacity:.35}
   .sd-vm .sd-vonly{display:flex}
   .sd-vm .sd-strip,.sd-vm .sd-row,.sd-vm .sd-cap,.sd-vm [data-a="del"]{display:none}
   .sd-vm .sd-in{display:block;background:none;border:none;padding:6px 6px 4px}
@@ -1634,7 +1643,7 @@ div.vpick{justify-content:center}
     </div></div>
     <div class="stbar" id="st-selbar" style="display:none">
       <div class="st-selrow"><span id="st-seln"></span>
-        <button class="sd-ib" data-s="ref" aria-label="Use as references for Grok"></button>
+        <button class="sd-ib" data-s="ref" aria-label="Use as references"></button>
         <button class="sd-ib" data-s="save" aria-label="Save to your phone"></button>
         <button class="sd-ib" data-s="del" aria-label="Delete"></button></div>
     </div>
@@ -12176,8 +12185,11 @@ function stGrokGen(prompt, opt){
   if (opt.refs.length) body.images = opt.refs.map(function(u){ return {url: u, type: "image_url"}; });
   return grokJSON(opt.refs.length ? XAI_EDIT_URL : XAI_GEN_URL, body).then(grokPics);
 }
-function stGrokEdit(img, text){
-  return grokJSON(XAI_EDIT_URL, {model: xaiIModel(), prompt: text, n: 1, response_format: "b64_json", image: {url: img, type: "image_url"}})
+function stGrokEdit(img, text, refs){
+  var b = {model: xaiIModel(), prompt: text, n: 1, response_format: "b64_json"};
+  if (refs && refs.length) b.images = [img].concat(refs).map(function(u){ return {url: u, type: "image_url"}; });
+  else b.image = {url: img, type: "image_url"};
+  return grokJSON(XAI_EDIT_URL, b)
     .then(grokPics).then(function(us){ return us[0]; });
 }
 function veniceWhy(status, tx, what){
@@ -12375,6 +12387,27 @@ function stEdit(img, text){
       return c.toDataURL("image/jpeg", 0.92);
     });
 }
+var STU_VREFS = 3;   // Venice's cap on pictures in one request when the model states none
+function stMultiEdit(imgs, text){
+  var safe = !matureActive();
+  imgs = imgs.slice(0, STU_VREFS);
+  return Promise.all(imgs.map(function(u){ return stScaled(u, 1536, 0.92); })).then(function(small){
+    var body = {modelId: VENICE_EDIT_MODEL, images: small.map(function(u){ return u.split(",")[1]; }),
+      prompt: clip(text, VENICE_EDIT_LIMIT), aspect_ratio: "auto", output_format: "png", safe_mode: safe};
+    return fetch(VENICE_API + "/image/multi-edit", {method: "POST", headers: veniceHeaders(), body: JSON.stringify(body)});
+  }).then(function(r){
+    if (!r.ok) return r.text().then(function(tx){ throw new Error(veniceWhy(r.status, tx, "this edit")); });
+    stBlurNote(r, safe);
+    return r.blob();
+  }).then(function(b){ return loadImg(URL.createObjectURL(b)); })
+    .then(function(im){
+      var c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      c.getContext("2d").drawImage(im, 0, 0);
+      return c.toDataURL("image/jpeg", 0.92);
+    });
+}
+/* how many reference pictures a service takes: beside the picture being edited (base true), or on their own */
+function stRefCap(svc, vid, base){ return svc === "g" ? (vid ? 7 : STU_REFS - (base ? 1 : 0)) : (vid ? 0 : STU_VREFS - (base ? 1 : 0)); }
 /* one still from a video: the opening frame for its tile, or the closing frame to carry it on from */
 function videoFrame(src, atEnd){
   return new Promise(function(res, rej){
@@ -12716,8 +12749,9 @@ function stNeedKey(svc){
 }
 function stMake(){
   var f = stForm(), prompt = String($("st-text").value || "").replace(/\s+/g, " ").trim(), svc = stSvc("make");
-  var refs = svc === "g" ? stRefs().slice(0, f.mode === "vid" ? 7 : STU_REFS) : [];
+  var refs = stRefs().slice(0, stRefCap(svc, f.mode === "vid", false));
   if (stNeedKey(svc)) return;
+  if (svc !== "g" && f.mode === "vid" && stRefs().length) { toast("Venice starts a video from one picture: open that picture and tap Video. Or switch this box to Grok to use references.", 9000); return; }
   if (!prompt) { toast(f.mode === "vid" ? "Describe the video first" : "Describe the picture first"); return; }
   $("st-text").value = ""; f.text = ""; stGrow($("st-text")); save();
   if (f.mode === "vid") { stVideoRun(null, null, prompt, svc, refs); return; }
@@ -12727,9 +12761,9 @@ function stMake(){
     if (why) throw new Error("Not sent \u2014 " + why);
     if (!j.live) return null;
     j.stage = "Painting\u2026"; stTick();
-    L("img", "studio \u2192 " + (svc === "g" ? "Grok (" + xaiIModel() + ")" + (refs.length ? " with " + refs.length + " reference picture(s)" : "") : "Venice (" + opt.im + ")") + ", " +
+    L("img", "studio \u2192 " + (svc === "g" ? "Grok (" + xaiIModel() + ")" + (refs.length ? " with " + refs.length + " reference picture(s)" : "") : refs.length ? "Venice (" + VENICE_EDIT_MODEL + ") from " + refs.length + " reference picture(s)" : "Venice (" + opt.im + ")") + ", " +
       sh[1].toLowerCase() + (opt.n > 1 ? ", " + opt.n + " pictures" : "") + ": " + prompt, true, 1500);
-    return svc === "g" ? stGrokGen(prompt, opt) : stGenerate(prompt, opt);
+    return svc === "g" ? stGrokGen(prompt, opt) : refs.length ? stMultiEdit(refs, prompt).then(function(u){ return [u]; }) : stGenerate(prompt, opt);
   }).then(function(urls){
     if (!urls || !j.live) return;
     var pre = STU_IMG.filter(function(x){ return x.id === opt.im; })[0];
@@ -12739,14 +12773,16 @@ function stMake(){
     urls.forEach(function(u){ stAddV(null, {src: u, p: prompt, how: "made", model: svc === "g" ? xaiIModel() : opt.im, shape: opt.shape, by: svc}); });
   }).catch(function(e){ stFail(j, svc === "g" ? grokFail(e) : veniceFail(e)); });
 }
-function stEditRun(g, v, text, svc){
+function stEditRun(g, v, text, svc, refs){
   var j = stJob("edit", text, {gid: g.id});
-  stCheck(v.src, text).then(function(why){
+  refs = (refs || []).filter(function(u){ return u !== v.src; }).slice(0, stRefCap(svc, false, true));
+  stCheckAll([v.src].concat(refs), text).then(function(why){
     if (why) throw new Error("Not sent \u2014 " + why);
     if (!j.live) return null;
     j.stage = "Repainting\u2026"; stTick();
-    L("img", "studio edit \u2192 " + (svc === "g" ? "Grok (" + xaiIModel() + ")" : "Venice (" + VENICE_EDIT_MODEL + ")") + ": " + text, true, 1500);
-    return svc === "g" ? stGrokEdit(v.src, text) : stEdit(v.src, text);
+    L("img", "studio edit \u2192 " + (svc === "g" ? "Grok (" + xaiIModel() + ")" : "Venice (" + VENICE_EDIT_MODEL + ")") +
+      (refs.length ? ", image 1 is the picture, with " + refs.length + " more as reference" : "") + ": " + text, true, 1500);
+    return svc === "g" ? stGrokEdit(v.src, text, refs) : refs.length ? stMultiEdit([v.src].concat(refs), text) : stEdit(v.src, text);
   }).then(function(url){
     if (!url || !j.live) return;
     stEnd(j);
@@ -13005,7 +13041,7 @@ function stSelAct(op){
   }
   var n = 0; gs.forEach(function(g){ var v = stV(g); if (v.src && stRefs().length < 7 && stRefAdd(v.src)) n++; });
   stSelSet(false);
-  if (n) toast(n + (n === 1 ? " reference" : " references") + " added for Grok");
+  if (n) toast(n + (n === 1 ? " reference" : " references") + " added");
 }
 function renderLab(){
   var body = $("lab-body"); if (!body) return;
@@ -13065,11 +13101,11 @@ function stOpts(){
     };
   });
   if (vid && svc !== "g" && veniceReady()) stQuote(st.m.id, st.v.d, st.v.r, function(){ var c = el.querySelector('[data-o="vset"] span'); if (c) c.textContent = stVidLabel(stT2v()); });
-  /* reference pictures for Grok sit above the box, in the order they will be sent */
-  var tray = $("st-refs");
-  tray.style.display = svc === "g" && refs.length ? "" : "none";
+  /* reference pictures sit above the box, numbered in the order they are sent: "image 1", "image 2" in the words */
+  var tray = $("st-refs"), cap = stRefCap(svc, vid, false);
+  tray.style.display = refs.length ? "" : "none";
   tray.innerHTML = refs.map(function(u, i){ return '<span class="st-ref"><img src="' + u + '" alt=""><b>' + (i + 1) + '</b><button data-r="' + i + '" aria-label="Remove">' + gi("close", 13) + '</button></span>'; }).join("") +
-    '<span class="st-refn">' + (refs.length === 1 ? "1 reference" : refs.length + " references") + ' for Grok</span>';
+    '<span class="st-refn">' + (!cap ? "Venice video doesn\u2019t use references" : refs.length > cap ? stSvcName(svc) + " uses the first " + cap : refs.length === 1 ? "image 1" : "images 1\u2013" + refs.length) + '</span>';
   tray.querySelectorAll("[data-r]").forEach(function(b){ b.onclick = function(){ refs.splice(+b.dataset.r, 1); stOpts(); }; });
 }
 function stModelSheet(){
@@ -13141,16 +13177,35 @@ function stAdd(files){
 function stRefAdd(src){
   var refs = stRefs();
   if (refs.indexOf(src) >= 0) return true;
-  if (refs.length >= 7) { toast("Grok takes up to " + STU_REFS + " reference pictures for a picture and 7 for a video"); return false; }
-  refs.push(src); S.stSvcM = "g"; save(); stOpts();
+  if (refs.length >= 7) { toast("That is the most reference pictures a request can take"); return false; }
+  refs.push(src); stOpts(); try { if (STU.det && STU.det.refs) STU.det.refs(); } catch (e) {}
   return true;
+}
+function stRefSheet(not){
+  var sh = $("asheet"), chars = (S.chars || []).filter(function(c){ return galOf(c.id).some(function(p){ return p.src && /^data:image\//.test(p.src); }); });
+  var mine = stSorted().map(stV).filter(function(v){ return v.src && v.src !== not; });
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">Add a reference picture</div><div style="max-height:66vh;overflow-y:auto">' +
+    (mine.length ? stRow("rmine", "layers", "From the studio") : "") + stRow("rphone", "add_photo_alternate", "From your phone") +
+    chars.map(function(c){ return stRow("rc", "photo_library", "From " + (c.name || "a character") + "\u2019s photos", "", "", ' data-c="' + esc(c.id) + '"'); }).join("") + '</div>';
+  sh.querySelectorAll("[data-op]").forEach(function(b){
+    b.onclick = function(){
+      var op = b.dataset.op;
+      if (op === "rphone") { STU.refPick = true; closeSheet(); $("lab-file").value = ""; $("lab-file").click(); return; }
+      var list = op === "rmine" ? mine.map(function(v){ return v.src; }) :
+        galOf(b.dataset.c).filter(function(p){ return p.src && /^data:image\//.test(p.src); }).sort(function(a, x){ return (x.ts || 0) - (a.ts || 0); }).map(function(p){ return p.src; });
+      sh.innerHTML = '<div class="grip"></div><div class="as-msg">Tap the pictures to use as references</div><div class="galgrid" style="max-height:60vh;overflow-y:auto">' +
+        list.map(function(u, i){ return '<img data-i="' + i + '" src="' + u + '" alt=""' + (stRefs().indexOf(u) >= 0 ? ' style="opacity:.35"' : "") + '>'; }).join("") + '</div>';
+      sh.querySelectorAll("img[data-i]").forEach(function(el){ el.onclick = function(){ if (!el.style.opacity && stRefAdd(list[+el.dataset.i])) el.style.opacity = ".35"; }; });
+    };
+  });
+  openSheet();
 }
 function stAddSheet(){
   var sh = $("asheet"), chars = (S.chars || []).filter(function(c){ return galOf(c.id).some(function(p){ return p.src && /^data:image\//.test(p.src); }); });
   var mine = stSorted().map(stV).filter(function(v){ return v.src; });
   sh.innerHTML = '<div class="grip"></div><div class="as-msg">Add a picture to the studio</div><div style="max-height:66vh;overflow-y:auto">' + stRow("phone", "add_photo_alternate", "From your phone") +
     chars.map(function(c){ return stRow("c", "photo_library", "From " + (c.name || "a character") + "\u2019s photos", "", "", ' data-c="' + esc(c.id) + '"'); }).join("") +
-    '<div class="as-msg" style="padding-top:14px">Give Grok a reference picture</div>' + stRow("rphone", "add_photo_alternate", "From your phone", "up to " + STU_REFS) +
+    '<div class="as-msg" style="padding-top:14px">Use a picture as a reference</div>' + stRow("rphone", "add_photo_alternate", "From your phone") +
     (mine.length ? stRow("rmine", "layers", "From the studio") : "") +
     chars.map(function(c){ return stRow("rc", "photo_library", "From " + (c.name || "a character") + "\u2019s photos", "", "", ' data-c="' + esc(c.id) + '"'); }).join("") + '</div>';
   sh.querySelectorAll("[data-op]").forEach(function(b){
@@ -13160,7 +13215,7 @@ function stAddSheet(){
       if (op === "rmine" || op === "rc") {
         var list = op === "rmine" ? mine.map(function(v){ return v.src; }) :
           galOf(b.dataset.c).filter(function(p){ return p.src && /^data:image\//.test(p.src); }).sort(function(a, x){ return (x.ts || 0) - (a.ts || 0); }).map(function(p){ return p.src; });
-        sh.innerHTML = '<div class="grip"></div><div class="as-msg">Tap the pictures Grok should draw from</div><div class="galgrid" style="max-height:60vh;overflow-y:auto">' +
+        sh.innerHTML = '<div class="grip"></div><div class="as-msg">Tap the pictures to use as references</div><div class="galgrid" style="max-height:60vh;overflow-y:auto">' +
           list.map(function(u, i){ return '<img data-i="' + i + '" src="' + u + '" alt=""' + (stRefs().indexOf(u) >= 0 ? ' style="opacity:.35"' : "") + '>'; }).join("") + '</div>';
         sh.querySelectorAll("img[data-i]").forEach(function(el){
           el.onclick = function(){ if (!el.style.opacity && stRefAdd(list[+el.dataset.i])) el.style.opacity = ".35"; };
@@ -13245,18 +13300,18 @@ function stOpen(gid, dir){
            : '<button class="sd-pill" data-a="mode">' + gi("play_arrow", 20) + 'Video</button>') +
       '<span class="sd-grp">' + (isV ? ib("frame", "image", "Its last frame as a picture") : ib("paint", "brush", "Paint over a part")) +
         ib("redo", "refresh", "Make it again", !stRedoable(g, v)) + ib("save", "download", "Save to your phone") +
-        ib("ref", "add_photo_alternate", "Use it as a reference for Grok", !v.src) + '</span>' +
+        ib("ref", "add_photo_alternate", "Use it as a reference", !v.src) + '</span>' +
       ib("more", "more_vert", "More") + '</div>' +
     '<div class="sd-vrow" id="sd-vset"></div>' +
     '<div class="sd-card">' +
       (job ? '<div class="sd-stat" data-job="' + esc(job.id) + '"><i class="sd-spin"></i><span></span><button class="sd-ib" data-a="stop" aria-label="Stop">' + gi("stop", 18) + '</button></div>'
            : '<div class="sd-cap"><span>' + (v.p ? esc(clip(v.p, 200)) : esc(how || (isV ? "Video" : "Picture"))) + '</span></div>') +
-      '<div class="sd-in"><textarea id="sd-text" rows="1"></textarea>' +
-        '<div class="sd-inrow"><button class="sd-ib sd-vonly" data-a="ref" aria-label="Use it as a reference for Grok">' + gi("add_photo_alternate", 20) + '</button>' +
+      '<div class="sd-in">' + (isV ? "" : '<div class="st-refs sd-refs sd-eonly" id="sd-refs"></div>') + '<div class="sd-line"><textarea id="sd-text" rows="1"></textarea>' +
+        '<div class="sd-inrow">' + '<button class="sd-ib sd-vonly" data-a="ref" aria-label="Use it as a reference">' + gi("add_photo_alternate", 20) + '</button>' +
           (isV ? "" : '<span class="stseg sd-vonly"><button data-a="pic" aria-label="Edit the picture">' + gi("image", 18) + '</button><button class="on" aria-label="Make a video">' + gi("videocam", 18) + '</button></span>') +
           '<button class="sd-ib sd-wand" data-a="write" aria-label="Write the prompt for me">' + gi("auto_fix_high", 19) + '</button>' +
           '<button class="sd-svc" data-a="svc" id="sd-svc">' + gi("swap_horiz", 16) + '<span></span></button>' +
-          '<button class="st-round st-send" data-a="go" aria-label="Send">' + gi("arrow_upward", 22) + '</button></div></div></div>';
+          '<button class="st-round st-send" data-a="go" aria-label="Send">' + gi("arrow_upward", 22) + '</button></div></div></div></div>';
   var media = ov.querySelector(".sd-media"), txt = ov.querySelector("#sd-text"), vrow = ov.querySelector("#sd-vset");
   if (isV) seqVideo(media, v.vids, v.src);
   else { var im = document.createElement("img"); im.src = v.src; im.onclick = function(){ if (Date.now() - SWIPED > 350) openViewer(v.src); }; media.appendChild(im); }
@@ -13294,9 +13349,21 @@ function stOpen(gid, dir){
     ov.classList.toggle("sd-vm", det.vm);
     ov.querySelector('[data-a="x"]').innerHTML = gi(det.vm ? "close" : "arrow_back", 22);
     txt.placeholder = !det.vm ? (isV ? "Extend video" : "Edit image") : isV ? "Extend video with prompt" : "Animate photo with prompt";
-    chip();
+    chip(); paintRefs();
     if (det.vm && det.svc !== "g" && veniceReady()) { var st = stVset(vkind(), v, "v"), k = st.m.id + "|" + st.v.d + "|" + st.v.r; if (!(k in STU.quotes)) stQuote(st.m.id, st.v.d, st.v.r, function(){ if (STU.det === det) chip(); }); }
   }
+  /* the picture being edited is image 1; any references follow it, in the order they are sent */
+  function paintRefs(){
+    var tr = ov.querySelector("#sd-refs"); if (!tr) return;
+    var refs = stRefs().filter(function(u){ return u !== v.src; }), cap = stRefCap(det.svc, false, true);
+    tr.innerHTML = '<span class="st-ref"><img src="' + v.src + '" alt=""><b>1</b></span>' +
+      refs.map(function(u, i){ return '<span class="st-ref' + (i >= cap ? " over" : "") + '"><img src="' + u + '" alt=""><b>' + (i + 2) + '</b><button data-r="' + i + '" aria-label="Remove">' + gi("close", 13) + '</button></span>'; }).join("") +
+      '<button class="st-ref st-refadd" aria-label="Add a reference picture">' + gi("add", 20) + '</button>' +
+      '<span class="st-refn">' + (!refs.length ? "image 1" : refs.length > cap ? stSvcName(det.svc) + " uses images 1\u2013" + (cap + 1) : "images 1\u2013" + (refs.length + 1)) + '</span>';
+    tr.querySelector(".st-refadd").onclick = function(){ stRefSheet(v.src); };
+    tr.querySelectorAll("[data-r]").forEach(function(b){ b.onclick = function(){ var all = stRefs(), at = all.indexOf(refs[+b.dataset.r]); if (at >= 0) all.splice(at, 1); stOpts(); paintRefs(); }; });
+  }
+  det.refs = paintRefs;
   function setVm(on){ det.vm = on; if (!isV) det.mode = on ? "vid" : "edit"; paintMode(); }
   function step(axis, d){
     if (axis === "x") { var n = vi + d; if (n < 0 || n >= g.vs.length) return; g.cur = n; save(); renderLab(); stOpen(gid, d > 0 ? "l" : "r"); }
@@ -13313,7 +13380,7 @@ function stOpen(gid, dir){
       if (a === "svc") { det.svc = det.svc === "g" ? "v" : "g"; if (!isV) { S.stSvcU = det.svc; save(); } paintMode(); return; }
       if (a === "stop") { stStop(job.id); return; }
       if (a === "redo") { stRedo(g, v); return; }
-      if (a === "ref") { if (stRefAdd(v.src)) toast("Added as a reference for Grok", 6000, "Go to the box", function(){ stClose(); $("st-text").focus(); }); return; }
+      if (a === "ref") { if (stRefAdd(v.src)) toast("Added as a reference", 6000, "Go to the box", function(){ stClose(); $("st-text").focus(); }); return; }
       if (a === "save") {
         if (isV && v.vids.length > 1) { v.vids.forEach(function(x, i){ setTimeout(function(){ saveMediaToPhone(x, "studio"); }, i * 900); }); toast("Saving its " + v.vids.length + " clips to your phone"); }
         else saveMediaToPhone(isV ? v.vids[0] : v.src, "studio");
@@ -13342,7 +13409,7 @@ function stOpen(gid, dir){
         if (det.mode === "edit" && !t) { toast("Say what should change first"); txt.focus(); return; }
         txt.value = ""; try { txt.blur(); } catch (e) {}
         var m0 = det.mode; det.vm = false;
-        if (m0 === "edit") stEditRun(g, v, t, det.svc); else stVideoRun(g, v, t, det.svc);
+        if (m0 === "edit") stEditRun(g, v, t, det.svc, stRefs().slice()); else stVideoRun(g, v, t, det.svc);
       }
     };
   });
