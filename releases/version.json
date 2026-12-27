@@ -1,6 +1,6 @@
 {
-  "versionCode": 440,
-  "versionName": "1.0.125",
+  "versionCode": 441,
+  "versionName": "1.0.126",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Replies: the prompt, memory timing and request order are back to how they were before 17 December."
+  "notes": "Says plainly when a Venice key has hit its own spending limit."
 }

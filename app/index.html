@@ -12183,7 +12183,7 @@ function stGrokEdit(img, text){
 function veniceWhy(status, tx, what){
   var j = null; try { j = JSON.parse(tx); } catch (e) {}
   var e = j && (j.error || j.message || j.details || j.issues), msg = e && typeof e === "object" ? (e.message || JSON.stringify(e)) : e;
-  return (status === 422 ? "Venice refused or failed " + (what || "this video") : status === 402 ? "Venice says the account is out of credit" :
+  return (status === 422 ? "Venice refused or failed " + (what || "this video") : status === 402 ? (/spend limit/i.test(tx || "") ? "this Venice key has reached the spending limit set on it: raise or remove the limit for this key at venice.ai \u203a Settings \u203a API" : "Venice says the account is out of credit") :
     status === 401 ? "Venice did not accept the key" : status === 413 ? "the picture is too large for Venice" : "Venice HTTP " + status) +
     (msg ? " \u2014 " + String(msg).slice(0, 220) : "") + (j && j.credits_refunded ? " (credits refunded)" : "");
 }
