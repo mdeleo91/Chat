@@ -1235,7 +1235,6 @@ div.vpick{justify-content:center}
   .sd-vm .sd-eonly{display:none}
   .sd-card .sd-in{display:block}
   .sd-line{display:flex;align-items:flex-end;gap:6px}
-  .sd-vm .sd-line{display:block}
   .sd-refs{padding:6px 0 4px;margin-left:-6px}
   .st-refadd{border:1px dashed rgba(255,255,255,.3);background:none!important;color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
   .sd-refs .st-ref{width:40px;height:40px;background:rgba(255,255,255,.08)}
@@ -1243,8 +1242,10 @@ div.vpick{justify-content:center}
   .st-ref.over{opacity:.35}
   .sd-vm .sd-vonly{display:flex}
   .sd-vm .sd-strip,.sd-vm .sd-row,.sd-vm .sd-cap,.sd-vm [data-a="del"]{display:none}
-  .sd-vm .sd-in{display:block;background:none;border:none;padding:6px 6px 4px}
-  .sd-vm .sd-in textarea{display:block;width:100%;padding:8px 8px 10px}
+  .sd-card .sd-vrow{display:none;padding:5px 4px 7px;min-height:44px}
+  .sd-vm .sd-card .sd-vrow{display:flex}
+  .sd-card .sd-vrow .sd-opt{height:36px;padding:0 13px;font-size:14px}
+  .sd-card .sd-vrow .stseg button{font-size:14px;padding:6px 12px}
   .sd-inrow{display:flex;align-items:center;gap:6px}
   .sd-inrow .sd-svc{margin-left:auto}
   .sd-inrow .stseg{background:rgba(255,255,255,.08);border:none;padding:0}
@@ -13331,13 +13332,12 @@ function stOpen(gid, dir){
         ib("redo", "refresh", "Make it again", !stRedoable(g, v)) + ib("save", "download", "Save to your phone") +
         ib("ref", "add_photo_alternate", "Use it as a reference", !v.src) + '</span>' +
       ib("more", "more_vert", "More") + '</div>' +
-    '<div class="sd-vrow" id="sd-vset"></div>' +
     '<div class="sd-card">' +
       (job ? '<div class="sd-stat" data-job="' + esc(job.id) + '"><i class="sd-spin"></i><span></span><button class="sd-ib" data-a="stop" aria-label="Stop">' + gi("stop", 18) + '</button></div>'
            : '<div class="sd-cap"><span>' + (v.p ? esc(clip(v.p, 200)) : esc(how || (isV ? "Video" : "Picture"))) + '</span>' + (v.p ? '<button class="sd-ib sd-copy" data-a="copy" aria-label="Copy the prompt">' + gi("content_copy", 18) + '</button>' : "") + '</div>') +
-      '<div class="sd-in">' + (isV ? "" : '<div class="st-refs sd-refs sd-eonly" id="sd-refs"></div>') + '<div class="sd-line"><textarea id="sd-text" rows="1"></textarea>' +
-        '<div class="sd-inrow">' + '<button class="sd-ib sd-vonly" data-a="ref" aria-label="Use it as a reference">' + gi("add_photo_alternate", 20) + '</button>' +
-          (isV ? "" : '<span class="stseg sd-vonly"><button data-a="pic" aria-label="Edit the picture">' + gi("image", 18) + '</button><button class="on" aria-label="Make a video">' + gi("videocam", 18) + '</button></span>') +
+      '<div class="sd-vrow" id="sd-vset"></div>' +
+      '<div class="sd-in">' + (isV ? "" : '<div class="st-refs sd-refs" id="sd-refs"></div>') + '<div class="sd-line"><textarea id="sd-text" rows="1"></textarea>' +
+        '<div class="sd-inrow">' +
           '<button class="sd-ib sd-wand" data-a="write" aria-label="Write the prompt for me">' + gi("auto_fix_high", 19) + '</button>' +
           '<button class="sd-svc" data-a="svc" id="sd-svc">' + gi("swap_horiz", 16) + '<span></span></button>' +
           '<button class="st-round st-send" data-a="go" aria-label="Send">' + gi("arrow_upward", 22) + '</button></div></div></div></div>';
@@ -13377,7 +13377,7 @@ function stOpen(gid, dir){
   function paintMode(){
     ov.classList.toggle("sd-vm", det.vm);
     ov.querySelector('[data-a="x"]').innerHTML = gi(det.vm ? "close" : "arrow_back", 22);
-    txt.placeholder = !det.vm ? (isV ? "Extend video" : "Edit image") : isV ? "Extend video with prompt" : "Animate photo with prompt";
+    txt.placeholder = !det.vm ? (isV ? "Extend video" : "Edit image") : isV ? "Extend video" : "Animate image";
     chip(); paintRefs();
     if (det.vm && det.svc !== "g" && veniceReady()) { var st = stVset(vkind(), v, "v"), k = st.m.id + "|" + st.v.d + "|" + st.v.r; if (!(k in STU.quotes)) stQuote(st.m.id, st.v.d, st.v.r, function(){ if (STU.det === det) chip(); }); }
   }
@@ -13385,6 +13385,7 @@ function stOpen(gid, dir){
   function paintRefs(){
     var tr = ov.querySelector("#sd-refs"); if (!tr) return;
     var refs = stRefs().filter(function(u){ return u !== v.src; }), cap = stRefCap(det.svc, false, true);
+    if (det.vm) { tr.innerHTML = '<span class="st-ref"><img src="' + v.src + '" alt=""><b>1</b></span><span class="st-refn">image 1 \u00b7 the first frame</span>'; return; }
     tr.innerHTML = '<span class="st-ref"><img src="' + v.src + '" alt=""><b>1</b></span>' +
       refs.map(function(u, i){ return '<span class="st-ref' + (i >= cap ? " over" : "") + '"><img src="' + u + '" alt=""><b>' + (i + 2) + '</b><button data-r="' + i + '" aria-label="Remove">' + gi("close", 13) + '</button></span>'; }).join("") +
       '<button class="st-ref st-refadd" aria-label="Add a reference picture">' + gi("add", 20) + '</button>' +

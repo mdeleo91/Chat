@@ -1,6 +1,6 @@
 {
-  "versionCode": 445,
-  "versionName": "1.0.130",
+  "versionCode": 446,
+  "versionName": "1.0.131",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Studio: delete one version of a picture or video, and copy a prompt."
+  "notes": "Studio: making a video from a picture now uses the same box as editing it."
 }
