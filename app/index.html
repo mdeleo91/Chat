@@ -1238,7 +1238,9 @@ div.vpick{justify-content:center}
   .sd-refs{padding:6px 0 4px;margin-left:-6px}
   .st-refadd{border:1px dashed rgba(255,255,255,.3);background:none!important;color:#fff;display:flex;align-items:center;justify-content:center;padding:0}
   .sd-refs .st-ref{width:40px;height:40px;background:rgba(255,255,255,.08)}
-  .sd-refs .st-refn{color:rgba(255,255,255,.55)}
+  .sd-refs .st-refn{color:rgba(255,255,255,.55);overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .sd-em{flex:none;margin-left:auto;display:flex;align-items:center;gap:5px;height:32px;padding:0 11px;border:1px solid rgba(255,255,255,.12);border-radius:999px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:13px;font-weight:600;white-space:nowrap}
+  .sd-em span{max-width:120px;overflow:hidden;text-overflow:ellipsis}
   .st-ref.over{opacity:.35}
   .sd-vm .sd-vonly{display:flex}
   .sd-vm .sd-strip,.sd-vm .sd-row,.sd-vm .sd-cap,.sd-vm [data-a="del"]{display:none}
@@ -3315,7 +3317,11 @@ function spendSee(url, o, p){
     });
     else if (/chat\/completions/.test(url)) ok(function(r){ spendRead(r, function(txt){ spendTokens("x", body, txt); }); });
   } else if (url.indexOf("api.venice.ai/") >= 0) {
-    if (/\/image\/edit/.test(url)) ok(function(){ spendAdd("vimg", 1); });
+    if (/\/image\/(multi-)?edit/.test(url)) ok(function(){
+      spendAdd("vimg", 1);
+      var j = jb(), id = j.model || j.modelId, e = (typeof STU_EDIT !== "undefined" ? STU_EDIT : []).filter(function(x){ return x.id === id; })[0];
+      if (e && e.c > spendRate("vimg")) spendAdd("vimgx", e.c - spendRate("vimg"));
+    });
   } else if (url.indexOf("places.googleapis.com/") >= 0) {
     if (/places:searchText/.test(url)) ok(function(){ spendAdd("gsearch", 1); });
     else if (/\/media\?/.test(url)) ok(function(){ spendAdd("gphoto", 1); });
@@ -3352,7 +3358,7 @@ function spendMonthCost(b){
     ximg: n("ximg") * spendRate("ximg") + n("ximgin") * spendRate("ximgin"),
     xvid: n("xvid") * spendRate("xvid") + n("xvidb") * spendRate("xvidb"),
     xread: (n("xin") * spendRate("xin") + n("xout") * spendRate("xout")) / 1e6,
-    vimg: n("vimg") * spendRate("vimg"),
+    vimg: n("vimg") * spendRate("vimg") + n("vimgx"),
     vvid: n("vvidusd"),
     vgen: n("vgenusd"),
     eag: ag * cr, etts: tts * cr, estt: stt * cr, edes: des * cr, esfx: sfx * cr,
@@ -12029,6 +12035,42 @@ var STU_IMG = [
   {id: "lustify-v8", n: "Lustify v8", h: "realistic", c: 0.01},
   {id: "wai-Illustrious", n: "Anime (WAI)", h: "anime illustration", c: 0.01},
   {id: "chroma", n: "Chroma", h: "varied styles", c: 0.01}];
+/* Venice models that edit a picture from words. The first is the only one Venice names for unrestricted edits, and
+   the brush always uses it; the others are sharper at following instructions but apply their makers' own rules. */
+var STU_EDIT = [
+  {id: "qwen-edit-uncensored", n: "Qwen Unrestricted", h: "allows adult edits", c: 0.04},
+  {id: "flux-3-1-image-edit", n: "Flux 3.1", h: "precise \u00b7 its own content rules", c: 0.04},
+  {id: "seedream-v5-5-edit", n: "Seedream 5.5", h: "precise \u00b7 its own content rules", c: 0.03},
+  {id: "qwen-image-3-edit", n: "Qwen Image 3", h: "its own content rules", c: 0.04},
+  {id: "nano-banana-3-edit", n: "Nano Banana 3", h: "strongest \u00b7 its own content rules", c: 0.13}];
+function stEditM(){ return (S.stEditM && String(S.stEditM)) || VENICE_EDIT_MODEL; }
+function stEditName(id){ id = id || stEditM(); var x = STU_EDIT.filter(function(e){ return e.id === id; })[0]; return x ? x.n : (STU.names[id] || id); }
+function stEditSheet(done){
+  var sh = $("asheet");
+  function paint(more){
+    var list = STU_EDIT.concat((more || []).filter(function(x){ return !STU_EDIT.some(function(e){ return e.id === x.id; }); })), cur = stEditM();
+    sh.innerHTML = '<div class="grip"></div><div class="as-msg">Which Venice model makes the edit</div><div style="max-height:62vh;overflow-y:auto">' +
+      list.map(function(x){ return stRow("m", x.id === cur ? "check" : "palette", x.n, (x.h || x.id) + (x.c ? " \u00b7 " + vusd(x.c) : ""), "", ' data-m="' + esc(x.id) + '"'); }).join("") +
+      (more ? "" : stRow("m", "add", "Show every Venice edit model", "prices differ", "", ' data-m="+"')) + '</div>' +
+      '<div class="as-msg" style="padding-top:10px">The brush always uses Qwen Unrestricted.</div>';
+    sh.querySelectorAll("[data-m]").forEach(function(b){
+      b.onclick = function(){
+        if (b.dataset.m === "+") {
+          b.lastChild.textContent = "Asking Venice\u2026";
+          fetch(VENICE_API + "/models?type=inpaint", {headers: veniceHeaders()}).then(function(r){ if (!r.ok) throw new Error("Venice HTTP " + r.status); return r.json(); })
+            .then(function(j){
+              paint((j.data || []).filter(function(x){ return x && x.id && !(x.model_spec && x.model_spec.offline); })
+                .map(function(x){ var n = (x.model_spec && x.model_spec.name) || x.id; STU.names[x.id] = n; return {id: x.id, n: n, h: x.id}; }));
+            }).catch(function(e){ b.lastChild.textContent = "Couldn\u2019t get the list: " + veniceFail(e); });
+          return;
+        }
+        if (b.dataset.m === VENICE_EDIT_MODEL) delete S.stEditM; else S.stEditM = b.dataset.m;
+        save(); closeSheet(); if (done) done();
+      };
+    });
+  }
+  paint(null); openSheet();
+}
 var STU_SHAPES = [["2:3", "Portrait", 832, 1248, "crop_portrait"], ["1:1", "Square", 1024, 1024, "crop_square"], ["3:2", "Landscape", 1248, 832, "crop_landscape"],
   ["9:16", "Tall", 720, 1280, "crop_9_16"], ["16:9", "Wide", 1280, 720, "crop_16_9"]];
 var STU_T2V = {id: "wan-2-7-enhanced-text-to-video", n: "Wan 2.7", d: ["5s", "10s", "15s"], r: ["720p", "1080p"]};
@@ -12380,7 +12422,7 @@ function stGenerate(prompt, f){
 function stEdit(img, text){
   var safe = !matureActive();
   return stScaled(img, 1536, 0.94).then(function(small){
-    var body = {model: VENICE_EDIT_MODEL, image: small.split(",")[1], prompt: clip(text, VENICE_EDIT_LIMIT - 120) +
+    var body = {model: stEditM(), image: small.split(",")[1], prompt: clip(text, VENICE_EDIT_LIMIT - 120) +
       " Keep everything that was not asked to change as it is: the people, the art style, the lighting and the framing.",
       aspect_ratio: "auto", output_format: "png", safe_mode: safe};
     return fetch(VENICE_API + "/image/edit", {method: "POST", headers: veniceHeaders(), body: JSON.stringify(body)});
@@ -12400,7 +12442,7 @@ function stMultiEdit(imgs, text){
   var safe = !matureActive();
   imgs = imgs.slice(0, STU_VREFS);
   return Promise.all(imgs.map(function(u){ return stScaled(u, 1536, 0.92); })).then(function(small){
-    var body = {modelId: VENICE_EDIT_MODEL, images: small.map(function(u){ return u.split(",")[1]; }),
+    var body = {modelId: stEditM(), images: small.map(function(u){ return u.split(",")[1]; }),
       prompt: clip(text, VENICE_EDIT_LIMIT), aspect_ratio: "auto", output_format: "png", safe_mode: safe};
     return fetch(VENICE_API + "/image/multi-edit", {method: "POST", headers: veniceHeaders(), body: JSON.stringify(body)});
   }).then(function(r){
@@ -12769,7 +12811,7 @@ function stMake(){
     if (why) throw new Error("Not sent \u2014 " + why);
     if (!j.live) return null;
     j.stage = "Painting\u2026"; stTick();
-    L("img", "studio \u2192 " + (svc === "g" ? "Grok (" + xaiIModel() + ")" + (refs.length ? " with " + refs.length + " reference picture(s)" : "") : refs.length ? "Venice (" + VENICE_EDIT_MODEL + ") from " + refs.length + " reference picture(s)" : "Venice (" + opt.im + ")") + ", " +
+    L("img", "studio \u2192 " + (svc === "g" ? "Grok (" + xaiIModel() + ")" + (refs.length ? " with " + refs.length + " reference picture(s)" : "") : refs.length ? "Venice (" + stEditM() + ") from " + refs.length + " reference picture(s)" : "Venice (" + opt.im + ")") + ", " +
       sh[1].toLowerCase() + (opt.n > 1 ? ", " + opt.n + " pictures" : "") + ": " + prompt, true, 1500);
     return svc === "g" ? stGrokGen(prompt, opt) : refs.length ? stMultiEdit(refs, prompt).then(function(u){ return [u]; }) : stGenerate(prompt, opt);
   }).then(function(urls){
@@ -12788,14 +12830,18 @@ function stEditRun(g, v, text, svc, refs){
     if (why) throw new Error("Not sent \u2014 " + why);
     if (!j.live) return null;
     j.stage = "Repainting\u2026"; stTick();
-    L("img", "studio edit \u2192 " + (svc === "g" ? "Grok (" + xaiIModel() + ")" : "Venice (" + VENICE_EDIT_MODEL + ")") +
+    L("img", "studio edit \u2192 " + (svc === "g" ? "Grok (" + xaiIModel() + ")" : "Venice (" + stEditM() + ")") +
       (refs.length ? ", image 1 is the picture, with " + refs.length + " more as reference" : "") + ": " + text, true, 1500);
     return svc === "g" ? stGrokEdit(v.src, text, refs) : refs.length ? stMultiEdit([v.src].concat(refs), text) : stEdit(v.src, text);
   }).then(function(url){
     if (!url || !j.live) return;
     stEnd(j);
     stAddV(g, {src: url, p: text, how: "edit", from: v.id, by: svc === "g" ? "g" : "v"});
-  }).catch(function(e){ stFail(j, svc === "g" ? grokFail(e) : veniceFail(e)); });
+  }).catch(function(e){
+    var why = svc === "g" ? grokFail(e) : veniceFail(e);
+    if (svc !== "g" && stEditM() !== VENICE_EDIT_MODEL && /moderat|policy|safety|blocked|content|not allowed|nsfw/i.test(why)) why += " \u2014 " + stEditName() + " has its own content rules; Qwen Unrestricted does not";
+    stFail(j, why);
+  });
 }
 function stQuote(m, d, r, cb){
   var k = m + "|" + d + "|" + r;
@@ -13434,7 +13480,9 @@ function stOpen(gid, dir){
     tr.innerHTML = '<span class="st-ref"><img src="' + v.src + '" alt=""><b>1</b></span>' +
       refs.map(function(u, i){ return '<span class="st-ref' + (i >= cap ? " over" : "") + '"><img src="' + u + '" alt=""><b>' + (i + 2) + '</b><button data-r="' + i + '" aria-label="Remove">' + gi("close", 13) + '</button></span>'; }).join("") +
       '<button class="st-ref st-refadd" aria-label="Add a reference picture">' + gi("add", 20) + '</button>' +
-      '<span class="st-refn">' + (!refs.length ? "image 1" : refs.length > cap ? stSvcName(det.svc) + " uses images 1\u2013" + (cap + 1) : "images 1\u2013" + (refs.length + 1)) + '</span>';
+      '<span class="st-refn">' + (!refs.length ? "image 1" : refs.length > cap ? stSvcName(det.svc) + " uses images 1\u2013" + (cap + 1) : "images 1\u2013" + (refs.length + 1)) + '</span>' +
+      (det.svc !== "g" ? '<button class="sd-em" aria-label="Choose the edit model">' + gi("palette", 15) + '<span>' + esc(stEditName()) + '</span></button>' : "");
+    var em = tr.querySelector(".sd-em"); if (em) em.onclick = function(){ if (stNeedKey("v")) return; stEditSheet(paintRefs); };
     tr.querySelector(".st-refadd").onclick = function(){ stRefSheet(v.src); };
     tr.querySelectorAll("[data-r]").forEach(function(b){ b.onclick = function(){ var all = stRefs(), at = all.indexOf(refs[+b.dataset.r]); if (at >= 0) all.splice(at, 1); stOpts(); paintRefs(); }; });
   }

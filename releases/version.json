@@ -1,6 +1,6 @@
 {
-  "versionCode": 449,
-  "versionName": "1.0.134",
+  "versionCode": 450,
+  "versionName": "1.0.135",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Videos from a picture: reworded so the action keeps going to the end, with a kept-out list sent to Venice."
+  "notes": "Studio: choose which Venice model makes an edit."
 }
