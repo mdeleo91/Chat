@@ -1429,7 +1429,7 @@ div.vpick{justify-content:center}
         <button class="srow" id="set-spend"><span class="ic msr">history_edu</span><span class="lbl">Spending</span>
           <span class="val" id="set-spend-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <div class="infocard" id="spendcard"></div>
-        <button class="srow" id="set-think"><span class="ic msr">lightbulb</span><span class="lbl">Think before replying</span>
+        <button class="srow" id="set-think"><span class="ic msr">neurology</span><span class="lbl">Think before replying</span>
           <span class="val" id="set-think-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
         <button class="srow" id="set-len"><span class="ic msr">edit</span><span class="lbl">Reply length</span>
           <span class="val" id="set-len-val"></span><span class="chev msr" style="font-size:20px">chevron_right</span></button>
@@ -20524,6 +20524,13 @@ function pocketBack(){
     if (document.documentElement.classList.contains("locked")) return false;   // nothing moves behind the lock
     if ($("lbox").classList.contains("on")) { closeViewer(); return true; }
     if ($("asheet").classList.contains("on")) { closeSheet(); return true; }
+    /* an opened studio item floats above the studio screen (it is not a .view), so back
+       closes it first, the same way its own arrow does: out of the video/edit mode, then out of the item */
+    if (STU.det && STU.det.el && STU.det.el.isConnected) {
+      var sdx = STU.det.el.querySelector('[data-a="x"]');
+      if (sdx) sdx.click(); else stClose();
+      return true;
+    }
     var top = null, topZ = -1, vs = document.querySelectorAll(".view");
     for (var i = 0; i < vs.length; i++) {
       var v = vs[i];
