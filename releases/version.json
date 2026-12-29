@@ -1,6 +1,6 @@
 {
-  "versionCode": 448,
-  "versionName": "1.0.133",
+  "versionCode": 449,
+  "versionName": "1.0.134",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Voice settings show the list of voices again instead of a black screen."
+  "notes": "Videos from a picture: reworded so the action keeps going to the end, with a kept-out list sent to Venice."
 }

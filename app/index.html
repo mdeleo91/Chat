@@ -4886,12 +4886,17 @@ function vidSet(){
 }
 function vidDay(){ var d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
 function vidLeft(){ var v = vidSet(); if (!v.cap) return 99; return Math.max(0, v.cap - (v.day === vidDay() ? (v.n || 0) : 0)); }
+/* What a video made from a picture is told besides the action. Positive wording only: these models do not obey
+   "do not", and naming "the first frame" or "stops" in the prompt pulls the ending back to the picture. What must
+   not happen goes in the negative prompt where the service takes one. */
+var VID_KEEP = "Same person throughout, with the same face, hair, body, clothes and art style.";
+var VID_END = "The motion builds and carries on right through the last frame: in the final frame the action is in full swing, in a clearly different pose from the opening image.";
+var VID_NEG = "returning to the starting pose, going back to the first frame, looping, reversing, rewinding, action ending early, letting go, putting things down, motion slowing to a stop, freezing, standing still, static pose";
 function videosReady(){ return imagesReady() && vidSet().on; }
 function grokVideo(still, motion, cid, cb){
   var v = vidSet(), mdl = VID_MODELS[v.best ? 1 : 0], t0 = Date.now(), over = false, errs = 0;
   var prompt = "Animate this picture as a short, casual phone video. " + (motion ? endStop(motion) + " " : "They move naturally: a small shift of weight, a blink, a breath, a little smile. ") +
-    "It is the same person, face, hair, body, clothes, art style and place as the picture from the first frame to the last: nothing about them changes, " +
-    "nobody else appears, and the camera stays roughly where it is, hand-held." + (v.sound ? " Sound is only what would be heard there; no music, no captions." : "");
+    (motion ? VID_END + " " : "") + VID_KEEP + " Only they are in it. The camera is hand-held and holds its position." + (v.sound ? " Sound is only what would be heard there; no music, no captions." : "");
   function done(u, why){
     if (over) return; over = true;
     if (!u) L("img", "video NOT made (" + (why || "unknown error") + ") after " + secs(Date.now() - t0) + " \u2014 the picture is sent on its own", true);
@@ -12262,9 +12267,9 @@ function veniceAsk(parts, maxTok, o){
 var STU_WRITE = {
   pic: "a still picture made from words alone. Say who or what is in it, their look and clothing, the pose, the place, the light, the framing and how close the camera is, then the medium or art style. 50 to 90 words.",
   edit: "a change to the attached picture, carried out by an editing model. Write one instruction: exactly what changes and how it looks afterwards, then that everything else (the person, face, pose, framing, background, light and style) stays as it is. Under 60 words.",
-  anim: "a video that starts from the attached picture as its first frame. The model already sees the picture, so do not describe what it shows. Write only what happens: who moves and how, in the order it happens, at what pace, and what the camera does (say the camera stays still unless they asked for it to move). One continuous action that fits in %D and is still going at the end: never finish by having them stop, let go or return to how the picture started. Point to people by where they are in the frame, such as the woman on the left. 40 to 80 words.",
+  anim: "a video that starts from the attached picture as its first frame. The model already sees the picture, so do not describe what it shows. Write only what happens: who moves and how, in the order it happens, at what pace, and what the camera does (say the camera stays still unless they asked for it to move). Fill the whole %D: give the action enough steps, each leading into the next, that it is still building in the last second, and say what is happening in the final moment. Write only what happens, never what does not. Point to people by where they are in the frame, such as the woman on the left. 40 to 80 words.",
   vid: "a video made from words alone. Say who or what and where, then what happens in the order it happens, the pace, how close the camera is and whether it moves, the light and the look. One continuous shot that fits in %D. 60 to 100 words.",
-  ext: "the next part of an existing video, carrying on the same shot from its last frame. Write only what happens next, in order, at what pace, and what the camera does. Do not restart or re-describe the scene, and do not end by going back to an earlier pose. It must fit in %D. 40 to 80 words."
+  ext: "the next part of an existing video, carrying on the same shot from its last frame. Write only what happens next, in order, at what pace, and what the camera does. Do not restart or re-describe the scene. Fill the whole %D, and say what is happening in the final moment. 40 to 80 words."
 };
 function stWrite(kind, words, img, dur){
   words = String(words || "").replace(/\s+/g, " ").trim();
@@ -12816,7 +12821,7 @@ function stGrokVideo(g, ver, motion, refs){
   var j = stJob(ext ? "ext" : "vid", motion || (ext ? "carried on" : "natural movement"), g ? {gid: g.id} : {ar: sh[2] / sh[3]});
   var prompt = kind === "t2v" ? motion : ext ? (motion || "The scene carries on naturally from where it ends.") :
     (motion ? endStop(motion) + " " : "It moves naturally and gently, as it would in life. ") +
-    "Everything stays as it is in the picture from the first frame to the last: who or what is in it, their face, hair, body and clothes, the art style and the place.";
+    (motion ? VID_END + " " : "") + VID_KEEP;
   var t0 = Date.now(), errs = 0;
   (ext ? videoFrame(ver.vids[0], true) : Promise.resolve(g ? ver.src : null)).then(function(fr){
     return stCheckAll((fr ? [fr] : []).concat(refs), motion || "animate this picture");
@@ -12895,9 +12900,8 @@ function stVideoRun(g, ver, motion, svc, refs){
   var j = stJob(ext ? "ext" : "vid", motion || (ext ? "carried on" : "natural movement"), g ? {gid: g.id} : {ar: sh[2] / sh[3]});
   /* Only who it is and how it looks is held. Saying "everything stays as in the picture to the last frame" made the
      models steer the pose back to the picture at the end, undoing the action that was asked for. */
-  var same = "The action keeps going through the final frame and is still under way when the video ends: nobody stops, lets go, or settles back into the pose of the first frame. " +
-    "It is the same person or thing throughout, with the same face, hair, body, clothes and art style, in the same place. The camera stays roughly where it is.";
-  var prompt = kind === "t2v" ? motion : (motion ? endStop(motion) + " " : ext ? "The movement carries on naturally from this frame. " :
+  var same = VID_KEEP + " The camera holds its position.";
+  var prompt = kind === "t2v" ? motion : (motion ? endStop(motion) + " " + VID_END + " " : ext ? "The movement carries on naturally from this frame. " :
     "It moves naturally and gently, as it would in life. ") + same;
   var img = null, quote = null, dur = parseInt(v.d, 10) || 0;
   (ext ? videoFrame(ver.vids[ver.vids.length - 1], true) : Promise.resolve(g ? ver.src : null)).then(function(fr){
@@ -12915,9 +12919,16 @@ function stVideoRun(g, ver, motion, svc, refs){
     L("img", "studio video \u2192 Venice (" + m.id + "), " + v.d + " at " + v.r + (quote ? ", quoted " + vusd(quote) : "") +
       (ext ? ", carried on from the last frame" : img ? ", from a picture" : ", from words") + ": " + (motion || "(natural movement)"), true, 1500);
     var body = {model: m.id, prompt: prompt, duration: v.d, resolution: v.r};
-    if (img) body.image_url = img; else body.aspect_ratio = {"2:3": "3:4", "3:2": "4:3"}[sh[0]] || sh[0];
-    return fetch(VENICE_API + "/video/queue", {method: "POST", headers: veniceHeaders(), body: JSON.stringify(body)})
-      .then(function(r){ return r.text().then(function(t){ if (!r.ok) throw new Error(veniceWhy(r.status, t)); return JSON.parse(t); }); });
+    if (img) { body.image_url = img; if (motion) body.negative_prompt = VID_NEG; } else body.aspect_ratio = {"2:3": "3:4", "3:2": "4:3"}[sh[0]] || sh[0];
+    L("img", "studio video: the full prompt sent \u2193\n" + prompt + (body.negative_prompt ? "\n\u2014 kept out \u2014\n" + body.negative_prompt : ""), true, 2500);
+    var send = function(){
+      return fetch(VENICE_API + "/video/queue", {method: "POST", headers: veniceHeaders(), body: JSON.stringify(body)})
+        .then(function(r){ return r.text().then(function(t){
+          /* a model that takes no negative prompt says so: the same request goes again without it */
+          if (!r.ok && r.status === 400 && body.negative_prompt && /negative/i.test(t)) { delete body.negative_prompt; L("img", "studio video: this model takes no negative prompt, sent again without it", true); return send(); }
+          if (!r.ok) throw new Error(veniceWhy(r.status, t)); return JSON.parse(t); }); });
+    };
+    return send();
   }).then(function(q){
     if (!q || !j.live) return;
     if (!q.queue_id) throw new Error("Venice queued nothing");
