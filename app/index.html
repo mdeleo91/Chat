@@ -12038,6 +12038,7 @@ var STU_GATE = "You screen instructions for a picture and video maker in an adul
   "or cartoon style is OK. When the instruction says nothing about age, the answer is OK.\n\nThe instruction:\n\"\"\"\n";
 /* Google's Material Symbols (rounded), drawn as SVG so every button here has a real icon */
 var GI = {
+  chat: "m240-240-92 92q-19 19-43.5 8.5T80-177v-623q0-33 23.5-56.5T160-880h640q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H240Zm-34-80h594v-480H160v525l46-45Zm-46 0v-480 480Zm120-80h240q17 0 28.5-11.5T560-440q0-17-11.5-28.5T520-480H280q-17 0-28.5 11.5T240-440q0 17 11.5 28.5T280-400Zm0-120h400q17 0 28.5-11.5T720-560q0-17-11.5-28.5T680-600H280q-17 0-28.5 11.5T240-560q0 17 11.5 28.5T280-520Zm0-120h400q17 0 28.5-11.5T720-680q0-17-11.5-28.5T680-720H280q-17 0-28.5 11.5T240-680q0 17 11.5 28.5T280-640Z",
   close_thin: "M480-437.85 277.08-234.92q-8.31 8.3-20.89 8.5-12.57.19-21.27-8.5-8.69-8.7-8.69-21.08 0-12.38 8.69-21.08L437.85-480 234.92-682.92q-8.3-8.31-8.5-20.89-.19-12.57 8.5-21.27 8.7-8.69 21.08-8.69 12.38 0 21.08 8.69L480-522.15l202.92-202.93q8.31-8.3 20.89-8.5 12.57-.19 21.27 8.5 8.69 8.7 8.69 21.08 0 12.38-8.69 21.08L522.15-480l202.93 202.92q8.3 8.31 8.5 20.89.19 12.57-8.5 21.27-8.7 8.69-21.08 8.69-12.38 0-21.08-8.69L480-437.85Z",
   search_thin: "M380.77-335.39q-102.46 0-173.54-71.07-71.07-71.08-71.07-173.54t71.07-173.54q71.08-71.07 173.54-71.07t173.54 71.07q71.07 71.08 71.07 173.54 0 42.85-14.38 81.85-14.39 39-38.39 67.84l230.16 230.16q8.31 8.3 8.5 20.88.19 12.58-8.5 21.27t-21.08 8.69q-12.38 0-21.07-8.69L530.46-388.16q-30 24.77-69 38.77-39 14-80.69 14Zm0-59.99q77.31 0 130.96-53.66 53.66-53.65 53.66-130.96t-53.66-130.96q-53.65-53.66-130.96-53.66t-130.96 53.66Q196.15-657.31 196.15-580t53.66 130.96q53.65 53.66 130.96 53.66Z",
   filter_list_thin: "M441.15-260q-12.75 0-21.37-8.63-8.63-8.63-8.63-21.38 0-12.76 8.63-21.37 8.62-8.62 21.37-8.62h77.31q12.75 0 21.38 8.63 8.62 8.63 8.62 21.38 0 12.76-8.62 21.37-8.63 8.62-21.38 8.62h-77.31Zm-155-190q-12.75 0-21.37-8.63-8.62-8.63-8.62-21.38 0-12.76 8.62-21.37 8.62-8.62 21.37-8.62h387.31q12.75 0 21.38 8.63 8.62 8.63 8.62 21.38 0 12.76-8.62 21.37-8.63 8.62-21.38 8.62H286.15ZM170-640q-12.75 0-21.37-8.63-8.63-8.63-8.63-21.38 0-12.76 8.63-21.37Q157.25-700 170-700h620q12.75 0 21.37 8.63 8.63 8.63 8.63 21.38 0 12.76-8.63 21.37Q802.75-640 790-640H170Z",
@@ -12261,9 +12262,9 @@ function veniceAsk(parts, maxTok, o){
 var STU_WRITE = {
   pic: "a still picture made from words alone. Say who or what is in it, their look and clothing, the pose, the place, the light, the framing and how close the camera is, then the medium or art style. 50 to 90 words.",
   edit: "a change to the attached picture, carried out by an editing model. Write one instruction: exactly what changes and how it looks afterwards, then that everything else (the person, face, pose, framing, background, light and style) stays as it is. Under 60 words.",
-  anim: "a video that starts from the attached picture as its first frame. The model already sees the picture, so do not describe what it shows. Write only what happens: who moves and how, in the order it happens, at what pace, and what the camera does (say the camera stays still unless they asked for it to move). One continuous action that fits in %D. Point to people by where they are in the frame, such as the woman on the left. 40 to 80 words.",
+  anim: "a video that starts from the attached picture as its first frame. The model already sees the picture, so do not describe what it shows. Write only what happens: who moves and how, in the order it happens, at what pace, and what the camera does (say the camera stays still unless they asked for it to move). One continuous action that fits in %D and is still going at the end: never finish by having them stop, let go or return to how the picture started. Point to people by where they are in the frame, such as the woman on the left. 40 to 80 words.",
   vid: "a video made from words alone. Say who or what and where, then what happens in the order it happens, the pace, how close the camera is and whether it moves, the light and the look. One continuous shot that fits in %D. 60 to 100 words.",
-  ext: "the next part of an existing video, carrying on the same shot from its last frame. Write only what happens next, in order, at what pace, and what the camera does. Do not restart or re-describe the scene. It must fit in %D. 40 to 80 words."
+  ext: "the next part of an existing video, carrying on the same shot from its last frame. Write only what happens next, in order, at what pace, and what the camera does. Do not restart or re-describe the scene, and do not end by going back to an earlier pose. It must fit in %D. 40 to 80 words."
 };
 function stWrite(kind, words, img, dur){
   words = String(words || "").replace(/\s+/g, " ").trim();
@@ -12892,7 +12893,10 @@ function stVideoRun(g, ver, motion, svc, refs){
   if (!matureActive() && (showsNudity(motion) || impliesUndress(motion))) { toast("That needs 18+ turned on under Settings \u203a Services & keys", 8000); return; }
   var sh = stShape(f.shape);
   var j = stJob(ext ? "ext" : "vid", motion || (ext ? "carried on" : "natural movement"), g ? {gid: g.id} : {ar: sh[2] / sh[3]});
-  var same = "Everything stays as it is in the picture from the first frame to the last: who or what is in it, their face, hair, body and clothes, the art style and the place. The camera stays roughly where it is.";
+  /* Only who it is and how it looks is held. Saying "everything stays as in the picture to the last frame" made the
+     models steer the pose back to the picture at the end, undoing the action that was asked for. */
+  var same = "The action keeps going through the final frame and is still under way when the video ends: nobody stops, lets go, or settles back into the pose of the first frame. " +
+    "It is the same person or thing throughout, with the same face, hair, body, clothes and art style, in the same place. The camera stays roughly where it is.";
   var prompt = kind === "t2v" ? motion : (motion ? endStop(motion) + " " : ext ? "The movement carries on naturally from this frame. " :
     "It moves naturally and gently, as it would in life. ") + same;
   var img = null, quote = null, dur = parseInt(v.d, 10) || 0;
@@ -12985,6 +12989,7 @@ function stVideoRun(g, ver, motion, svc, refs){
 }
 /* ---- the feed ---- */
 function openLab(){
+  STU.solo = null;
   stMigrate();
   $("lab-back").innerHTML = gi("close_thin", 24); $("st-fi").innerHTML = gi("search_thin", 26); $("st-filt").innerHTML = gi("filter_list_thin", 26);
   $("st-selbar").querySelector('[data-s="ref"]').innerHTML = gi("add_photo_alternate", 22); $("st-selbar").querySelector('[data-s="save"]').innerHTML = gi("download", 22);
@@ -13256,6 +13261,35 @@ function stCopy(t){
   if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function(){ fin(true); }, fb); else fb();
 }
 /* the bin on an opened item: with one version it deletes the item; with several it asks which */
+/* a picture from a chat, opened as a Studio item: every edit is a version underneath it, and any version can be
+   sent back to the chat, where it joins that picture's own carousel */
+function stChatMsg(g){
+  var f = g && g.from; if (!f) return null;
+  return (S.msgs[f.c] || []).filter(function(x){ return x.ts === f.t && x.img; })[0] || null;
+}
+function stFromChat(m, cc){
+  if (!m || !m.img || !/^data:image\//.test(m.img)) { toast("This picture can\u2019t be edited"); return; }
+  var g = stGroups().filter(function(x){ return x.from && x.from.c === cc.id && x.from.t === m.ts; })[0];
+  if (g) {
+    var at = -1; g.vs.forEach(function(x, i){ if (x.src === m.img) at = i; });
+    STU.solo = g.id;
+    if (at >= 0) { g.cur = at; save(); stOpen(g.id); return; }
+    stAddV(g, {src: m.img, p: m.imgd || "", how: "added"}); stOpen(g.id); return;
+  }
+  g = stAddV(null, {src: m.img, p: m.imgd || "", how: "added"});
+  g.from = {c: cc.id, t: m.ts}; save(); STU.solo = g.id; stOpen(g.id);
+}
+function stToChat(g, v){
+  var m = stChatMsg(g); if (!m) { toast("That message is no longer in the chat"); return; }
+  if (m.img === v.src) { toast("The chat already shows this version"); return; }
+  var carried = (m.alts && m.alts.length) ? m.alts.slice() : [msgSnapshot(m)], at = -1;
+  carried.forEach(function(x, i){ if (x.img === v.src) at = i; });
+  m.img = v.src;
+  if (at >= 0) m.altIdx = at;
+  else { var x = JSON.parse(JSON.stringify(msgSnapshot(m))); x.img = v.src; m.alts = carried.concat([x]); m.altIdx = carried.length; }
+  save(); try { patchMsg(m); renderHome(); } catch (e) {}
+  toast("Now showing in the chat \u2014 swipe the picture there for its earlier versions", 6000);
+}
 function stDeleteAsk(g, v){
   if (g.vs.length < 2) { stDeleteV(g, v); return; }
   var sh = $("asheet"), isV = stIsVid(v);
@@ -13330,7 +13364,7 @@ function stOpen(gid, dir){
            : '<button class="sd-pill" data-a="mode">' + gi("play_arrow", 20) + 'Video</button>') +
       '<span class="sd-grp">' + (isV ? ib("frame", "image", "Its last frame as a picture") : ib("paint", "brush", "Paint over a part")) +
         ib("redo", "refresh", "Make it again", !stRedoable(g, v)) + ib("save", "download", "Save to your phone") +
-        ib("ref", "add_photo_alternate", "Use it as a reference", !v.src) + '</span>' +
+        ib("ref", "add_photo_alternate", "Use it as a reference", !v.src) + (!isV && stChatMsg(g) ? ib("tochat", "chat", "Show this version in the chat") : "") + '</span>' +
       ib("more", "more_vert", "More") + '</div>' +
     '<div class="sd-card">' +
       (job ? '<div class="sd-stat" data-job="' + esc(job.id) + '"><i class="sd-spin"></i><span></span><button class="sd-ib" data-a="stop" aria-label="Stop">' + gi("stop", 18) + '</button></div>'
@@ -13397,7 +13431,7 @@ function stOpen(gid, dir){
   function setVm(on){ det.vm = on; if (!isV) det.mode = on ? "vid" : "edit"; paintMode(); }
   function step(axis, d){
     if (axis === "x") { var n = vi + d; if (n < 0 || n >= g.vs.length) return; g.cur = n; save(); renderLab(); stOpen(gid, d > 0 ? "l" : "r"); }
-    else { var o = list[at + d]; if (o) stOpen(o.id, d > 0 ? "u" : "d"); }
+    else { if (STU.solo === gid) return; var o = list[at + d]; if (o) stOpen(o.id, d > 0 ? "u" : "d"); }
   }
   ov.querySelectorAll("[data-v]").forEach(function(b){ b.onclick = function(){ var n = +b.dataset.v; if (n !== vi) step("x", n - vi); }; });
   txt.oninput = function(){ stGrow(txt); };
@@ -13418,6 +13452,7 @@ function stOpen(gid, dir){
       }
       if (a === "del") { stDeleteAsk(g, v); return; }
       if (a === "copy") { stCopy(v.p); return; }
+      if (a === "tochat") { stToChat(g, v); return; }
       if (a === "more") { stMoreSheet(g, v); return; }
       if (a === "frame") {
         videoFrame(v.vids[v.vids.length - 1], true).then(function(fr){ stAddV(g, {src: fr, p: "", how: "frame", from: v.id}); toast("Its last frame is a picture you can edit now"); },
@@ -13821,7 +13856,7 @@ function viewerAct(op, src){
     var mm = o.msg, cc = o.convo, ix = cc ? (S.msgs[cc.id] || []).indexOf(mm) : -1;
     closeViewer();
     if (!mm || !cc || cur !== cc.id || ix < 0) return;
-    if (op === "retry") msgAction("retryimg", ix); else openInpaint(mm, cc);
+    if (op === "retry") msgAction("retryimg", ix); else stFromChat(mm, cc);
     return;
   }
   if (!ch) return;

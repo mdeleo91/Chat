@@ -1,6 +1,6 @@
 {
-  "versionCode": 446,
-  "versionName": "1.0.131",
+  "versionCode": 447,
+  "versionName": "1.0.132",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Studio: making a video from a picture now uses the same box as editing it."
+  "notes": "Chat pictures open in the Studio editor with versions; videos no longer drift back to the first frame at the end."
 }
