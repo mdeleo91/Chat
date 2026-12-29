@@ -1253,6 +1253,7 @@ div.vpick{justify-content:center}
   .sd-inrow .sd-ib{width:40px;height:40px}
   .sd-card{margin:12px 10px calc(10px + env(safe-area-inset-bottom));background:rgba(255,255,255,.07);border-radius:22px;padding:4px}
   .sd-cap{display:flex;align-items:center;gap:8px;padding:9px 6px 9px 14px;font-size:14px;color:rgba(255,255,255,.55);min-height:44px}
+  .sd-copy{flex:none;width:34px;height:34px;background:none;border:none;color:rgba(255,255,255,.7)}
   .sd-cap>span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .sd-stat{display:flex;align-items:center;gap:10px;padding:5px 5px 5px 14px;font-size:13px;color:rgba(255,255,255,.7);min-height:44px}
   .sd-stat span{flex:1;min-width:0}
@@ -13242,6 +13243,34 @@ function stClose(){
   try { var v = STU.det.el.querySelector("video"); if (v) v.pause(); } catch (e) {}
   STU.det.el.remove(); STU.det = null;
 }
+function stCopy(t){
+  t = String(t || "");
+  function fin(ok){ toast(ok ? "Prompt copied" : "Copy failed"); }
+  function fb(){
+    var ta = document.createElement("textarea"), ok = false;
+    ta.value = t; ta.style.cssText = "position:fixed;left:-9999px;top:0"; document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand("copy"); } catch (e) {}
+    ta.remove(); fin(ok);
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(function(){ fin(true); }, fb); else fb();
+}
+/* the bin on an opened item: with one version it deletes the item; with several it asks which */
+function stDeleteAsk(g, v){
+  if (g.vs.length < 2) { stDeleteV(g, v); return; }
+  var sh = $("asheet"), isV = stIsVid(v);
+  sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc("Version " + (g.vs.indexOf(v) + 1) + " of " + g.vs.length) + '</div>' +
+    stRow("one", "delete", "Delete this " + (isV ? "video" : "picture") + " only", "keeps the other " + (g.vs.length - 1), "danger") +
+    stRow("all", "delete_sweep", "Delete all " + g.vs.length + " versions", "", "danger");
+  sh.querySelectorAll("[data-op]").forEach(function(b){
+    b.onclick = function(){
+      closeSheet();
+      if (b.dataset.op === "one") { stDeleteV(g, v); return; }
+      var was = stGroups().slice(); S.studio = was.filter(function(x){ return x !== g; }); save(); stClose(); renderLab();
+      toast("Deleted", 7000, "Undo", function(){ S.studio = was; save(); renderLab(); });
+    };
+  });
+  openSheet();
+}
 function stDeleteV(g, v){
   var was = stGroups().slice(), vsWas = g.vs.slice(), curWas = g.cur, whole = g.vs.length < 2;
   stDropV(g, v);
@@ -13305,7 +13334,7 @@ function stOpen(gid, dir){
     '<div class="sd-vrow" id="sd-vset"></div>' +
     '<div class="sd-card">' +
       (job ? '<div class="sd-stat" data-job="' + esc(job.id) + '"><i class="sd-spin"></i><span></span><button class="sd-ib" data-a="stop" aria-label="Stop">' + gi("stop", 18) + '</button></div>'
-           : '<div class="sd-cap"><span>' + (v.p ? esc(clip(v.p, 200)) : esc(how || (isV ? "Video" : "Picture"))) + '</span></div>') +
+           : '<div class="sd-cap"><span>' + (v.p ? esc(clip(v.p, 200)) : esc(how || (isV ? "Video" : "Picture"))) + '</span>' + (v.p ? '<button class="sd-ib sd-copy" data-a="copy" aria-label="Copy the prompt">' + gi("content_copy", 18) + '</button>' : "") + '</div>') +
       '<div class="sd-in">' + (isV ? "" : '<div class="st-refs sd-refs sd-eonly" id="sd-refs"></div>') + '<div class="sd-line"><textarea id="sd-text" rows="1"></textarea>' +
         '<div class="sd-inrow">' + '<button class="sd-ib sd-vonly" data-a="ref" aria-label="Use it as a reference">' + gi("add_photo_alternate", 20) + '</button>' +
           (isV ? "" : '<span class="stseg sd-vonly"><button data-a="pic" aria-label="Edit the picture">' + gi("image", 18) + '</button><button class="on" aria-label="Make a video">' + gi("videocam", 18) + '</button></span>') +
@@ -13386,7 +13415,8 @@ function stOpen(gid, dir){
         else saveMediaToPhone(isV ? v.vids[0] : v.src, "studio");
         return;
       }
-      if (a === "del") { stDeleteV(g, v); return; }
+      if (a === "del") { stDeleteAsk(g, v); return; }
+      if (a === "copy") { stCopy(v.p); return; }
       if (a === "more") { stMoreSheet(g, v); return; }
       if (a === "frame") {
         videoFrame(v.vids[v.vids.length - 1], true).then(function(fr){ stAddV(g, {src: fr, p: "", how: "frame", from: v.id}); toast("Its last frame is a picture you can edit now"); },
@@ -13424,10 +13454,10 @@ function stMoreSheet(g, v){
   var sh = $("asheet"), isV = stIsVid(v);
   var how = ({made: "Made", edit: "Edited", paint: "Painted", added: "Added", video: "Animated", extend: "Extended", frame: "Last frame"}[v.how] || "") + (v.by ? " with " + stSvcName(v.by) : "");
   sh.innerHTML = '<div class="grip"></div><div class="as-msg">' + esc((isV ? "Video" + (v.len ? " \u00b7 " + v.len + " s" : "") : "Picture") + " \u00b7 version " + (g.vs.indexOf(v) + 1) + " of " + g.vs.length + (how ? " \u00b7 " + how : "")) + '</div>' +
-    (v.p ? stRow("use", "content_copy", "Put its words in the box") : "") +
+    (v.p ? stRow("copy", "content_copy", "Copy its prompt") : "") +
     (isV && v.vids.length > 1 ? stRow("join", "movie", "Join its " + v.vids.length + " clips into one video") : "") +
     (!isV && (S.chars || []).length ? stRow("to", "person_add", "Add it to a character\u2019s photos") : "") +
-    (g.vs.length > 1 ? stRow("all", "delete_sweep", "Delete all " + g.vs.length + " versions", "", "danger") : "");
+    (g.vs.length > 1 ? stRow("one", "delete", "Delete this version only", "", "danger") : "");
   if (!sh.querySelector("[data-op]")) { toast("Nothing more to do with this one"); return; }
   sh.querySelectorAll("[data-op]").forEach(function(b){
     b.onclick = function(){
@@ -13444,6 +13474,8 @@ function stMoreSheet(g, v){
         return;
       }
       closeSheet();
+      if (op === "copy") { stCopy(v.p); return; }
+      if (op === "one") { stDeleteV(g, v); return; }
       if (op === "ref") { if (stRefAdd(v.src)) { stClose(); toast("Added as a reference: describe what Grok should make with it"); $("st-text").focus(); } return; }
       if (op === "all") {
         var was = stGroups().slice(); S.studio = was.filter(function(x){ return x !== g; }); save(); stClose(); renderLab();

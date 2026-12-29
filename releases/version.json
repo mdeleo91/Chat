@@ -1,6 +1,6 @@
 {
-  "versionCode": 444,
-  "versionName": "1.0.129",
+  "versionCode": 445,
+  "versionName": "1.0.130",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Studio: Venice can use reference pictures, and an opened picture is image 1 in the box."
+  "notes": "Studio: delete one version of a picture or video, and copy a prompt."
 }
