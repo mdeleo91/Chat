@@ -1133,9 +1133,9 @@ div.vpick{justify-content:center}
   .labgrid .vbadge{position:absolute;top:8px;right:8px;background:rgba(0,0,0,.6);color:#fff;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:700}
   .labvid{margin:0 16px 10px;background:var(--card);border-radius:14px;padding:12px 14px;font-size:13px;color:var(--ink);display:flex;gap:10px;align-items:center}
   .labvid span{flex:1;line-height:1.4}
-  .vplay{position:fixed;inset:0;z-index:400;background:#000;display:flex;align-items:center;justify-content:center}
-  .vplay video{max-width:100%;max-height:100%}
-  .vplay button{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;width:44px;height:44px;border:none;border-radius:50%;background:rgba(255,255,255,.16);color:#fff}
+  .vidfull{position:fixed;inset:0;z-index:400;background:#000;display:flex;align-items:center;justify-content:center}
+  .vidfull video{max-width:100%;max-height:100%}
+  .vidfull button{position:absolute;top:calc(10px + env(safe-area-inset-top));left:10px;width:44px;height:44px;border:none;border-radius:50%;background:rgba(255,255,255,.16);color:#fff}
   .gi{width:20px;height:20px;fill:currentColor;flex:none;display:block}
   .as-btn .gi{color:var(--mist)}
   .as-btn.danger .gi{color:var(--danger)}
@@ -12448,7 +12448,7 @@ function seqVideo(box, vids, poster){
   return v;
 }
 function playVideo(src, poster){
-  var ov = document.createElement("div"); ov.className = "vplay";
+  var ov = document.createElement("div"); ov.className = "vidfull";
   var vd = seqVideo(ov, src, poster);
   var b = document.createElement("button"); b.innerHTML = '<span class="msr">close</span>';
   b.onclick = function(){ try { vd.pause(); } catch (e) {} ov.remove(); };

@@ -1,6 +1,6 @@
 {
-  "versionCode": 447,
-  "versionName": "1.0.132",
+  "versionCode": 448,
+  "versionName": "1.0.133",
   "apkUrl": "https://chat-nine-psi-68.vercel.app/releases/PocketAI.apk",
-  "notes": "Chat pictures open in the Studio editor with versions; videos no longer drift back to the first frame at the end."
+  "notes": "Voice settings show the list of voices again instead of a black screen."
 }
